@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>喜欢程度测试</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  :root{
+    --card:#ffffff;
+    --ink:#2b2733;
+    --ink-soft:#6f6a7c;
+    --pink:#ff5c8a;
+    --pink-soft:#ffd3e0;
+    --purple:#8b7bff;
+    --line:#f0eaf3;
+  }
+  html,body{height:100%;}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",-apple-system,BlinkMacSystemFont,sans-serif;
+    color:var(--ink);
+    background:linear-gradient(160deg,#ffe9f0 0%,#fbeefb 45%,#e8f0ff 100%);
+    background-attachment:fixed;
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    padding:24px 16px 40px;
+    line-height:1.6;
+  }
+  .shell{width:100%;max-width:520px;}
+
+  .view{display:none;animation:fade .35s ease both;}
+  .view.on{display:block;}
+  @keyframes fade{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+
+  /* ===== 首页 ===== */
+  .hero{
+    background:rgba(255,255,255,.72);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.9);
+    border-radius:28px;
+    padding:36px 26px 30px;
+    text-align:center;
+    box-shadow:0 18px 50px -20px rgba(180,120,160,.35);
+  }
+  .hero-badge{
+    display:inline-block;
+    font-size:12px;
+    letter-spacing:2px;
+    color:var(--pink);
+    background:#fff0f5;
+    border:1px solid var(--pink-soft);
+    padding:5px 14px;
+    border-radius:999px;
+    margin-bottom:20px;
+  }
+  .hero h1{
+    font-size:30px;
+    font-weight:800;
+    letter-spacing:1px;
+    margin-bottom:10px;
+  }
+  .hero h1 em{
+    font-style:normal;
+    background:linear-gradient(92deg,var(--pink),var(--purple));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+  .hero p.sub{
+    font-size:14px;
+    color:var(--ink-soft);
+    margin-bottom:26px;
+  }
+  .mode-group{display:flex;flex-direction:column;gap:12px;margin-bottom:26px;}
+  .mode{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    text-align:left;
+    padding:15px 18px;
+    border-radius:18px;
+    border:1.5px solid var(--line);
+    background:#fff;
+    cursor:pointer;
+    transition:.22s;
+    font-family:inherit;
+  }
+  .mode .ico{
+    width:38px;height:38px;flex:0 0 38px;
+    border-radius:12px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:19px;
+    background:#fff2f7;
+  }
+  .mode .txt{display:flex;flex-direction:column;}
+  .mode .txt b{font-size:15px;font-weight:700;color:var(--ink);}
+  .mode .txt span{font-size:12px;color:var(--ink-soft);}
+  .mode.sel{
+    border-color:var(--pink);
+    background:linear-gradient(180deg,#fff6fa,#fff);
+    box-shadow:0 8px 22px -12px rgba(255,92,138,.7);
+  }
+  .mode.sel .ico{background:linear-gradient(135deg,#ffd0e0,#ffe6cf);}
+
+  .btn{
+    display:block;width:100%;
+    border:none;
+    padding:16px;
+    font-size:16px;
+    font-weight:700;
+    letter-spacing:2px;
+    color:#fff;
+    background:linear-gradient(96deg,#ff7aa2,#ff5c8a 40%,#a483ff);
+    border-radius:999px;
+    cursor:pointer;
+    box-shadow:0 14px 28px -12px rgba(255,92,138,.85);
+    transition:.2s;
+    font-family:inherit;
+  }
+  .btn:active{transform:scale(.975);}
+  .btn.ghost{
+    background:#fff;
+    color:var(--ink-soft);
+    border:1.5px solid var(--line);
+    box-shadow:none;
+    font-weight:600;
+  }
+  .hint{
+    margin-top:16px;
+    font-size:12px;
+    color:#a49eb2;
+  }
+
+  /* ===== 答题 ===== */
+  .q-top{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:14px;padding:0 4px;
+  }
+  .q-top .step{font-size:13px;color:var(--ink-soft);font-weight:600;}
+  .q-top .step em{font-style:normal;color:var(--pink);font-size:17px;font-weight:800;}
+  .back{
+    background:rgba(255,255,255,.8);
+    border:none;
+    width:32px;height:32px;border-radius:50%;
+    font-size:15px;color:var(--ink-soft);
+    cursor:pointer;
+  }
+  .bar{
+    height:6px;border-radius:99px;background:rgba(255,255,255,.75);
+    overflow:hidden;margin-bottom:18px;
+  }
+  .bar i{
+    display:block;height:100%;width:0;
+    border-radius:99px;
+    background:linear-gradient(90deg,#ff9ab8,#ff5c8a,#a483ff);
+    transition:width .35s cubic-bezier(.3,1,.4,1);
+  }
+  .q-card{
+    background:var(--card);
+    border-radius:26px;
+    padding:28px 22px 24px;
+    box-shadow:0 18px 44px -22px rgba(150,110,160,.45);
+  }
+  .q-tag{
+    display:inline-block;
+    font-size:11px;
+    letter-spacing:1px;
+    color:var(--purple);
+    background:#f4f0ff;
+    border-radius:6px;
+    padding:3px 9px;
+    margin-bottom:12px;
+  }
+  .q-card h2{
+    font-size:19px;
+    font-weight:700;
+    line-height:1.55;
+    margin-bottom:22px;
+    min-height:60px;
+  }
+  .opts{display:flex;flex-direction:column;gap:10px;}
+  .opt{
+    display:flex;align-items:center;
+    justify-content:space-between;
+    padding:14px 18px;
+    border-radius:16px;
+    border:1.5px solid var(--line);
+    background:#fdfcfe;
+    font-size:15px;
+    color:var(--ink);
+    cursor:pointer;
+    transition:.18s;
+    font-family:inherit;
+    text-align:left;
+  }
+  .opt .dot{
+    width:16px;height:16px;border-radius:50%;
+    border:2px solid #e3dce9;flex:0 0 16px;margin-left:10px;
+    transition:.18s;
+  }
+  .opt:active{background:#fff3f8;}
+  .opt.pick{
+    border-color:var(--pink);
+    background:linear-gradient(96deg,#fff4f8,#fdf3ff);
+    color:#d63c6c;
+    font-weight:600;
+  }
+  .opt.pick .dot{border-color:var(--pink);background:var(--pink);box-shadow:inset 0 0 0 3px #fff;}
+
+  /* ===== 结果 ===== */
+  .res-card{
+    background:var(--card);
+    border-radius:28px;
+    padding:34px 24px 26px;
+    text-align:center;
+    box-shadow:0 20px 50px -24px rgba(150,110,160,.5);
+  }
+  .ring{
+    position:relative;
+    width:180px;height:180px;
+    margin:0 auto 18px;
+  }
+  .ring svg{transform:rotate(-90deg);display:block;}
+  .ring .num{
+    position:absolute;inset:0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+  }
+  .ring .num b{
+    font-size:46px;font-weight:800;line-height:1;
+    background:linear-gradient(96deg,var(--pink),var(--purple));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .ring .num span{font-size:12px;color:var(--ink-soft);letter-spacing:2px;margin-top:6px;}
+  .level{
+    display:inline-block;
+    font-size:13px;font-weight:700;
+    color:#d63c6c;
+    background:#fff0f6;
+    border:1px solid var(--pink-soft);
+    border-radius:999px;
+    padding:6px 16px;
+    margin-bottom:14px;
+  }
+  .res-card h2{font-size:22px;font-weight:800;margin-bottom:12px;}
+  .res-card p.desc{
+    font-size:14.5px;color:var(--ink-soft);
+    text-align:left;
+    margin-bottom:24px;
+    line-height:1.8;
+  }
+  .dims{display:flex;flex-direction:column;gap:14px;margin-bottom:22px;text-align:left;}
+  .dim .dim-h{
+    display:flex;justify-content:space-between;
+    font-size:13px;margin-bottom:6px;
+    gap:10px;
+  }
+  .dim .dim-h b{font-weight:600;color:var(--ink);}
+  .dim .dim-h span{color:var(--ink-soft);font-variant-numeric:tabular-nums;flex:0 0 auto;}
+  .dim .track{height:8px;border-radius:99px;background:#f4eff7;overflow:hidden;}
+  .dim .track i{
+    display:block;height:100%;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#ffa8c2,#a483ff);
+    transition:width .8s cubic-bezier(.3,1,.4,1);
+  }
+  .tip{
+    background:#faf7fe;
+    border:1px dashed #e6ddf5;
+    border-radius:16px;
+    padding:14px 16px;
+    font-size:13px;
+    color:var(--ink-soft);
+    text-align:left;
+    margin-bottom:22px;
+  }
+  .tip b{color:var(--purple);}
+  .act{display:flex;flex-direction:column;gap:10px;}
+  .footer-note{
+    text-align:center;font-size:11.5px;color:#b3adbf;
+    margin-top:18px;line-height:1.7;
+  }
+  .toast{
+    position:fixed;left:50%;bottom:40px;
+    transform:translate(-50%,20px);
+    background:rgba(43,39,51,.92);
+    color:#fff;font-size:13px;
+    padding:10px 20px;border-radius:99px;
+    opacity:0;pointer-events:none;
+    transition:.3s;z-index:99;
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0);}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ===== 视图：首页 ===== -->
+  <section class="view on" id="view-home">
+    <div class="hero">
+      <span class="hero-badge">15 道题 · 约 2 分钟</span>
+      <h1>喜欢程度<em>测试</em></h1>
+      <p class="sub">测一测，心动到底走到了哪一步</p>
+
+      <div class="mode-group">
+        <button class="mode sel" data-mode="self" type="button">
+          <span class="ico">💗</span>
+          <span class="txt">
+            <b>了解自己的心意</b>
+            <span>我是不是真的喜欢上TA了</span>
+          </span>
+        </button>
+        <button class="mode" data-mode="other" type="button">
+          <span class="ico">🎈</span>
+          <span class="txt">
+            <b>TA对我的心动指数</b>
+            <span>按TA的实际表现，判断TA有多喜欢你</span>
+          </span>
+        </button>
+      </div>
+
+      <button class="btn" id="startBtn" type="button">开始测试</button>
+      <p class="hint">凭第一感觉作答，别想太久，结果更准</p>
+    </div>
+  </section>
+
+  <!-- ===== 视图：答题 ===== -->
+  <section class="view" id="view-quiz">
+    <div class="q-top">
+      <button class="back" id="backBtn" type="button">←</button>
+      <span class="step"><em id="qNow">1</em> / 15</span>
+    </div>
+    <div class="bar"><i id="qBar"></i></div>
+    <div class="q-card">
+      <span class="q-tag" id="qTag">关于你自己</span>
+      <h2 id="qText">题目加载中…</h2>
+      <div class="opts" id="qOpts"></div>
+    </div>
+  </section>
+
+  <!-- ===== 视图：结果 ===== -->
+  <section class="view" id="view-result">
+    <div class="res-card">
+      <div class="ring">
+        <svg width="180" height="180" viewBox="0 0 180 180">
+          <defs>
+            <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#ff7aa2"/>
+              <stop offset="55%" stop-color="#ff5c8a"/>
+              <stop offset="100%" stop-color="#a483ff"/>
+            </linearGradient>
+          </defs>
+          <circle cx="90" cy="90" r="78" fill="none" stroke="#f3edf7" stroke-width="14"/>
+          <circle id="ringArc" cx="90" cy="90" r="78" fill="none" stroke="url(#g1)"
+                  stroke-width="14" stroke-linecap="round"
+                  stroke-dasharray="490" stroke-dashoffset="490"
+                  style="transition:stroke-dashoffset 1s cubic-bezier(.3,1,.4,1)"/>
+        </svg>
+        <div class="num"><b id="scoreNum">0</b><span id="scoreLabel">心动指数</span></div>
+      </div>
+
+      <span class="level" id="levelTag">—</span>
+      <h2 id="levelTitle">—</h2>
+      <p class="desc" id="levelDesc">—</p>
+
+      <div class="dims" id="dimsBox"></div>
+
+      <div class="tip">
+        <b>小提示：</b><span id="tipText">—</span>
+      </div>
+
+      <div class="act">
+        <button class="btn" id="shareBtn" type="button">复制结果分享给朋友</button>
+        <button class="btn ghost" id="againBtn" type="button">再测一次</button>
+      </div>
+    </div>
+    <p class="footer-note" id="footerNote">本测试为趣味娱乐性质，结果仅供开心一笑，不是严谨心理测量</p>
+  </section>
+
+</div>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ============================================================
+     两套完全独立的题库
+     self  —— 测我自己的心意（向内自省）
+     other —— 测TA对我的心动指数（依据TA的实际行为观察）
+     ============================================================ */
+  var TESTS = {
+    self: {
+      scoreLabel: '你的心动指数',
+      qTag: '关于你自己',
+      opts: [
+        { label:'完全不符合', v:1 },
+        { label:'不太符合',   v:2 },
+        { label:'有点符合',   v:3 },
+        { label:'非常符合',   v:4 }
+      ],
+      dims: [
+        { name:'思念度', sub:'TA占了你多少心思' },
+        { name:'在意度', sub:'TA的话在你心里有多重' },
+        { name:'主动度', sub:'你愿意为TA走几步' }
+      ],
+      // 0=思念 1=在意 2=主动
+      dimMap: [0,1,1,2,0,0,0,0,2,1,0,2,1,2,0],
+      questions: [
+        '你会不自觉地想起TA，哪怕手头正忙着别的事。',
+        '收到TA的消息，心情会明显变好。',
+        '在TA面前，你会格外在意自己的样子和表现。',
+        '你常常主动找话题，只为了和TA多聊几句。',
+        '看到TA和别人走得很近，心里会有点不是滋味。',
+        'TA随口说过的小细节，你都记得很清楚。',
+        '遇到开心或不开心的事，你第一个想告诉的是TA。',
+        '和TA待在一起的时候，时间总是过得特别快。',
+        '为了配合TA，你愿意调整自己原本的安排。',
+        '你很在意TA怎么评价你、怎么看你。',
+        '夜里安静下来的时候，脑子里会浮现TA的样子。',
+        '你希望能有机会单独和TA相处。',
+        'TA生病或情绪低落时，你会格外担心。',
+        '你想了解TA的过去，也想知道TA的未来里有没有你。',
+        '一想到可能和TA慢慢疏远，你会觉得失落。'
+      ],
+      levels: [
+        {
+          max: 0.20, tag:'初步观察区',
+          title:'目前还只是普通好感',
+          desc:'从回答看，TA在你心里还停在一个比较平稳的位置。更多是熟悉与好感，还谈不上心动。这不一定是坏事——很多感情都是从轻松自在的相处开始的，不用急着给它下定义。',
+          tip:'多制造一些单独相处的小场景，观察自己有没有变化，比反复猜更靠谱。'
+        },
+        {
+          max: 0.40, tag:'好感萌芽区',
+          title:'有些在意，但还很克制',
+          desc:'你已经开始注意到TA了，会在意TA的反应，偶尔也会想主动靠近。不过这份心思还比较轻，容易被忙碌和理性压下去。你自己可能也说不清，到底是喜欢，还是只是觉得TA不错。',
+          tip:'留意一下：你和TA聊天时，是不是比平时更用心地回复？那通常是个信号。'
+        },
+        {
+          max: 0.60, tag:'心动上升区',
+          title:'明显心动，正在升温',
+          desc:'TA已经在你心里占了一个不小的位置。你会主动、会记得细节、会因为TA的一句话开心或失落。这种程度的心动，通常骗不了自己，也很难完全藏住。',
+          tip:'此刻最值得做的，是把注意力放在真实的相处上，而不是反复揣测TA的心思。'
+        },
+        {
+          max: 0.80, tag:'心动满格区',
+          title:'喜欢得很认真了',
+          desc:'答案已经很一致地指向同一个方向：你是真的喜欢TA。思念、在意、主动三个维度都不低，说明这份感情是有实际行动支撑的，不是一时兴起。',
+          tip:'如果条件允许，值得认真考虑表达一次——无论结果如何，诚实的自己不会后悔。'
+        },
+        {
+          max: 1.01, tag:'顶级心动区',
+          title:'几乎是满格的心动',
+          desc:'你的生活节奏里，已经到处都有TA的影子。想TA、等TA消息、为TA调整安排，这些事发生得很自然。这样的喜欢浓度很高，也很珍贵，同时也要留意别把自己丢得太远。',
+          tip:'喜欢一个人很好，但请记得：你也值得被同样认真地对待。'
+        }
+      ]
+    },
+
+    other: {
+      scoreLabel: 'TA对你的心动指数',
+      qTag: '关于TA对你的表现',
+      opts: [
+        { label:'基本都是这样', v:4 },
+        { label:'有时候会',     v:3 },
+        { label:'很少这样',     v:2 },
+        { label:'从来没有',     v:1 }
+      ],
+      dims: [
+        { name:'主动度', sub:'TA会不会先来找你' },
+        { name:'关注度', sub:'TA记得你多少事' },
+        { name:'投入度', sub:'TA愿意为你花多少心思' }
+      ],
+      // 0=主动 1=关注 2=投入
+      dimMap: [0,0,1,1,0,1,1,1,2,2,2,2,2,0,2],
+      questions: [
+        'TA会主动找你聊天，而且常常是TA先开的口。',
+        '你发的消息，TA回得比较及时，不会拖很久或者敷衍两句。',
+        'TA记得你随口提过的小事，过一阵还会主动提起来。',
+        '聊天时TA会追问你的生活细节，而不只是客气地寒暄。',
+        'TA会主动约你做点什么，而不是永远停在一句"下次有机会"。',
+        '你情绪不对的时候，TA能看出来，并主动问一句怎么了。',
+        '你说话时TA会认真听，不会一直低头刷手机或者急着转移话题。',
+        '在一群人里，TA会留意你站在哪、有没有被晾在一边。',
+        '为了配合你，TA愿意调整自己原本的时间安排。',
+        'TA会跟你说一些只对你说的话，或者分享比较私人的事。',
+        '你说需要帮忙时，TA会真的去做，而不只是嘴上答应。',
+        'TA会把朋友介绍给你认识，或者在别人面前主动提起你。',
+        '和你出去时TA会提前想好去哪、记得你的口味和习惯。',
+        '隔一段时间没联系，TA会主动来问一句你最近怎么样。',
+        '关于你们之后要一起做什么，TA有过具体的提议，而不只是空聊。'
+      ],
+      levels: [
+        {
+          max: 0.20, tag:'基本无波动',
+          title:'TA对你更像普通朋友',
+          desc:'从你描述的表现来看，TA对你的态度比较平淡：主动少、记得的事情少、也不太会为你额外花心思。这不代表TA不喜欢你这个人，只是目前没有超出朋友层面的信号。感情有时候确实需要时间预热。',
+          tip:'与其反复解读TA的每句话，不如先把相处变得轻松一点，观察TA会不会自然靠近。'
+        },
+        {
+          max: 0.40, tag:'轻微好感区',
+          title:'TA有点在意你，但还没走到前面',
+          desc:'TA会偶尔主动、也会记得你的一些事，但整体还比较被动，很多回应更像是出于礼貌或习惯。这种程度的好感很常见，也最容易让人误判——它存在，但还不足以说明什么。',
+          tip:'留意一件事：TA的主动是有针对性的，还是对所有人都这样？对比一下会很清晰。'
+        },
+        {
+          max: 0.60, tag:'靠近升温区',
+          title:'TA在慢慢靠近你',
+          desc:'主动、关注、投入三个维度都开始有具体表现：TA会先找你、会记得细节、也愿意为你调整一点安排。这说明你在TA那里已经不只是"普通朋友"的位置，关系正在往更近的方向走。',
+          tip:'这个阶段不用急着确认关系，多创造几次自然相处的机会，比直接要答案更有效。'
+        },
+        {
+          max: 0.80, tag:'明显心动区',
+          title:'TA对你有明确的好感',
+          desc:'从行为上看，TA的投入是有意识的：会主动联系、会在细节上记得你、也愿意为你花时间。这种程度的在意很难只是礼貌，通常说明TA确实把你放在了一个特别的位置上。',
+          tip:'如果这个判断和你日常感受一致，可以试着给出一点明确的回应，让TA知道你接收到了。'
+        },
+        {
+          max: 1.01, tag:'高投入区',
+          title:'TA很在意你',
+          desc:'你描述的表现几乎每一项都指向同一个结论：TA在你身上投入了很多主动和心思，记得你的事、愿意为你调整安排、也会在人群里留意你。这种程度的在意，已经很难用"顺手"或"客气"来解释。',
+          tip:'行为已经很清楚，剩下的往往只是一句话的距离；但也请记得，喜欢需要双向回应才走得远。'
+        }
+      ]
+    }
+  };
+
+  var state = {
+    mode: 'self',
+    idx: 0,
+    picks: [],
+    result: null
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+
+  function test(){ return TESTS[state.mode]; }
+
+  function show(id){
+    ['view-home','view-quiz','view-result'].forEach(function(v){
+      $(v).classList.toggle('on', v === id);
+    });
+    window.scrollTo({ top:0, behavior:'smooth' });
+  }
+
+  /* ---- 首页模式选择 ---- */
+  document.querySelectorAll('.mode').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.mode').forEach(function(b){ b.classList.remove('sel'); });
+      btn.classList.add('sel');
+      state.mode = btn.getAttribute('data-mode');
+      $('qTag').textContent = test().qTag;
+    });
+  });
+
+  /* ---- 开始 ---- */
+  $('startBtn').addEventListener('click', function(){
+    var t = test();
+    state.idx = 0;
+    state.picks = new Array(t.questions.length).fill(0);
+    state.result = null;
+    renderQ();
+    show('view-quiz');
+  });
+
+  /* ---- 渲染题目 ---- */
+  function renderQ(){
+    var t = test();
+    var i = state.idx;
+
+    $('qNow').textContent = (i + 1);
+    $('qBar').style.width = (i / t.questions.length * 100) + '%';
+    $('qTag').textContent = t.qTag;
+    $('qText').textContent = t.questions[i];
+
+    var box = $('qOpts');
+    box.innerHTML = '';
+    t.opts.forEach(function(o){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'opt';
+      var sp = document.createElement('span');
+      sp.textContent = o.label;
+      var dot = document.createElement('span');
+      dot.className = 'dot';
+      b.appendChild(sp);
+      b.appendChild(dot);
+      b.addEventListener('click', function(){ pick(i, o.v, b); });
+      box.appendChild(b);
+    });
+  }
+
+  function pick(i, v, node){
+    node.parentNode.querySelectorAll('.opt').forEach(function(n){ n.classList.remove('pick'); });
+    node.classList.add('pick');
+    state.picks[i] = v;
+
+    setTimeout(function(){
+      if (i + 1 < test().questions.length){
+        state.idx = i + 1;
+        renderQ();
+      } else {
+        $('qBar').style.width = '100%';
+        finish();
+      }
+    }, 190);
+  }
+
+  /* ---- 上一题 ---- */
+  $('backBtn').addEventListener('click', function(){
+    if (state.idx === 0){ show('view-home'); return; }
+    state.idx--;
+    renderQ();
+  });
+
+  /* ---- 计算并出结果 ---- */
+  function finish(){
+    var t = test();
+    var n = t.questions.length;
+    var total = 0;
+    var dimSum = [0,0,0];
+    var dimCnt = [0,0,0];
+
+    state.picks.forEach(function(v, i){
+      total += v;
+      var d = t.dimMap[i];
+      dimSum[d] += v;
+      dimCnt[d] += 1;
+    });
+
+    var maxScore = n * 4;
+    var pct = Math.round(total / maxScore * 100);
+
+    var dimPct = [0,1,2].map(function(d){
+      return dimCnt[d] ? Math.round(dimSum[d] / (dimCnt[d] * 4) * 100) : 0;
+    });
+
+    var ratio = total / maxScore;
+    var lv = t.levels[t.levels.length - 1];
+    for (var k = 0; k < t.levels.length; k++){
+      if (ratio <= t.levels[k].max){ lv = t.levels[k]; break; }
+    }
+
+    /* ---- 填充界面 ---- */
+    $('scoreLabel').textContent = t.scoreLabel;
+    $('levelTag').textContent = lv.tag;
+    $('levelTitle').textContent = lv.title;
+    $('levelDesc').textContent = lv.desc;
+    $('tipText').textContent = lv.tip;
+    $('footerNote').textContent = (state.mode === 'other')
+      ? '本测试只能依据你观察到的行为推断，TA真实的心意只有TA自己知道 · 仅供娱乐参考'
+      : '本测试为趣味娱乐性质，结果仅供开心一笑，不是严谨心理测量';
+
+    /* ---- 维度条（每次重建，两套题库维度名不同） ---- */
+    var box = $('dimsBox');
+    box.innerHTML = '';
+    t.dims.forEach(function(dim, n2){
+      var wrap = document.createElement('div');
+      wrap.className = 'dim';
+
+      var head = document.createElement('div');
+      head.className = 'dim-h';
+      var left = document.createElement('span');
+      var b = document.createElement('b');
+      b.textContent = dim.name;
+      left.appendChild(b);
+      left.appendChild(document.createTextNode('·' + dim.sub));
+      var right = document.createElement('span');
+      right.id = 'dimv' + n2;
+      right.textContent = '0%';
+      head.appendChild(left);
+      head.appendChild(right);
+
+      var track = document.createElement('div');
+      track.className = 'track';
+      var fill = document.createElement('i');
+      fill.id = 'dimf' + n2;
+      track.appendChild(fill);
+
+      wrap.appendChild(head);
+      wrap.appendChild(track);
+      box.appendChild(wrap);
+    });
+
+    show('view-result');
+
+    /* ---- 动画 ---- */
+    setTimeout(function(){
+      dimPct.forEach(function(p, n3){
+        $('dimv' + n3).textContent = p + '%';
+        setTimeout(function(){ $('dimf' + n3).style.width = p + '%'; }, 100 + n3 * 90);
+      });
+    }, 80);
+
+    var arc = $('ringArc');
+    var C = 2 * Math.PI * 78;
+    arc.setAttribute('stroke-dasharray', C.toFixed(1));
+    arc.setAttribute('stroke-dashoffset', C.toFixed(1));
+    setTimeout(function(){
+      arc.setAttribute('stroke-dashoffset', (C * (1 - total / maxScore)).toFixed(1));
+    }, 60);
+
+    var cur = 0;
+    var timer = setInterval(function(){
+      cur += Math.max(1, Math.ceil(pct / 22));
+      if (cur >= pct){ cur = pct; clearInterval(timer); }
+      $('scoreNum').textContent = cur;
+    }, 32);
+
+    state.result = {
+      pct: pct,
+      tag: lv.tag,
+      title: lv.title,
+      label: t.scoreLabel,
+      dims: t.dims.map(function(d, n4){ return d.name + ' ' + dimPct[n4] + '%'; }),
+      mode: state.mode
+    };
+  }
+
+  /* ---- 分享 ---- */
+  $('shareBtn').addEventListener('click', function(){
+    var r = state.result;
+    if (!r) return;
+    var text = '【喜欢程度测试】\n' +
+      r.label + '：' + r.pct + ' / 100\n' +
+      '判定：' + r.tag + ' · ' + r.title + '\n' +
+      r.dims.join(' ｜ ') + '\n' +
+      '你也来测测看？';
+
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){
+        toast('结果已复制，去粘贴给朋友吧');
+      }, function(){ fallbackCopy(text); });
+    } else {
+      fallbackCopy(text);
+    }
+  });
+
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('结果已复制，去粘贴给朋友吧'); }
+    catch(e){ toast('复制失败，请长按选择文字'); }
+    document.body.removeChild(ta);
+  }
+
+  var toastTimer = null;
+  function toast(msg){
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove('on'); }, 1800);
+  }
+
+  /* ---- 再测一次 ---- */
+  $('againBtn').addEventListener('click', function(){
+    state.idx = 0;
+    state.picks = [];
+    state.result = null;
+    show('view-home');
+  });
+
+})();
+</script>
+</body>
+</html>
