@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>&lrm;</title>
+    <title>你愿意吗？</title>
     <link rel="stylesheet" href="style.css">
 
     <meta name="description" content=""/>
@@ -12,6 +12,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=0">
   
     <!-- 通用OG协议 -->
+    <meta property="og:title" id="ogTitle" content="你愿意吗？">
     <meta property="og:description" content="">
     <meta property="og:image" id="ogImage" content="https://quite-dog.879229764.xyz/custom/images/think.png">
     <meta property="og:type" content="website">
@@ -31,10 +32,13 @@
         <img id="mainImage" src="images/heart.png" alt="爱心">
         <h1 id="question">你愿意吗？</h1>
         <div class="buttons">
-            <button id="yes">可以</button>
-            <button id="no">不要</button>
+            <button id="yes" type="button">可以</button>
+            <button id="no" type="button">不要</button>
         </div>
     </div>
+
+    <!-- 未带参数时显示，方便自己做一条专属链接 -->
+    <a class="make-link" id="makeLink" href="edit.html" hidden>自定义这条链接 →</a>
 
     <script src="script.js"></script>
 </body>

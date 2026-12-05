@@ -107,6 +107,16 @@
       ]
     },
     {
+      "title": "自定义表白链接",
+      "desc": "填几句话、挑个主色，实时预览并生成一条专属链接，发出去就等着看反应。",
+      "href": "quite-dog/custom/edit.html",
+      "category": "prank",
+      "icon": "🔗",
+      "color": ["#b06ab3", "#ffb3cb"],
+      "meta": ["生成网址", "实时预览"],
+      "keywords": "自定义 生成 链接 表白 参数 url 二维码"
+    },
+    {
       "title": "退休年龄计算器",
       "desc": "输入出生年月，算出距离退休还剩几年几个月，顺便用进度条把焦虑可视化。",
       "href": "tuixiu/index.html",

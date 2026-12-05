@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>自定义表白链接 · 生成器</title>
+<style>
+  :root{
+    --ink: #3b2b33;
+    --ink-2: #7c6470;
+    --ink-3: #a8939c;
+    --line: #f1dde4;
+    --line-2: #e8ccd6;
+    --pink: #d4818e;
+    --pink-deep: #c2697a;
+    --bg: #fff7f9;
+    --card: rgba(255,255,255,.82);
+    --shadow: 0 24px 50px -34px rgba(104,73,91,.55);
+  }
+  *{ box-sizing: border-box; }
+  html{ -webkit-text-size-adjust: 100%; }
+  body{
+    margin: 0;
+    color: var(--ink);
+    font-family: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+    background:
+      radial-gradient(60vw 45vw at 82% -8%, #ffe1e9 0%, transparent 62%),
+      radial-gradient(55vw 45vw at -8% 30%, #f3e6ff 0%, transparent 60%),
+      radial-gradient(50vw 40vw at 60% 110%, #e6f2ff 0%, transparent 62%),
+      var(--bg);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  a{ color: inherit; }
+  .wrap{ width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+
+  /* 顶栏 */
+  header.top{
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(255,247,249,.82);
+    backdrop-filter: saturate(1.4) blur(14px);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .head{ display: flex; align-items: center; gap: 16px; padding: 14px 22px; max-width: 1120px; margin: 0 auto; }
+  .back{
+    flex: none; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 13px; color: var(--ink-2); text-decoration: none;
+    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-2);
+    background: #fff; transition: color .2s, border-color .2s;
+  }
+  .back:hover{ color: var(--ink); border-color: var(--pink); }
+  .head h1{ margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+  .head p{ margin: 2px 0 0; font-size: 12.5px; color: var(--ink-3); }
+
+  /* 布局 */
+  .layout{
+    display: grid;
+    grid-template-columns: minmax(0, 1.02fr) minmax(330px, .98fr);
+    gap: 22px;
+    padding: 24px 0 70px;
+    align-items: start;
+  }
+  .panel{
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(10px);
+  }
+  .form{ padding: 26px 24px 24px; }
+  .side{ padding: 22px; }
+  /* 屏幕够高时才让右侧跟随，避免内容被固定住看不到底部 */
+  @media (min-height: 980px) and (min-width: 901px){
+    .side{ position: sticky; top: 84px; }
+  }
+
+  /* 表单 */
+  .group + .group{ margin-top: 26px; padding-top: 22px; border-top: 1px dashed var(--line-2); }
+  .group h2{
+    display: flex; align-items: center; gap: 9px;
+    margin: 0 0 14px; font-size: 14px; font-weight: 700; color: var(--ink);
+  }
+  .idx{
+    width: 21px; height: 21px; border-radius: 50%; flex: none;
+    display: grid; place-items: center;
+    font-size: 11.5px; color: #fff; background: var(--pink);
+  }
+  .field{ display: block; margin-bottom: 14px; }
+  .field:last-child{ margin-bottom: 0; }
+  .label{
+    display: block; font-size: 13px; font-weight: 600; color: var(--ink-2);
+    margin-bottom: 6px;
+  }
+  .label em{ font-style: normal; font-weight: 500; color: var(--ink-3); font-size: 11.5px; margin-left: 4px; }
+  input[type="text"], textarea{
+    display: block; width: 100%;
+    padding: 10px 13px;
+    border: 1px solid var(--line-2); border-radius: 12px;
+    background: #fffdfe; color: var(--ink);
+    font: inherit; font-size: 14px; line-height: 1.6;
+    transition: border-color .18s, box-shadow .18s;
+    resize: vertical;
+  }
+  input[type="text"]::placeholder, textarea::placeholder{ color: #c3b0b8; }
+  input[type="text"]:focus, textarea:focus{
+    outline: none; border-color: var(--pink);
+    box-shadow: 0 0 0 4px rgba(212,129,142,.14);
+  }
+  textarea{ min-height: 68px; }
+  .hint{ display: block; margin-top: 6px; font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+  code{
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11.5px; padding: 1px 5px; border-radius: 5px;
+    background: rgba(212,129,142,.12); color: var(--pink-deep);
+  }
+  .two{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  /* 颜色 */
+  .swatches{ display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+  .sw{
+    width: 30px; height: 30px; border-radius: 50%;
+    border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line-2);
+    cursor: pointer; padding: 0; position: relative;
+    transition: transform .18s, box-shadow .18s;
+  }
+  .sw:hover{ transform: scale(1.08); }
+  .sw[aria-pressed="true"]{ box-shadow: 0 0 0 2px var(--pink); transform: scale(1.06); }
+  .sw.default{
+    background: linear-gradient(135deg, #f4c6d0 0 50%, #fff 50% 100%);
+    display: grid; place-items: center;
+    font-size: 10px; color: var(--ink-2);
+  }
+  .sw input[type="color"]{
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; border: 0; padding: 0;
+  }
+
+  /* 预览 */
+  .preview-head{
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px; font-size: 13px; color: var(--ink-2);
+  }
+  .preview-head b{ font-weight: 700; color: var(--ink); }
+  .live{
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; color: #3f8f6b;
+  }
+  .live::before{
+    content: ""; width: 6px; height: 6px; border-radius: 50%;
+    background: #4cae83; box-shadow: 0 0 0 3px rgba(76,174,131,.16);
+  }
+  .phone{
+    width: 100%; max-width: 330px; height: 588px; margin: 0 auto;
+    border: 10px solid #2b2328; border-radius: 40px;
+    background: #fff; overflow: hidden;
+    box-shadow: 0 24px 44px -28px rgba(60,40,50,.65), inset 0 0 0 1px rgba(255,255,255,.14);
+  }
+  .phone iframe{ width: 100%; height: 100%; border: 0; display: block; }
+
+  /* 结果 */
+  .result{ margin-top: 20px; }
+  .result textarea{
+    min-height: 76px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px; line-height: 1.65;
+    color: var(--ink-2); background: #fdf5f8;
+    word-break: break-all; resize: vertical;
+  }
+  .row{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .btn{
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 16px; border-radius: 11px; font-size: 13.5px; font-weight: 600;
+    text-decoration: none; cursor: pointer;
+    border: 1px solid var(--line-2); background: #fff; color: var(--ink-2);
+    transition: transform .16s, background .16s, border-color .16s, color .16s;
+  }
+  .btn:hover{ border-color: var(--pink); color: var(--ink); }
+  .btn:active{ transform: scale(.98); }
+  .btn.primary{
+    background: linear-gradient(135deg, #e7909f, #cf7284);
+    border-color: transparent; color: #fff;
+    box-shadow: 0 12px 22px -14px rgba(194,105,122,.9);
+  }
+  .btn.primary:hover{ color: #fff; filter: brightness(1.03); }
+  .btn.ghost{ background: transparent; }
+
+  /* 参数表 */
+  details.params{ margin-top: 18px; border-top: 1px dashed var(--line-2); padding-top: 14px; }
+  details.params summary{
+    cursor: pointer; font-size: 13px; color: var(--ink-2); font-weight: 600;
+    list-style: none;
+  }
+  details.params summary::-webkit-details-marker{ display: none; }
+  details.params summary::before{ content: "＋ "; color: var(--pink); }
+  details.params[open] summary::before{ content: "－ "; }
+  table{ width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
+  th, td{ text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th{ color: var(--ink-3); font-weight: 600; }
+  td:first-child{ font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--pink-deep); white-space: nowrap; }
+
+  /* toast */
+  .toast{
+    position: fixed; left: 50%; bottom: 28px; z-index: 50;
+    transform: translate(-50%, 14px); opacity: 0; pointer-events: none;
+    padding: 10px 18px; border-radius: 999px; font-size: 13.5px;
+    color: #fff; background: rgba(59,43,51,.94);
+    transition: transform .3s, opacity .3s;
+  }
+  .toast.show{ opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 900px){
+    .layout{ grid-template-columns: 1fr; gap: 16px; padding-top: 18px; }
+    .side{ position: static; }
+    .phone{ height: 520px; max-width: 300px; }
+    .form{ padding: 22px 18px; }
+    .side{ padding: 18px; }
+    .head{ padding: 12px 18px; }
+    .head p{ display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="head">
+    <a class="back" href="index.html">← 返回</a>
+    <div>
+      <h1>自定义这条链接</h1>
+      <p>改几句话、挑个颜色，右边就是对方打开时看到的画面。</p>
+    </div>
+  </div>
+</header>
+
+<main class="wrap layout">
+
+  <!-- 左：表单 -->
+  <section class="panel form">
+
+    <div class="group">
+      <h2><span class="idx">1</span>问点什么</h2>
+      <label class="field">
+        <span class="label">对方称呼<em>可选，最多 20 字</em></span>
+        <input type="text" id="f-name" maxlength="20" placeholder="小美" autocomplete="off">
+      </label>
+      <label class="field">
+        <span class="label">问题文案</span>
+        <textarea id="f-subject" rows="2" placeholder="你愿意做我的女朋友吗？"></textarea>
+        <span class="hint">留空则显示「你愿意吗？」。用 <code>{name}</code> 可以插入上面的称呼，不写则自动接在句尾。</span>
+      </label>
+    </div>
+
+    <div class="group">
+      <h2><span class="idx">2</span>两个按钮</h2>
+      <div class="two">
+        <label class="field">
+          <span class="label">同意按钮</span>
+          <input type="text" id="f-yes" maxlength="10" placeholder="可以">
+        </label>
+        <label class="field">
+          <span class="label">拒绝按钮</span>
+          <input type="text" id="f-no" maxlength="10" placeholder="不要">
+        </label>
+      </div>
+      <label class="field">
+        <span class="label">对方点「拒绝」时的五连句<em>每行一句，最多 5 行</em></span>
+        <textarea id="f-nt" rows="5" placeholder="？你认真的吗…
+要不再想想？
+不许选这个！
+我会很伤心…
+不行:("></textarea>
+        <span class="hint">每点一次「拒绝」就换一句，同时按钮往右躲、图片越来越委屈。</span>
+      </label>
+    </div>
+
+    <div class="group">
+      <h2><span class="idx">3</span>结果与分享</h2>
+      <label class="field">
+        <span class="label">对方点「同意」后的文案</span>
+        <textarea id="f-end" rows="2" placeholder="!!!喜欢你!! ( >᎑<)♡︎ᐝ {name} ♡︎ᐝ(>᎑< )"></textarea>
+        <span class="hint">留空用默认文案；同样支持 <code>{name}</code>。</span>
+      </label>
+      <label class="field">
+        <span class="label">网页标题<em>显示在标签页与微信分享卡片</em></span>
+        <input type="text" id="f-title" maxlength="30" placeholder="有个问题想问你">
+      </label>
+      <label class="field">
+        <span class="label">分享描述</span>
+        <textarea id="f-description" rows="2" placeholder="有个人让我问你一个问题，点开看看 👀"></textarea>
+      </label>
+      <label class="field">
+        <span class="label">分享缩略图<em>可选，需公网可访问的图片地址</em></span>
+        <input type="text" id="f-pic" placeholder="https://example.com/cover.png" autocomplete="off">
+      </label>
+    </div>
+
+    <div class="group">
+      <h2><span class="idx">4</span>主色调</h2>
+      <div class="swatches" id="swatches">
+        <button type="button" class="sw default" data-color="" aria-pressed="true" title="默认粉">默认</button>
+        <button type="button" class="sw" data-color="#ff8b7b" style="background:#ff8b7b" aria-pressed="false" title="蜜桃"></button>
+        <button type="button" class="sw" data-color="#e05a7a" style="background:#e05a7a" aria-pressed="false" title="玫瑰"></button>
+        <button type="button" class="sw" data-color="#8b7bff" style="background:#8b7bff" aria-pressed="false" title="薰衣草"></button>
+        <button type="button" class="sw" data-color="#3fb59a" style="background:#3fb59a" aria-pressed="false" title="薄荷"></button>
+        <button type="button" class="sw" data-color="#5b6bb5" style="background:#5b6bb5" aria-pressed="false" title="夜空"></button>
+        <span class="sw" style="background:conic-gradient(#ff8b7b,#ffd166,#8bd4a4,#8fd3ff,#b6a4ff,#ff8b7b)" title="自定义颜色">
+          <input type="color" id="f-c1" value="#e05a7a" aria-label="自定义主色">
+        </span>
+      </div>
+      <span class="hint">影响「同意」按钮和答对后的背景色；默认色不会写进链接，链接更短。</span>
+    </div>
+
+  </section>
+
+  <!-- 右：预览与结果 -->
+  <aside class="panel side">
+
+    <div class="preview-head">
+      <span><b>实时预览</b></span>
+      <span class="live">已同步</span>
+    </div>
+    <div class="phone">
+      <iframe id="frame" src="index.html" title="页面预览"></iframe>
+    </div>
+
+    <div class="result">
+      <span class="label">生成的网址</span>
+      <textarea id="url" readonly rows="3" spellcheck="false"></textarea>
+      <div class="row">
+        <button class="btn primary" type="button" id="copyBtn">复制链接</button>
+        <a class="btn" id="openBtn" href="index.html" target="_blank" rel="noopener">新窗口打开</a>
+        <button class="btn ghost" type="button" id="sampleBtn">填入示例</button>
+        <button class="btn ghost" type="button" id="resetBtn">清空</button>
+      </div>
+      <span class="hint" id="tip"></span>
+    </div>
+
+    <details class="params">
+      <summary>参数速查（想手动改链接时用）</summary>
+      <table>
+        <tr><th>参数</th><th>作用</th></tr>
+        <tr><td>name</td><td>对方称呼，最长 20 字</td></tr>
+        <tr><td>subject</td><td>问题文案，支持 <code>{name}</code></td></tr>
+        <tr><td>yes / no</td><td>两个按钮的文字</td></tr>
+        <tr><td>nt</td><td>拒绝五连句，用 <code>|</code> 分隔</td></tr>
+        <tr><td>end</td><td>答对后的文案，支持 <code>{name}</code></td></tr>
+        <tr><td>title</td><td>网页标题</td></tr>
+        <tr><td>description</td><td>分享描述</td></tr>
+        <tr><td>pic</td><td>分享缩略图，需完整图片地址</td></tr>
+        <tr><td>c1</td><td>主色，6 位十六进制，不带 #</td></tr>
+      </table>
+    </details>
+
+  </aside>
+
+</main>
+
+<div class="toast" id="toast">已复制</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (s) { return document.querySelector(s); };
+  var fields = {
+    name: $('#f-name'),
+    subject: $('#f-subject'),
+    yes: $('#f-yes'),
+    no: $('#f-no'),
+    nt: $('#f-nt'),
+    end: $('#f-end'),
+    title: $('#f-title'),
+    description: $('#f-description'),
+    pic: $('#f-pic')
+  };
+  var colorInput = $('#f-c1');
+  var frame = $('#frame');
+  var urlBox = $('#url');
+  var openBtn = $('#openBtn');
+  var tip = $('#tip');
+  var toast = $('#toast');
+  var swatches = Array.prototype.slice.call(document.querySelectorAll('.sw[data-color]'));
+  var state = { c1: '' };
+  var STORE_KEY = 'qd-custom-draft';
+
+  var pageUrl = new URL('index.html', location.href).href;
+  var relUrl = 'index.html';
+
+  /* ---------- 读取初始值：链接参数 > 本地草稿 ---------- */
+  var incoming = new URLSearchParams(location.search);
+  function readIncoming() {
+    var got = false;
+    Object.keys(fields).forEach(function (k) {
+      var v = incoming.get(k);
+      if (v != null) { fields[k].value = k === 'nt' ? v.split('|').join('\n') : v; got = true; }
+    });
+    var c = incoming.get('c1');
+    if (c) { state.c1 = c.charAt(0) === '#' ? c : '#' + c; got = true; }
+    return got;
+  }
+
+  function readDraft() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return false;
+      var data = JSON.parse(raw);
+      Object.keys(fields).forEach(function (k) {
+        if (typeof data[k] === 'string') fields[k].value = data[k];
+      });
+      if (data.c1) state.c1 = data.c1;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function saveDraft() {
+    var data = { c1: state.c1 };
+    Object.keys(fields).forEach(function (k) { data[k] = fields[k].value; });
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) {}
+  }
+
+  /* ---------- 生成参数 ---------- */
+  function buildQuery() {
+    var p = new URLSearchParams();
+    var text = {};
+    Object.keys(fields).forEach(function (k) { text[k] = fields[k].value.trim(); });
+    if (text.nt) {
+      text.nt = text.nt.split('\n').map(function (s) { return s.trim(); })
+        .filter(Boolean).slice(0, 5).join('|');
+    }
+    ['name', 'subject', 'yes', 'no', 'nt', 'end', 'title', 'description', 'pic'].forEach(function (k) {
+      if (text[k]) p.set(k, text[k]);
+    });
+    if (state.c1) p.set('c1', state.c1.replace('#', ''));
+    return p.toString();
+  }
+
+  /* ---------- 渲染 ---------- */
+  var timer = null;
+  function update(immediate) {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var qs = buildQuery();
+      var full = pageUrl + (qs ? '?' + qs : '');
+      urlBox.value = full;
+      openBtn.href = full;
+      frame.src = relUrl + (qs ? '?' + qs : '');
+
+      var tips = [];
+      if (location.protocol === 'file:') {
+        tips.push('当前是本地文件，生成的是本地路径；部署到线上后链接才能发给别人。');
+      }
+      if (full.length > 700) {
+        tips.push('链接偏长（' + full.length + ' 字符），建议精简问题或拒绝文案，避免微信里显示不全。');
+      }
+      tip.textContent = tips.join(' ');
+      saveDraft();
+    }, immediate ? 0 : 350);
+  }
+
+  /* ---------- 事件 ---------- */
+  Object.keys(fields).forEach(function (k) {
+    fields[k].addEventListener('input', function () { update(); });
+  });
+
+  function paintSwatches() {
+    swatches.forEach(function (sw) {
+      sw.setAttribute('aria-pressed', String(sw.getAttribute('data-color') === state.c1));
+    });
+  }
+  swatches.forEach(function (sw) {
+    sw.addEventListener('click', function () {
+      state.c1 = sw.getAttribute('data-color');
+      paintSwatches();
+      update(true);
+    });
+  });
+  colorInput.addEventListener('input', function () {
+    state.c1 = colorInput.value;
+    paintSwatches();
+    update(true);
+  });
+
+  $('#copyBtn').addEventListener('click', function () {
+    var text = urlBox.value;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { showToast('链接已复制'); }, fallback);
+    } else {
+      fallback();
+    }
+    function fallback() {
+      urlBox.removeAttribute('readonly');
+      urlBox.select();
+      try { document.execCommand('copy'); showToast('链接已复制'); }
+      catch (e) { showToast('复制失败，请手动选中复制'); }
+      urlBox.setAttribute('readonly', 'readonly');
+    }
+  });
+
+  var sample = {
+    name: '小美',
+    subject: '你愿意做我的女朋友吗？',
+    yes: '愿意',
+    no: '再想想',
+    nt: '真的吗？\n你不再考虑一下？\n我会难过的\n不许点了！\n好吧……（哭',
+    end: '就知道你会答应 ♡ 那明天见？',
+    title: '有个问题想问你',
+    description: '有个人让我问你一个问题，点开看看 👀',
+    pic: ''
+  };
+  $('#sampleBtn').addEventListener('click', function () {
+    Object.keys(sample).forEach(function (k) { if (fields[k]) fields[k].value = sample[k]; });
+    state.c1 = '#e05a7a';
+    paintSwatches();
+    update(true);
+  });
+
+  $('#resetBtn').addEventListener('click', function () {
+    Object.keys(fields).forEach(function (k) { fields[k].value = ''; });
+    state.c1 = '';
+    paintSwatches();
+    update(true);
+  });
+
+  var toastTimer = null;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 1700);
+  }
+
+  /* ---------- 启动 ---------- */
+  if (incoming.toString()) {
+    readIncoming();
+  } else if (!readDraft()) {
+    // 首次进入：空表单，仅提示占位文案
+  }
+  if (state.c1) colorInput.value = state.c1;
+  paintSwatches();
+  update(true);
+})();
+</script>
+</body>
+</html>
