@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>四象攻略挑战赛</title>
+<meta name="description" content="8 个暧昧场景，选出你会怎么回，看看你的攻略力等级与四象星座适配。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script>
+var ELEM = {
+  wind:{ name:'风象', ico:'🌬️', sub:'靠氛围与聊感取胜。', 
+    desc:'你擅长把话题接得轻巧，不追问、不压人，让对话一直有得聊。',
+    good:'适合刚认识、还在试探阶段的关系，节奏松，退路多。',
+    bad:'深一点的话题你会绕开，对方可能觉得你「聊得来但不走心」。',
+    tip:'偶尔认真一次，比一直有趣更有杀伤力。' },
+  fire:{ name:'火象', ico:'🔥', sub:'直给，热度就是你的武器。',
+    desc:'你敢说、敢约、敢表态，暧昧期在你手里不会拖太久。',
+    good:'适合对方也在观望、需要有人推一把的局面。',
+    bad:'火太旺会压人，对方还没准备好就被推到要回答的位置。',
+    tip:'进攻之前先给一个缓冲区，留给对方反应的时间。' },
+  water:{ name:'水象', ico:'🌊', sub:'读到对方没说出口的那句。',
+    desc:'你对情绪很敏感，一句「你今天不太一样」就能把人拉近。',
+    good:'适合对方情绪低落、需要被理解的时候。',
+    bad:'容易共情过头，把自己也拖进对方的情绪里。',
+    tip:'照顾别人之前，先确认自己还有电。' },
+  earth:{ name:'土象', ico:'🪨', sub:'稳稳推进，靠靠谱赢。',
+    desc:'你不玩花样，用记得、做到、出现来积累好感。',
+    good:'适合长期关系与慢热的人，信任一旦建立就很牢。',
+    bad:'节奏太慢，暧昧期容易被人截胡。',
+    tip:'偶尔来一点没计划的惊喜，打破「太稳」的印象。' }
+};
+
+var QS = [
+  {tag:'开场',q:'刚加上微信，第一句你会发……',o:[
+    {t:'「你头像那只猫是你养的吗」',s:{wind:2,skill:2}},
+    {t:'「今天跟你聊天挺开心的」',s:{fire:2,skill:2}},
+    {t:'发一个和刚才话题相关的表情包',s:{wind:2,skill:1,water:1}},
+    {t:'「明天那个展我还想去，你要一起吗」',s:{fire:2,earth:1,skill:3}}
+  ]},
+  {tag:'试探',q:'对方说「最近有点累」，你会……',o:[
+    {t:'「那要不要出来走走，我陪你」',s:{water:2,fire:1,skill:2}},
+    {t:'「累就早点睡，别硬撑」',s:{earth:2,skill:1}},
+    {t:'「发生什么了，说来听听」',s:{water:2,skill:2}},
+    {t:'「那正好，我最近也很废」',s:{wind:2,skill:1}}
+  ]},
+  {tag:'暧昧',q:'对方开始频繁找你聊天，你会……',o:[
+    {t:'顺着节奏聊，不急着定义',s:{wind:2,skill:2}},
+    {t:'直接问「你是不是对我有点意思」',s:{fire:2,skill:1}},
+    {t:'开始记录他的喜好，默默准备',s:{earth:2,water:1,skill:2}},
+    {t:'也主动找他，但留一手',s:{wind:1,fire:1,water:1,skill:2}}
+  ]},
+  {tag:'拉扯',q:'对方突然冷淡了两天，你会……',o:[
+    {t:'不追问，等他回来',s:{earth:2,wind:1,skill:2}},
+    {t:'发一句「在忙吗，有点想你」',s:{fire:2,water:1,skill:2}},
+    {t:'找点别的事做，转移注意力',s:{earth:2,skill:1}},
+    {t:'直接问「我们之间是不是有什么问题」',s:{water:2,fire:1,skill:2}}
+  ]},
+  {tag:'约会',q:'第一次单独见面，你更想……',o:[
+    {t:'去能聊天的地方，聊到打烊',s:{wind:2,water:1,skill:2}},
+    {t:'去看展、玩点刺激的',s:{fire:2,skill:2}},
+    {t:'提前把路线和餐厅都订好',s:{earth:2,skill:2}},
+    {t:'随便走走，看当时的心情',s:{wind:2,skill:1}}
+  ]},
+  {tag:'界限',q:'对方开玩笑越界了，你会……',o:[
+    {t:'笑着接住，但换个话题',s:{wind:2,skill:1}},
+    {t:'当场说「这个玩笑我不太喜欢」',s:{fire:2,earth:1,skill:3}},
+    {t:'脸上没事，心里记一笔',s:{water:2,skill:1}},
+    {t:'直接冷下来，让他自己感觉',s:{earth:2,water:1,skill:1}}
+  ]},
+  {tag:'表白',q:'关系到了要挑明的时候，你会……',o:[
+    {t:'我先说，成不成给个痛快',s:{fire:2,skill:2}},
+    {t:'制造一个场景，等对方开口',s:{water:2,wind:1,skill:2}},
+    {t:'用「我们要不要试试」试探',s:{wind:2,skill:2}},
+    {t:'先把该做的都做好，自然就在一起了',s:{earth:2,skill:2}}
+  ]},
+  {tag:'复盘',q:'这段关系没成，你更可能……',o:[
+    {t:'复盘每一句对话，找自己的问题',s:{earth:2,water:1,skill:1}},
+    {t:'难过几天，然后翻篇',s:{fire:2,skill:1}},
+    {t:'还能做朋友，偶尔聊聊',s:{wind:2,skill:2}},
+    {t:'彻底断掉，不给自己回头的机会',s:{earth:2,fire:1,skill:1}}
+  ]}
+];
+
+QE.mount({
+  id:'sixiang',
+  name:'四象攻略挑战赛',
+  pageTitle:'四象攻略挑战赛',
+  badge:'8 个场景 · 约 2 分钟',
+  title:'你到底<em>多会攻略</em>',
+  sub:'风火水土各有各的相处方式，看你的手法属于哪一派',
+  intro:[
+    ['怎么玩','8 个暧昧场景，选你真实会做的反应'],
+    ['算什么','攻略力总分 + 四象风格倾向 + 最容易翻车的地方'],
+    ['会保存','每次成绩都会进「我的记录」，可以刷分看进步']
+  ],
+  hint:'按真实反应选，选「应该怎么做」会不准',
+  questions: QS,
+  computeResult:function(ctx){
+    var raw = ctx.raw, pct = ctx.pct;
+    var skill = raw.skill || 0;
+    var maxSkill = ctx.max.skill || 1;
+    var skillPct = Math.round(skill / maxSkill * 100);
+
+    var eKeys = ['wind','fire','water','earth'];
+    var list = eKeys.map(function(k){ return { k:k, v:pct[k] || 0, r:raw[k] || 0 }; })
+      .sort(function(a, b){ return (b.v - a.v) || (b.r - a.r); });
+    var top = ELEM[list[0].k], second = ELEM[list[1].k];
+
+    var level = skillPct >= 85 ? '王者' : skillPct >= 70 ? '钻石' : skillPct >= 55 ? '黄金' : skillPct >= 40 ? '白银' : '青铜';
+
+    return {
+      icon: top.ico,
+      badge:'攻略力 · ' + level,
+      name:'攻略力 ' + skillPct + ' 分 · ' + top.name + '手法',
+      sub: top.sub,
+      tags:[top.name + '主攻', second.name + '辅修', level],
+      bars: [
+        { n:'攻略力', v:skillPct, note:level },
+        { n:'风象 轻盈', v:pct.wind || 0, note:'聊感' },
+        { n:'火象 直给', v:pct.fire || 0, note:'推进' },
+        { n:'水象 共情', v:pct.water || 0, note:'读心' },
+        { n:'土象 稳打', v:pct.earth || 0, note:'靠谱' }
+      ],
+      sections:[
+        { t:'你的手法', body: top.desc + '（辅修 ' + second.name + '：' + second.sub + '）' },
+        { t:'你最擅长的场景', cls:'p', body: top.good },
+        { t:'容易翻车的地方', cls:'a', body: top.bad },
+        { t:'一句建议', cls:'g', body: top.tip }
+      ],
+      share:'我的四象攻略力是 ' + skillPct + ' 分（' + level + '），主攻' + top.name
+    };
+  },
+  foot:'结果已自动保存在本机浏览器 · 攻略只是技巧，真诚才是底牌'
+});
+</script>
+</body>
+</html>

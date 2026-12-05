@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>生辰八字排盘</title>
+<meta name="description" content="输入出生时间，排出四柱干支、五行分布与日主强弱，给出喜用方向。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script src="../assets/astro.js"></script>
+<script>
+var ME_TEXT = {
+  '木':{ strong:'木太旺，容易轴、认死理，需要金来修剪、火来疏通。',
+        weak:'木偏弱，需要水来生、木来帮，多和让你安心的人待在一起。' },
+  '火':{ strong:'火太旺，热得快也容易烧过头，需要水来降温、土来收敛。',
+        weak:'火偏弱，需要木来点、火来帮，多晒太阳多表达。' },
+  '土':{ strong:'土太厚，稳但容易堵，需要木来松、金来泄。',
+        weak:'土偏弱，需要火来暖、土来帮，先把生活节奏安顿好。' },
+  '金':{ strong:'金太利，讲效率也容易伤人，需要水来柔、火来炼。',
+        weak:'金偏弱，需要土来生、金来帮，多给自己定些小规则。' },
+  '水':{ strong:'水太多，想法深也容易泛滥，需要土来挡、木来引。',
+        weak:'水偏弱，需要金来生、水来帮，多留给自己独处充电的时间。' }
+};
+QE.mount({
+  id:'bazi',
+  name:'生辰八字',
+  pageTitle:'生辰八字排盘',
+  badge:'四柱 · 五行 · 喜用',
+  title:'你的<em>四柱与五行</em>',
+  sub:'年、月、日、时四柱，看五行厚薄与日主强弱',
+  intro:[
+    ['怎么算','太阳黄经定节气、儒略日定日柱，节气时刻误差约 ±15 分钟'],
+    ['可选项','填出生地经度可做真太阳时校正，跨节气出生的人差别明显'],
+    ['会保存','排盘结果会存进「我的记录」，可以对比家人朋友的盘']
+  ],
+  hint:'八字只是描述倾向的模型，不做吉凶预测',
+  fields:[
+    { key:'d', label:'出生日期', type:'date', def:'2000-01-01' },
+    { key:'t', label:'出生时间', type:'time', def:'12:00', hint:'不确定就用大概时间' },
+    { key:'lon', label:'出生地经度', type:'number', def:'120', hint:'北京 116.4 · 上海 121.5 · 成都 104.1' },
+    { key:'ts', label:'是否按真太阳时校正', type:'select', def:'1', options:[{ label:'校正（推荐）', value:'1' }, { label:'不校正', value:'0' }] }
+  ],
+  mode:'form',
+  compute:function(v){
+    var p = v.d.split('-').map(Number);
+    var t = (v.t || '12:00').split(':').map(Number);
+    var lon = parseFloat(v.lon) || 120;
+    var bz = ASTRO.pillars(p[0], p[1], p[2], t[0], t[1], { lon:lon, trueSolar: v.ts === '1' });
+
+    var P = [
+      ['年柱', bz.year], ['月柱', bz.month], ['日柱', bz.day], ['时柱', bz.hour]
+    ].map(function(x){
+      return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #efe9f6">' +
+        '<span style="color:#a99fc0;font-size:12px">' + x[0] + '</span>' +
+        '<b style="font-size:17px;letter-spacing:4px">' + x[1].g + x[1].z + '</b></div>';
+    }).join('');
+
+    var bars = ['木','火','土','金','水'].map(function(k){
+      return { n:k, v:bz.wxPct[k] || 0, note:(bz.wx[k] || 0).toFixed(1) + ' 力量' };
+    });
+    bars.push({ n:'日主强弱', v:bz.strength, note: bz.strong ? '偏旺' : '偏弱' });
+
+    var mei = ME_TEXT[bz.me][bz.strong ? 'strong' : 'weak'];
+    var yong = bz.strong
+      ? ({ '木':'火、土、金', '火':'土、金、水', '土':'金、水、木', '金':'水、木、火', '水':'木、火、土' })[bz.me]
+      : ({ '木':'水、木', '火':'木、火', '土':'火、土', '金':'土、金', '水':'金、水' })[bz.me];
+
+    return {
+      icon:'🗓️',
+      badge:'八字排盘',
+      name: bz.day.g + bz.day.z + '日 · 日主' + bz.meStem + bz.me,
+      sub:'生肖' + ASTRO.zodiac(p[0]) + ' · 日主' + (bz.strong ? '偏旺' : '偏弱') + ' · 五行' + (function(){
+        var arr = ['木','火','土','金','水'].map(function(k){ return { k:k, v:bz.wxPct[k] || 0 }; });
+        arr.sort(function(a, b){ return b.v - a.v; });
+        return arr[0].k + '最旺、' + arr[4].k + '最弱';
+      })(),
+      tags: [ASTRO.zodiac(p[0]) + '年', '日主' + bz.me, bz.strong ? '身旺' : '身弱'],
+      bars: bars,
+      extra:'<div class="sec" style="text-align:left"><b>四柱</b>' + P +
+        '<div style="margin-top:8px;font-size:12px;color:#a99fc0">真太阳时校正：' + (bz.corrected.shift >= 0 ? '+' : '') + bz.corrected.shift + ' 分钟 · 年柱以立春（' + bz.lichunText + '）为界</div></div>',
+      sections:[
+        { t:'日主与强弱', body:'你的日主是' + bz.meStem + '（' + bz.me + '），生扶力量约占 ' + bz.strength + '%，整体' + (bz.strong ? '偏旺' : '偏弱') + '。' + mei },
+        { t:'喜用方向', cls:'p', body:'按扶抑取用，' + (bz.strong ? '宜泄宜克，喜 ' : '宜生宜帮，喜 ') + yong + '。落到处事上：' + (bz.strong ? '多做减法，把能量输出到具体事情上。' : '多做加法，先补足自己再谈照顾别人。') },
+        { t:'五行分布', cls:'', body:['木','火','土','金','水'].map(function(k){ return k + ' ' + (bz.wxPct[k] || 0) + '%'; }).join(' · ') },
+        { t:'一句提醒', cls:'g', body:'八字看的是出厂设置，不是结局。五行偏枯的人，往往在对应的领域反而更敏感、更容易练出来。' }
+      ],
+      share:'我的八字是 ' + bz.year.g + bz.year.z + '年 ' + bz.month.g + bz.month.z + '月 ' + bz.day.g + bz.day.z + '日 ' + bz.hour.g + bz.hour.z + '时，日主' + bz.meStem + bz.me
+    };
+  },
+  foot:'结果已自动保存在本机浏览器 · 节气时刻误差约 ±15 分钟，交界出生者可能差一柱'
+});
+</script>
+</body>
+</html>

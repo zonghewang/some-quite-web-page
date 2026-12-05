@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>双人塔罗共测</title>
+<meta name="description" content="各答 3 题抽牌，链接发给对方一起测：恋爱缘分、友谊默契、考试互旺。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script src="../assets/tarot.js"></script>
+<script>
+var THEMES = {
+  love:{ name:'恋爱缘分', ico:'💞', q:['他此刻在想我吗','我们之间卡在哪','这段关系会往哪走'] },
+  friend:{ name:'友谊默契', ico:'🫂', q:['我在他心里的位置','我们最容易误会什么','这段友情会怎么走'] },
+  exam:{ name:'考试互旺', ico:'📚', q:['这次状态如何','最容易失分在哪','能不能互相带旺'] }
+};
+
+var QS = [
+  {tag:'当下',q:'最近你更常处于哪种状态？',o:[
+    {t:'心里有事，睡不太好',s:{}},
+    {t:'忙得没空想别的',s:{}},
+    {t:'挺平，慢慢来',s:{}},
+    {t:'有点期待什么发生',s:{}}
+  ]},
+  {tag:'直觉',q:'想到对方，你第一反应是……',o:[
+    {t:'想马上联系',s:{}},
+    {t:'想知道他怎么看我',s:{}},
+    {t:'有点不敢想太多',s:{}},
+    {t:'很安心',s:{}}
+  ]},
+  {tag:'期待',q:'这次你最想看清的是……',o:[
+    {t:'他的真实想法',s:{}},
+    {t:'我们有没有以后',s:{}},
+    {t:'我自己该怎么做',s:{}},
+    {t:'随缘，看牌怎么说',s:{}}
+  ]}
+];
+
+function drawSet(answers, name, theme, tag){
+  var seed = (answers.join('')) + '|' + (name || '') + '|' + theme + '|' + tag;
+  return TAROT.pick(seed, 2);
+}
+
+function cardHtml(list, who){
+  return '<div class="sec"><b>' + who + '抽到的</b>' +
+    list.map(function(d){
+      return d.card.ico + ' <b style="display:inline;color:#6a4bd8">' + d.card.n + (d.rev ? '（逆位）' : '（正位）') + '</b><br>' +
+        '<span style="color:#a99fc0;font-size:12px">' + d.card.kw + '</span><br>' +
+        (d.rev ? d.card.rev : d.card.up);
+    }).join('<hr style="border:none;border-top:1px dashed #efe9f6;margin:9px 0">') + '</div>';
+}
+
+function pair(a, b, fields){
+  var theme = (fields && fields.theme) || 'love';
+  var T = THEMES[theme];
+  var ca = drawSet(a.answers, a.name, theme, 'A');
+  var cb = drawSet(b.answers, b.name, theme, 'B');
+  var cr = TAROT.pick('rel|' + a.answers.join('') + b.answers.join('') + theme, 1)[0];
+
+  var up = ca.concat(cb, [cr]).filter(function(d){ return !d.rev; }).length;
+  var score = Math.max(30, Math.min(95, 45 + up * 8 + (cr.rev ? -6 : 8)));
+
+  var verdict = score >= 78 ? '这段关系底子很好，牌面偏顺。'
+    : score >= 62 ? '整体在往好的方向走，但有一处需要说开。'
+    : score >= 48 ? '不算差，只是现在两边都有点收着。'
+    : '牌面提示：先照顾好各自的情绪，再谈推进。';
+
+  return {
+    icon: T.ico,
+    badge: T.name + ' · 双人牌阵',
+    name: T.name + ' · ' + score + ' 分',
+    sub: verdict,
+    tags: [T.q[0], T.q[1]],
+    bars: [
+      { n:T.name + '指数', v:score, note:'牌面综合' },
+      { n:'正位牌占比', v:Math.round(up / 5 * 100), note: up + ' / 5' }
+    ],
+    extra: cardHtml(ca, a.name || '你') + cardHtml(cb, b.name || '对方') +
+      '<div class="sec"><b>你们的关系牌</b>' + cr.card.ico + ' <b style="display:inline;color:#6a4bd8">' +
+      cr.card.n + (cr.rev ? '（逆位）' : '（正位）') + '</b><br>' + (cr.rev ? cr.card.rev : cr.card.up) + '</div>',
+    sections: [
+      { t:'牌在说什么', body: T.q[0] + '、' + T.q[1] + '、' + T.q[2] + '，三个问题分别对应上面三组牌。' + verdict },
+      { t:'你可以做的', cls:'g', body: cr.rev ? '关系牌逆位，说明有一件事你们都在回避。先把它说出来，比继续猜有用。' : '关系牌正位，适合主动约一次、把想说的话说完。' }
+    ],
+    share: '我们在「' + T.name + '」里抽到的指数是 ' + score + ' 分，' + verdict
+  };
+}
+
+QE.mount({
+  id:'tarot-duo',
+  name:'双人塔罗共测',
+  pageTitle:'双人塔罗共测',
+  badge:'各 3 题 · 约 1 分钟',
+  title:'抽一组牌，看看<em>你们的缘分</em>',
+  sub:'恋爱缘分 / 友谊默契 / 考试互旺，选一个主题开始',
+  intro:[
+    ['怎么玩','你先答 3 题抽牌，生成链接发给对方'],
+    ['对方','打开链接答完，牌阵会自动合在一起'],
+    ['会保存','结果自动进「我的记录」，可以留着回头对照']
+  ],
+  hint:'牌不预测命运，只是给当下的情绪一个说法',
+  fields:[
+    { key:'theme', label:'测哪个主题', type:'select', def:'love', options:[
+      { label:'恋爱缘分', value:'love' }, { label:'友谊默契', value:'friend' }, { label:'考试互旺', value:'exam' }
+    ]},
+    { key:'me', label:'你的名字（可留空）', type:'text', def:'', required:false }
+  ],
+  mode:'duo',
+  duo:{
+    questions: QS,
+    compute: function(a, b, fields){ return pair(a, b, fields); }
+  },
+  foot:'结果已自动保存在本机浏览器 · 塔罗仅供娱乐与自我梳理'
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>双人 CPTI 关系鉴定</title>
+<meta name="description" content="各答 6 题，生成一条链接发给对方，两人答完自动算出你们的关系图鉴。结果保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script>
+var ATTR = {
+  chaser:[92,86], witty:[74,72], sweet:[46,82], guard:[56,46],
+  cool:[20,26], slow:[24,34], reason:[40,52], twist:[62,40]
+};
+var QS = [
+  {tag:'心动',q:'喜欢上一个人，你会……',o:[
+    {t:'主动制造见面的机会',s:{chaser:2,witty:1}},
+    {t:'对他好，好到他察觉',s:{sweet:2,guard:1}},
+    {t:'先观察，不急着表态',s:{slow:2,reason:1}},
+    {t:'嘴上不说，心里翻江倒海',s:{twist:2,cool:1}}
+  ]},
+  {tag:'表达',q:'想他的时候，你会……',o:[
+    {t:'直接发「在干嘛」',s:{chaser:2,sweet:1}},
+    {t:'发个梗图，等他接话',s:{witty:2,twist:1}},
+    {t:'翻聊天记录，不发消息',s:{cool:2,slow:1}},
+    {t:'找点正事联系他',s:{reason:2,guard:1}}
+  ]},
+  {tag:'照顾',q:'对方生病了，你更可能……',o:[
+    {t:'买好药送过去',s:{guard:2,sweet:1}},
+    {t:'叮嘱一堆，还要他拍照报备',s:{sweet:2,chaser:1}},
+    {t:'帮他请假、安排好事',s:{reason:2,guard:1}},
+    {t:'发消息问问，不打扰太多',s:{cool:2,slow:1}}
+  ]},
+  {tag:'冲突',q:'吵完架，你通常……',o:[
+    {t:'主动去哄，冷战难受',s:{sweet:2,chaser:1}},
+    {t:'用玩笑把话头递过去',s:{witty:2,twist:1}},
+    {t:'等对方先开口',s:{cool:2,slow:1}},
+    {t:'把问题摆出来谈清楚',s:{reason:2,guard:1}}
+  ]},
+  {tag:'节奏',q:'你希望两个人的节奏是……',o:[
+    {t:'天天有联系，随时分享',s:{chaser:2,sweet:1}},
+    {t:'各忙各的，见面用力相处',s:{cool:2,reason:1}},
+    {t:'慢慢来，稳定最重要',s:{slow:2,guard:1}},
+    {t:'保持一点新鲜和暧昧',s:{witty:2,twist:1}}
+  ]},
+  {tag:'真心',q:'「我其实很在乎你」这句话……',o:[
+    {t:'我说得出口',s:{chaser:2,sweet:1}},
+    {t:'要用开玩笑的方式说',s:{witty:2,twist:1}},
+    {t:'我说不出口，做出来就行',s:{guard:2,cool:1}},
+    {t:'等确定对方也这样想再说',s:{slow:2,reason:1}}
+  ]}
+];
+
+function axis(answers){
+  var s = {};
+  answers.forEach(function(ai, qi){
+    var o = QS[qi] && QS[qi].o[ai];
+    if (!o) return;
+    Object.keys(o.s).forEach(function(k){ s[k] = (s[k] || 0) + o.s[k]; });
+  });
+  var keys = Object.keys(ATTR), wa = 0, we = 0, sum = 0;
+  keys.forEach(function(k){
+    var w = s[k] || 0;
+    wa += ATTR[k][0] * w; we += ATTR[k][1] * w; sum += w;
+  });
+  if (!sum){ return { act:50, exp:50, top:'reason' }; }
+  var top = keys.map(function(k){ return { k:k, v:s[k] || 0 }; })
+    .sort(function(a, b){ return b.v - a.v; })[0].k;
+  return { act: Math.round(wa / sum), exp: Math.round(we / sum), top:top, scores:s };
+}
+
+var GUIDES = {
+  chase:  { name:'一个追，一个退', ico:'🏃', sub:'主动差得有点多，节奏容易错位。',
+    desc:'你们里有一个总在发起，一个总在观望。追的人怕被拒绝，退的人怕被黏住。',
+    good:'反差本身有吸引力，追的人带来热度，退的人保住空间。',
+    risk:'追的人会累，退的人会烦；一旦停下，关系就断在那。',
+    tip:'约定一个「回应底线」：不确定要不要回的时候，至少回一句「晚点说」。' },
+  silent: { name:'谁都不说', ico:'🤐', sub:'两个人都在等对方先开口。',
+    desc:'你们不是不在意，而是都把话咽了回去。安静久了，会变成误会的温床。',
+    good:'都尊重边界，不会互相消耗，相处很体面。',
+    risk:'体面过头就是疏远，谁先动心谁先难受。',
+    tip:'试着把「我以为你懂」换成一句具体的话，一次只要一句。' },
+  both:   { name:'双向奔赴', ico:'💫', sub:'节奏对上了，表达也没掉线。',
+    desc:'你们一个敢说，一个接得住，关系的推进不需要猜。',
+    good:'沟通成本低，误会少，热度能维持。',
+    risk:'都主动也意味着都容易急，快起来容易忽略细节。',
+    tip:'把速度稍微放慢一点，留出让彼此看清的时间。' },
+  steady: { name:'稳水长流', ico:'🌊', sub:'不轰轰烈烈，但一直在。',
+    desc:'你们的相处像日常，没有太多戏剧性，也没有太多落差。',
+    good:'稳定、可预期，是能过日子的一对。',
+    risk:'容易过成室友，仪式感和新鲜感需要主动补。',
+    tip:'每个月安排一件「没有理由」的小事，打破惯性。' },
+  apart:  { name:'各过各的', ico:'🛋️', sub:'表达都偏少，容易处成并行线。',
+    desc:'你们各自有完整的世界，交集靠自觉。不是不好，是需要有人先伸手。',
+    good:'互不打扰，压力小，独立性高。',
+    risk:'时间一长，谁也想不起为什么要联系。',
+    tip:'设一个固定的联系锚点，比如每周一次一起吃饭。' },
+  mix:    { name:'互补型', ico:'🧩', sub:'一个热一点，一个稳一点，刚好互补。',
+    desc:'你们的主动和表达不算同步，但差得不多，能互相补位。',
+    good:'一个人推进，一个人托底，配合起来很省力。',
+    risk:'互补久了会固化分工，一方总在付出，一方总在接受。',
+    tip:'偶尔交换角色，让彼此都体验一次对方的位置。' },
+  twin:   { name:'镜像双人组', ico:'🪞', sub:'像照镜子，太懂也容易太像。',
+    desc:'你们的反应模式高度相似，好起来特别好，卡住的时候也一起卡住。',
+    good:'默契高，不用解释太多。',
+    risk:'没有人踩刹车，情绪会一起冲高或一起沉底。',
+    tip:'约定一个「暂停词」，谁说出来就先停十分钟。' }
+};
+
+function pairResult(a, b){
+  var A = axis(a.answers), B = axis(b.answers);
+  var gap = Math.abs(A.act - B.act);
+  var express = Math.round((A.exp + B.exp) / 2);
+  var key;
+  if (A.top === B.top) key = 'twin';
+  else if (gap >= 35 && express >= 60) key = 'chase';
+  else if (gap >= 35) key = 'silent';
+  else if (express >= 65) key = 'both';
+  else if (express >= 45) key = 'steady';
+  else if (express < 30) key = 'apart';
+  else key = 'mix';
+
+  var fit = Math.max(38, Math.min(96, Math.round(100 - gap * 0.75 + (express - 50) * 0.35)));
+  var g = GUIDES[key];
+  var more = A.act >= B.act ? (a.name || '你') : (b.name || '对方');
+  var less = A.act >= B.act ? (b.name || '对方') : (a.name || '你');
+
+  return {
+    icon: g.ico,
+    badge: '双人关系鉴定',
+    name: g.name,
+    sub: g.sub,
+    tags: [(a.name || '你') + ' 主动 ' + A.act, (b.name || '对方') + ' 主动 ' + B.act],
+    bars: [
+      { n:'契合度', v:fit, note:'仅供参考' },
+      { n:'主动性差', v:Math.min(100, gap * 2), note: gap + ' 分' },
+      { n:'表达同步', v:express, note:'越高越说得开' }
+    ],
+    sections: [
+      { t:'你们是什么关系', body: g.desc },
+      { t:'这段关系的优势', cls:'p', body: g.good },
+      { t:'要小心的地方', cls:'a', body: g.risk },
+      { t:'一句建议', cls:'g', body: g.tip + '<br>更主动的一方是「' + more + '」，另一方是「' + less + '」。' }
+    ],
+    share: '我们俩的关系鉴定是「' + g.name + '」：' + g.sub
+  };
+}
+
+QE.mount({
+  id:'cpti-duo',
+  name:'双人 CPTI',
+  pageTitle:'双人 CPTI 关系鉴定',
+  badge:'各 6 题 · 约 2 分钟',
+  title:'你们是<em>哪种关系</em>',
+  sub:'你答完生成链接发给对方，两个人答完自动出结果',
+  intro:[
+    ['怎么做','你先答 6 题，拿到一条链接，发给对方'],
+    ['对方','打开链接直接答，答完当场看到你们的关系图鉴'],
+    ['会保存','你这边看到的结果会自动进「我的记录」']
+  ],
+  hint:'想一个具体的人再作答，结果会更准',
+  fields:[
+    { key:'me', label:'你的名字（会出现在结果里）', type:'text', def:'', required:false }
+  ],
+  mode:'duo',
+  duo:{
+    questions: QS,
+    compute: function(a, b){ return pairResult(a, b); },
+    solo: function(a){
+      var A = axis(a.answers);
+      var t = {
+        chaser:['猎手型','⚡','喜欢就上，心动即行动。'], witty:['玩伴型','🎈','把人逗笑就是表白。'],
+        sweet:['甜心型','🍬','把温柔设成默认值。'], guard:['守护型','🛡️','话不多，事都做了。'],
+        cool:['高冷型','❄️','在意，但不挂在脸上。'], slow:['慢热型','🐌','先确认安全，再靠近。'],
+        reason:['清醒型','🧭','爱人之前先看边界。'], twist:['矛盾型','🎭','想要，又怕太想要。']
+      }[A.top];
+      return {
+        icon:t[1], badge:'你的单人部分', name:t[0], sub:t[2],
+        bars:[{ n:'主动性', v:A.act, note:'越高越主动' }, { n:'表达度', v:A.exp, note:'越高越说得出口' }],
+        sections:[{ t:'说明', body:'这是你这一侧的倾向。等对方答完，就能看到两个人的关系图鉴。' }],
+        share:'我在双人 CPTI 里的单人倾向是「' + t[0] + '」'
+      };
+    }
+  },
+  foot:'结果已自动保存在本机浏览器 · 双人测试只交换答题选项，不收集任何个人信息'
+});
+</script>
+</body>
+</html>

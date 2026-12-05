@@ -238,6 +238,7 @@
         <button class="btn" id="shareBtn" type="button">复制结果分享</button>
         <button class="btn ghost" id="againBtn" type="button">再测一次</button>
       </div>
+      <div id="histBox"></div>
     </div>
     <p class="footer-note">人设没有好坏，只有适不适合当下的关系 · 本测试仅供自我觉察与娱乐</p>
   </section>
@@ -245,6 +246,7 @@
 </div>
 <div class="toast" id="toast">已复制</div>
 
+<script src="../assets/hist.js"></script>
 <script>
 (function(){
   'use strict';
@@ -470,6 +472,25 @@
     }, 90);
 
     state.result = { name:p.name, sub:p.sub, dims:dp };
+
+    if (window.HIST){
+      HIST.add({
+        tid:'qgrs', tname:'情感人设测试', href:location.href,
+        icon:p.ico, name:p.name, sub:p.sub, badge:'情感人设',
+        bars:[
+          { n:'表达度', v:dp[0], note:'说出口的程度' },
+          { n:'敏感度', v:dp[1], note:'捕捉情绪的程度' },
+          { n:'依赖度', v:dp[2], note:'需要陪伴的程度' }
+        ],
+        sections:[
+          { t:'你的人设说明', body:p.desc },
+          { t:'在关系里的样子', body:p.love },
+          { t:'容易踩的坑', body:p.pit }
+        ],
+        tags:['表达 ' + dp[0] + '%','敏感 ' + dp[1] + '%','依赖 ' + dp[2] + '%']
+      });
+      HIST.mount('#histBox');
+    }
   }
 
   $('shareBtn').addEventListener('click', function(){

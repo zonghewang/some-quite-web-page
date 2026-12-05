@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>星座合盘</title>
+<meta name="description" content="输入两人的出生日期与时间，算出太阳、月亮星座与四个维度的契合度。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script src="../assets/astro.js"></script>
+<script>
+var ELEM_SCORE = {
+  '火-火':12, '火-风':16, '火-土':4, '火-水':3,
+  '土-土':13, '土-水':16, '土-火':4, '土-风':5,
+  '风-风':12, '风-火':16, '风-土':5, '风-水':6,
+  '水-水':13, '水-土':16, '水-火':3, '水-风':6
+};
+function elemScore(a, b){
+  return ELEM_SCORE[a + '-' + b] || ELEM_SCORE[b + '-' + a] || 8;
+}
+function modeScore(a, b){
+  if (a === b) return 12;
+  if ((a === '本位' && b === '固定') || (a === '固定' && b === '本位')) return 8;
+  return 13; // 本位-变动 / 固定-变动：互补
+}
+
+function chartOf(dateStr, timeStr){
+  var p = dateStr.split('-').map(Number);
+  var t = (timeStr || '12:00').split(':').map(Number);
+  var jd = ASTRO.solarToJD(p[0], p[1], p[2], t[0], t[1], 8);
+  var sun = ASTRO.signOfLon(ASTRO.sunLon(jd));
+  var moon = ASTRO.signOfLon(ASTRO.moonLon(jd));
+  return { sun:sun, moon:moon, elemSun:ASTRO.SIGN_ELEMENT[sun], elemMoon:ASTRO.SIGN_ELEMENT[moon],
+    mode:ASTRO.SIGN_MODE[sun], jd:jd, date:dateStr, time:timeStr || '12:00' };
+}
+
+QE.mount({
+  id:'synastry',
+  name:'星座合盘',
+  pageTitle:'星座合盘',
+  badge:'输入两个生日 · 即刻出结果',
+  title:'你们之间的<em>磁场</em>长什么样',
+  sub:'太阳看性格，月亮看情绪，元素看能不能聊到一块',
+  intro:[
+    ['要用什么','两个人的出生日期，时间不知道就留默认 12:00'],
+    ['算什么','太阳星座、月亮星座、元素搭配、节奏匹配'],
+    ['会保存','每次合盘都存进「我的记录」，可以对比不同的人']
+  ],
+  hint:'太阳星座只看日期，月亮星座对时间敏感，误差以小时计',
+  fields:[
+    { key:'d1', label:'你的生日', type:'date', def:'2000-01-01' },
+    { key:'t1', label:'你的出生时间', type:'time', def:'12:00', hint:'不知道可留默认' },
+    { key:'d2', label:'对方的生日', type:'date', def:'2000-01-01' },
+    { key:'t2', label:'对方的出生时间', type:'time', def:'12:00' }
+  ],
+  mode:'form',
+  compute:function(v){
+    var A = chartOf(v.d1, v.t1), B = chartOf(v.d2, v.t2);
+    var attraction = Math.min(98, Math.round(50 + elemScore(A.elemSun, B.elemSun) * 2.2));
+    var emotion = Math.min(98, Math.round(52 + elemScore(A.elemMoon, B.elemMoon) * 1.8));
+    var rhythm = Math.min(98, Math.round(50 + modeScore(A.mode, B.mode) * 2.4));
+    var stable = Math.round((attraction * 0.3 + emotion * 0.35 + rhythm * 0.35));
+    var total = Math.round((attraction + emotion + rhythm + stable) / 4);
+
+    var hot = A.elemSun + B.elemSun;
+    var note;
+    if (A.elemSun === B.elemSun) note = '你们是同元素组合，节奏天然接近，容易一见如故，也容易一起陷进同一种情绪里。';
+    else if (elemScore(A.elemSun, B.elemSun) >= 16) note = '元素是互补型：' + A.elemSun + '与' + B.elemSun + '互相点亮，聊得来也能互相拉出舒适区。';
+    else note = A.elemSun + '与' + B.elemSun + '相处需要一点翻译工作，你们的默认反应模式差异比较大。';
+
+    var moodNote = A.elemMoon === B.elemMoon
+      ? '月亮同元素，情绪频率接近，难过的时候不用解释太多。'
+      : '月亮元素不同（' + A.elemMoon + ' / ' + B.elemMoon + '），安慰方式要按对方能接收的方式来。';
+
+    return {
+      icon: '💫',
+      badge: '星座合盘',
+      name: A.sun + ' × ' + B.sun,
+      sub: '综合契合度 ' + total + ' 分 · ' + (total >= 78 ? '天生一对的配置' : total >= 62 ? '磨合一下会很顺' : total >= 48 ? '有吸引力，需要沟通' : '差异明显，靠理解补'),
+      tags: ['你的月亮 ' + A.moon, '对方月亮 ' + B.moon, A.mode + ' / ' + B.mode],
+      bars: [
+        { n:'心动引力', v:attraction, note:'太阳元素' },
+        { n:'情绪共鸣', v:emotion, note:'月亮元素' },
+        { n:'日常节奏', v:rhythm, note:'本位/固定/变动' },
+        { n:'长期稳定', v:stable, note:'综合' }
+      ],
+      sections: [
+        { t:'你们的配置', body:'你：太阳' + A.sun + '座 · 月亮' + A.moon + '座（' + A.elemSun + ' / ' + A.elemMoon + '）<br>对方：太阳' + B.sun + '座 · 月亮' + B.moon + '座（' + B.elemSun + ' / ' + B.elemMoon + '）' },
+        { t:'吸引从哪里来', cls:'p', body: note },
+        { t:'情绪怎么接', cls:'', body: moodNote },
+        { t:'一句建议', cls:'g', body: total >= 70 ? '你们的底子不错，别把默契当成不用沟通的理由。' : '差异不是问题，把差异说开才是解法；先约定遇到分歧时的处理方式，比争论谁对更有用。' }
+      ],
+      share: '我们的星座合盘是 ' + A.sun + ' × ' + B.sun + '，综合契合度 ' + total + ' 分'
+    };
+  },
+  foot:'结果已自动保存在本机浏览器 · 星座只取太阳与月亮，属简化合盘'
+});
+</script>
+</body>
+</html>

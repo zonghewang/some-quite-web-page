@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>星盘档案</title>
+<meta name="description" content="输入生日、时间与所在经度，生成你的专属称号、太阳月亮上升与五维标签。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script src="../assets/astro.js"></script>
+<script>
+var TITLES = {
+  '火火':['向阳的行动派','想到就去做，情绪也来得直接。'],
+  '火土':['稳稳的冲锋者','冲劲有，但每一步都踩实。'],
+  '火风':['点火的气氛组','你在的地方不会冷场。'],
+  '火水':['滚烫的软心肠','外面是火，里面是水。'],
+  '土火':['沉默的实干家','不解释，直接做出结果。'],
+  '土土':['扎根的守夜人','慢，但从不掉链子。'],
+  '土风':['务实的空想家','一边算成本，一边想远方。'],
+  '土水':['踏实的保温杯','不烫不凉，刚刚好。'],
+  '风火':['轻盈的煽动者','一句话就能把人点燃。'],
+  '风土':['飘着的现实派','想法很多，落地时很谨慎。'],
+  '风风':['流动的观察者','什么都懂一点，什么都看得清。'],
+  '风水':['通透的敏感者','读得懂气氛，也接得住情绪。'],
+  '水火':['闷烧的温柔','不响，但一直在烧。'],
+  '水土':['深水的安定剂','安静，却让人踏实。'],
+  '水风':['懂人心的风向标','别人还没说，你已经知道。'],
+  '水水':['深海的情绪家','感受力深，也容易淹到自己。']
+};
+var ELEM_VAL = { '火':{ e:86, x:78, m:62, a:84, r:70 },
+                 '土':{ e:58, x:46, m:64, a:80, r:82 },
+                 '风':{ e:72, x:84, m:56, a:66, r:58 },
+                 '水':{ e:54, x:52, m:92, a:44, r:74 } };
+
+function tagPool(sunElem, moonElem, ascElem, mode){
+  var tags = [];
+  if (sunElem !== moonElem) tags.push('外' + sunElem + '内' + moonElem);
+  else tags.push('表里如一的' + sunElem + '象');
+  tags.push(ELEM_VAL[sunElem].e > 70 ? '能量外放' : '能量内收');
+  tags.push(ELEM_VAL[moonElem].m > 75 ? '情绪浓度高' : '情绪较稳');
+  tags.push(mode === '本位' ? '习惯先开口' : mode === '固定' ? '认定了就不动' : '随时能换方案');
+  tags.push(ELEM_VAL[ascElem].x > 70 ? '第一印象很亮' : '第一印象偏安静');
+  return tags;
+}
+
+QE.mount({
+  id:'astro-profile',
+  name:'星盘档案',
+  pageTitle:'星盘档案',
+  badge:'生日 + 时间 + 经度',
+  title:'你的<em>星盘档案</em>',
+  sub:'把复杂的星盘翻成一句人话：你是谁，你怎么相处',
+  intro:[
+    ['要填什么','生日、出生时间、出生地经度（默认 120，即北京时间基准）'],
+    ['算什么','太阳星座、月亮星座、上升星座（近似）与五维倾向'],
+    ['会保存','档案会存进「我的记录」，可以对比不同时间点的自己']
+  ],
+  hint:'上升星座需要精确到小时，时间不确定时结果仅供参考',
+  fields:[
+    { key:'d', label:'出生日期', type:'date', def:'2000-01-01' },
+    { key:'t', label:'出生时间', type:'time', def:'12:00' },
+    { key:'lon', label:'出生地经度', type:'number', def:'120', hint:'北京 116.4 · 上海 121.5 · 广州 113.3 · 成都 104.1' }
+  ],
+  mode:'form',
+  compute:function(v){
+    var p = v.d.split('-').map(Number);
+    var t = (v.t || '12:00').split(':').map(Number);
+    var lon = parseFloat(v.lon) || 120;
+    var jd = ASTRO.solarToJD(p[0], p[1], p[2], t[0], t[1], 8) - (lon - 120) / 360;
+    var sun = ASTRO.signOfLon(ASTRO.sunLon(jd));
+    var moon = ASTRO.signOfLon(ASTRO.moonLon(jd));
+    var asc = ASTRO.ascApprox(sun, t[0], t[1]);
+    var eS = ASTRO.SIGN_ELEMENT[sun], eM = ASTRO.SIGN_ELEMENT[moon], eA = ASTRO.SIGN_ELEMENT[asc];
+    var mode = ASTRO.SIGN_MODE[sun];
+    var title = TITLES[eS + eM] || ['独特的组合','几种气质在你身上混着。'];
+
+    var val = ELEM_VAL[eS];
+    var bars = [
+      { n:'能量', v:val.e, note:sun + '座' },
+      { n:'表达', v:Math.round((val.x + ELEM_VAL[eA].x) / 2), note:'上升' + asc + '座' },
+      { n:'情绪', v:val.m, note:'月亮' + moon + '座' },
+      { n:'行动', v:val.a, note:'太阳元素' },
+      { n:'关系', v:val.r, note:'相处倾向' }
+    ];
+
+    return {
+      icon:'🔭', badge:'星盘档案', name:title[0], sub:title[1],
+      tags: tagPool(eS, eM, eA, mode),
+      bars: bars,
+      sections:[
+        { t:'你的三颗关键星', body:'太阳 ' + sun + '座（' + eS + '象 · ' + mode + '）<br>月亮 ' + moon + '座（' + eM + '象）<br>上升 ' + asc + '座（' + eA + '象，近似）' },
+        { t:'别人看到的你', cls:'p', body:'上升' + asc + '座决定了你的第一印象：' + (eA === '火' ? '直接、有存在感，进门就能被注意到。' : eA === '土' ? '稳、话不多，看起来不太好接近但很靠谱。' : eA === '风' ? '好聊、反应快，气氛组体质。' : '温和、有距离感，熟了才知道你有多软。') },
+        { t:'你自己知道的你', cls:'', body:'月亮' + moon + '座是你的情绪底层：' + (eM === '火' ? '情绪来得快也去得快，需要出口。' : eM === '土' ? '不太说感受，靠稳定感获得安全。' : eM === '风' ? '需要交流，把情绪说出来才好受。' : '感受很深，容易被氛围影响，需要独处回血。') },
+        { t:'相处提示', cls:'g', body:'你是「' + eS + '象 + ' + eM + '象」的组合：' + (eS === eM ? '内外一致，别人比较容易读懂你。' : '外面一层和里面一层不一样，需要有人愿意多待一会儿才看得见里面那层。') }
+      ],
+      share:'我的星盘档案是「' + title[0] + '」：太阳' + sun + '、月亮' + moon + '、上升' + asc
+    };
+  },
+  foot:'结果已自动保存在本机浏览器 · 上升星座为近似值，日/月星座为星历计算'
+});
+</script>
+</body>
+</html>

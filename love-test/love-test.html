@@ -373,6 +373,7 @@
         <button class="btn" id="shareBtn" type="button">复制结果分享给朋友</button>
         <button class="btn ghost" id="againBtn" type="button">再测一次</button>
       </div>
+      <div id="histBox"></div>
     </div>
     <p class="footer-note" id="footerNote">本测试为趣味娱乐性质，结果仅供开心一笑，不是严谨心理测量</p>
   </section>
@@ -380,6 +381,7 @@
 </div>
 <div class="toast" id="toast">已复制</div>
 
+<script src="../assets/hist.js"></script>
 <script>
 (function(){
   'use strict';
@@ -715,6 +717,26 @@
       dims: t.dims.map(function(d, n4){ return d.name + ' ' + dimPct[n4] + '%'; }),
       mode: state.mode
     };
+
+    if (window.HIST){
+      HIST.add({
+        tid:'love-test', tname: state.mode === 'other' ? 'TA对你的心动指数' : '我的心动指数',
+        href:location.href,
+        icon:'💗', name: state.mode === 'other' ? 'TA心动指数 ' + pct : '我的心动指数 ' + pct,
+        sub: lv.tag + ' · ' + lv.title,
+        badge: t.scoreLabel,
+        bars: t.dims.map(function(d, n5){
+          return { n: d.name + '·' + d.sub, v: dimPct[n5], note: dimPct[n5] + '%' };
+        }),
+        sections:[
+          { t:'判定', body: lv.tag + ' · ' + lv.title },
+          { t:'说明', body: lv.desc },
+          { t:'一句建议', body: lv.tip }
+        ],
+        tags:[lv.tag, pct + ' 分']
+      });
+      HIST.mount('#histBox');
+    }
   }
 
   /* ---- 分享 ---- */

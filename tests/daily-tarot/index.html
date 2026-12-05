@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>每日塔罗日签</title>
+<meta name="description" content="每天抽一张牌的日签，给出感情、工作、状态三个方向的提示。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script src="../assets/tarot.js"></script>
+<script>
+function todayKey(){
+  var d = new Date();
+  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+function domainTips(card, rev){
+  var up = !rev;
+  return {
+    love: up
+      ? '感情上适合主动一点，把想问的话问出来。' + card.kw.split(' · ')[0] + '的能量在这件事上是加分的。'
+      : '感情上别急着下结论，今天不适合翻旧账，也不适合逼对方表态。',
+    work: up
+      ? '工作推进顺利，适合把卡住的事重新提上日程，尤其适合沟通与协调。'
+      : '工作上容易返工，重要决定先放一天，把细节再核一遍。',
+    self: up
+      ? '状态在线，做点让自己开心的小事，能量会自己涨回来。'
+      : '状态偏低，别硬撑，早点休息比硬扛有用。'
+  };
+}
+
+QE.mount({
+  id:'daily-tarot',
+  name:'每日塔罗日签',
+  pageTitle:'每日塔罗日签',
+  badge:'一天一签 · 1 秒出结果',
+  title:'今天抽<em>一张牌</em>',
+  sub:'同一个自然日只会抽到同一张，明天再来会换',
+  intro:[
+    ['怎么抽','点一下就行，不需要输入任何信息'],
+    ['算什么','感情、工作、状态三个方向各一句'],
+    ['会保存','每天的结果自动进「我的记录」，能回看这一周的牌']
+  ],
+  hint:'签是给今天的一个提醒，不是预言',
+  mode:'custom',
+  startLabel:'抽今天的牌',
+  compute:function(){
+    var key = 'daily|' + todayKey();
+    var d = TAROT.draw(key);
+    var c = d.card;
+    var tips = domainTips(c, d.rev);
+    var io = d.rev ? '（逆位）' : '（正位）';
+    return {
+      icon: c.ico,
+      badge: '今日日签 · ' + todayKey(),
+      name: c.n + io,
+      sub: c.kw,
+      tags: ['今天的关键词：' + c.kw.split(' · ')[0]],
+      sections: [
+        { t:'这张牌的意思', body: d.rev ? c.rev : c.up },
+        { t:'感情', cls:'p', body: tips.love },
+        { t:'工作', cls:'a', body: tips.work },
+        { t:'状态', cls:'g', body: tips.self }
+      ],
+      share: '今天的塔罗日签是「' + c.n + io + '」：' + (d.rev ? c.rev : c.up)
+    };
+  },
+  foot:'结果已自动保存在本机浏览器 · 塔罗仅供娱乐与自我梳理'
+});
+</script>
+</body>
+</html>

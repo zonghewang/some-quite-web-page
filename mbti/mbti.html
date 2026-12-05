@@ -239,6 +239,7 @@
         <button class="btn" id="shareBtn" type="button">复制结果分享</button>
         <button class="btn ghost" id="againBtn" type="button">再测一次</button>
       </div>
+      <div id="histBox"></div>
     </div>
     <p class="footer-note">本测试基于 MBTI 四维度模型编写，属趣味自我认知工具，不是心理学诊断</p>
   </section>
@@ -246,6 +247,7 @@
 </div>
 <div class="toast" id="toast">已复制</div>
 
+<script src="../assets/hist.js"></script>
 <script>
 (function(){
   'use strict';
@@ -570,6 +572,26 @@
     }, 120);
 
     state.result = { code:code, name:t.name, sub:t.sub, dims:[pa,pb,pc,pd] };
+
+    if (window.HIST){
+      HIST.add({
+        tid:'mbti', tname:'MBTI 16 型人格', href:location.href,
+        icon:'🧩', name:code + ' · ' + t.name, sub:t.sub, badge:'MBTI 16 型',
+        bars:[
+          { n:'E 外向 ↔ I 内向', v:pa, note:(pa >= 50 ? 'E' : 'I') + ' ' + (pa >= 50 ? pa : 100 - pa) + '%' },
+          { n:'S 实感 ↔ N 直觉', v:pb, note:(pb >= 50 ? 'S' : 'N') + ' ' + (pb >= 50 ? pb : 100 - pb) + '%' },
+          { n:'T 思考 ↔ F 情感', v:pc, note:(pc >= 50 ? 'T' : 'F') + ' ' + (pc >= 50 ? pc : 100 - pc) + '%' },
+          { n:'J 判断 ↔ P 感知', v:pd, note:(pd >= 50 ? 'J' : 'P') + ' ' + (pd >= 50 ? pd : 100 - pd) + '%' }
+        ],
+        sections:[
+          { t:'你的性格底色', body:t.desc },
+          { t:'天生的优势', body:t.strong.join('；') },
+          { t:'容易卡住的地方', body:t.weak.join('；') }
+        ],
+        tags:[code, t.name]
+      });
+      HIST.mount('#histBox');
+    }
   }
 
   $('shareBtn').addEventListener('click', function(){

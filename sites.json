@@ -11,19 +11,31 @@
     "name": "小网页集",
     "subName": "some quite web page",
     "tagline": "有些网页，纯粹为了好玩",
-    "description": "一些纯前端的小网页：测试、礼物、整蛊和小工具，打开就能玩。",
+    "description": "一堆纯前端的小网页：恋爱与人格测试、塔罗、星座八字、礼物、整蛊和小工具，打开就能玩，测试结果会存在本机。",
     "eyebrow": "some quite web page · 2026",
     "title": [
       "有些网页，",
       "纯粹{accent}。"
     ],
     "accent": "为了好玩",
-    "lede": "这里收着一堆没什么正经用途、但偶尔想翻出来看看的小页面：几个问答测试、两份送人的礼物、一个永远点不中的按钮，还有几件顺手做的小工具。纯前端、无后端、无登录，打开就能玩。",
+    "lede": "这里收着一堆没什么正经用途、但偶尔想翻出来看看的小页面：十几个问答测试（恋爱人格、MBTI、塔罗、星座合盘、八字……）、两份送人的礼物、一个永远点不中的按钮，还有几件顺手做的小工具。纯前端、无后端、无登录，测试结果只存在你自己的浏览器里。",
     "stats": [
-      { "value": "{count}", "label": "个页面" },
-      { "value": "{catCount}", "label": "类玩法" },
-      { "value": "0", "label": "行后端代码" },
-      { "value": "100%", "label": "可以随便点" }
+      {
+        "value": "{count}",
+        "label": "个页面"
+      },
+      {
+        "value": "{catCount}",
+        "label": "类玩法"
+      },
+      {
+        "value": "0",
+        "label": "行后端代码"
+      },
+      {
+        "value": "100%",
+        "label": "可以随便点"
+      }
     ],
     "randomLabel": "随便开一个",
     "browseLabel": "看看全部",
@@ -33,11 +45,26 @@
     "backToTop": "回到顶部"
   },
   "categories": [
-    { "key": "all", "label": "全部" },
-    { "key": "test", "label": "测试" },
-    { "key": "gift", "label": "礼物" },
-    { "key": "prank", "label": "整蛊" },
-    { "key": "tool", "label": "工具" }
+    {
+      "key": "all",
+      "label": "全部"
+    },
+    {
+      "key": "test",
+      "label": "测试"
+    },
+    {
+      "key": "gift",
+      "label": "礼物"
+    },
+    {
+      "key": "prank",
+      "label": "整蛊"
+    },
+    {
+      "key": "tool",
+      "label": "工具"
+    }
   ],
   "sites": [
     {
@@ -46,8 +73,14 @@
       "href": "gift/index.html",
       "category": "gift",
       "icon": "🎃",
-      "color": ["#ff8f3d", "#ffd166"],
-      "meta": ["弹窗揭晓", "点开即玩"],
+      "color": [
+        "#ff8f3d",
+        "#ffd166"
+      ],
+      "meta": [
+        "弹窗揭晓",
+        "点开即玩"
+      ],
       "keywords": "神秘 礼物 揭晓 弹窗 惊喜 万圣节"
     },
     {
@@ -56,8 +89,14 @@
       "href": "giftie/index.html",
       "category": "gift",
       "icon": "🎁",
-      "color": ["#ff5c8a", "#ff9a6b"],
-      "meta": ["转盘抽奖", "建议微信内打开"],
+      "color": [
+        "#ff5c8a",
+        "#ff9a6b"
+      ],
+      "meta": [
+        "转盘抽奖",
+        "建议微信内打开"
+      ],
       "keywords": "giftie 送礼 抽奖 转盘 520 礼物 定制 文案"
     },
     {
@@ -66,8 +105,14 @@
       "href": "love-test/love-test.html",
       "category": "test",
       "icon": "💗",
-      "color": ["#ff5c8a", "#ffb3cb"],
-      "meta": ["15 题", "约 2 分钟"],
+      "color": [
+        "#ff5c8a",
+        "#ffb3cb"
+      ],
+      "meta": [
+        "15 题",
+        "约 2 分钟"
+      ],
       "keywords": "喜欢 程度 心动 恋爱 测试"
     },
     {
@@ -76,8 +121,14 @@
       "href": "mbti/mbti.html",
       "category": "test",
       "icon": "🧠",
-      "color": ["#8b7bff", "#c3b8ff"],
-      "meta": ["28 题", "约 3 分钟"],
+      "color": [
+        "#8b7bff",
+        "#c3b8ff"
+      ],
+      "meta": [
+        "28 题",
+        "约 3 分钟"
+      ],
       "keywords": "mbti 16型人格 性格 心理 测试"
     },
     {
@@ -86,8 +137,14 @@
       "href": "qgrs/qgrs.html",
       "category": "test",
       "icon": "🌹",
-      "color": ["#f4628c", "#ffb28a"],
-      "meta": ["18 题", "约 2 分钟"],
+      "color": [
+        "#f4628c",
+        "#ffb28a"
+      ],
+      "meta": [
+        "18 题",
+        "约 2 分钟"
+      ],
       "keywords": "情感 人设 关系 恋爱 测试"
     },
     {
@@ -96,9 +153,207 @@
       "href": "12xi/index.html",
       "category": "test",
       "icon": "🎴",
-      "color": ["#7c5cff", "#f4628c"],
-      "meta": ["12 题", "约 2 分钟"],
+      "color": [
+        "#7c5cff",
+        "#f4628c"
+      ],
+      "meta": [
+        "12 题",
+        "约 2 分钟"
+      ],
       "keywords": "十二系 情感 人设 治愈 傲娇 黏人 高冷 理性 浪漫 直球 佛系 腹黑 纯真 守护 慢热 测试"
+    },
+    {
+      "title": "CPTI 恋爱人格",
+      "desc": "16 道题，测出你在恋爱里最像哪种人：猎手、甜心、守护、高冷……8 种人格各有相性与雷区。",
+      "href": "tests/cpti/index.html",
+      "category": "test",
+      "icon": "⚡",
+      "color": [
+        "#7c5cff",
+        "#f4628c"
+      ],
+      "meta": [
+        "16 题",
+        "约 2 分钟"
+      ],
+      "keywords": "cpti 恋爱人格 猎手 甜心 守护 高冷 慢热 玩伴 清醒 矛盾 测试"
+    },
+    {
+      "title": "恋爱人格优缺点",
+      "desc": "12 道题看你的依恋风格，把优点、盲区和可执行的建议一次讲清楚。",
+      "href": "tests/love-persona/index.html",
+      "category": "test",
+      "icon": "🌤️",
+      "color": [
+        "#41c9a8",
+        "#a8e6cf"
+      ],
+      "meta": [
+        "12 题",
+        "依恋风格"
+      ],
+      "keywords": "恋爱 人格 优缺点 依恋 安全型 焦虑型 回避型 测试"
+    },
+    {
+      "title": "64 型 MBTI",
+      "desc": "在经典四维之外加了主动度与敏感度，24 道题出 64 型，比 16 型更细一档。",
+      "href": "tests/mbti64/index.html",
+      "category": "test",
+      "icon": "🧩",
+      "color": [
+        "#5b8cff",
+        "#a7c4ff"
+      ],
+      "meta": [
+        "24 题",
+        "64 型"
+      ],
+      "keywords": "mbti 64型 人格 性格 主动 敏感 测试"
+    },
+    {
+      "title": "双人 CPTI 配对",
+      "desc": "两个人各答 6 题，生成一条专属链接发给对方，答完自动出你们的相处图鉴与契合度。",
+      "href": "tests/cpti-duo/index.html",
+      "category": "test",
+      "icon": "💞",
+      "color": [
+        "#f4628c",
+        "#ffb28a"
+      ],
+      "meta": [
+        "各 6 题",
+        "链接传对方"
+      ],
+      "keywords": "双人 cpti 配对 契合度 恋爱 图鉴 双向奔赴 测试"
+    },
+    {
+      "title": "双人塔罗共测",
+      "desc": "选一个主题，两人各自抽牌，再看第三张关系牌，看看这段关系现在卡在哪。",
+      "href": "tests/tarot-duo/index.html",
+      "category": "test",
+      "icon": "🔮",
+      "color": [
+        "#6a5acd",
+        "#c8b6ff"
+      ],
+      "meta": [
+        "3 个主题",
+        "各抽 2 张"
+      ],
+      "keywords": "双人 塔罗 牌阵 关系 恋爱 友谊 考试 测试"
+    },
+    {
+      "title": "星座合盘",
+      "desc": "填两人生日与出生时间，算太阳月亮星座，给出心动、共鸣、节奏、稳定四项评分。",
+      "href": "tests/synastry/index.html",
+      "category": "test",
+      "icon": "✨",
+      "color": [
+        "#8b7bff",
+        "#ffd6e7"
+      ],
+      "meta": [
+        "双人表单",
+        "四维评分"
+      ],
+      "keywords": "星座 合盘 配对 太阳 月亮 缘分 测试"
+    },
+    {
+      "title": "星盘档案",
+      "desc": "生日 + 出生时间 + 经度，出太阳月亮上升与五维能量，附一个专属称号。",
+      "href": "tests/astro-profile/index.html",
+      "category": "test",
+      "icon": "🌌",
+      "color": [
+        "#2f3b8f",
+        "#8fb4ff"
+      ],
+      "meta": [
+        "单人星盘",
+        "16 组称号"
+      ],
+      "keywords": "星盘 档案 太阳 月亮 上升 星座 测试"
+    },
+    {
+      "title": "生辰八字排盘",
+      "desc": "按节气排四柱干支，看五行厚薄与日主强弱，给喜用方向，可选真太阳时校正。",
+      "href": "tests/bazi/index.html",
+      "category": "test",
+      "icon": "🗓️",
+      "color": [
+        "#b8860b",
+        "#f2d18b"
+      ],
+      "meta": [
+        "四柱排盘",
+        "五行分布"
+      ],
+      "keywords": "八字 四柱 五行 日主 喜用 排盘 命理 测试"
+    },
+    {
+      "title": "每日塔罗日签",
+      "desc": "一天一签，同一个自然日只会抽到同一张，给出感情、工作、状态三句提示。",
+      "href": "tests/daily-tarot/index.html",
+      "category": "test",
+      "icon": "🃏",
+      "color": [
+        "#5f4bb6",
+        "#b39ddb"
+      ],
+      "meta": [
+        "1 秒出签",
+        "每天更新"
+      ],
+      "keywords": "每日 塔罗 日签 占卜 今天 运势"
+    },
+    {
+      "title": "宠物塔罗",
+      "desc": "8 道题读懂你家毛孩子此刻的心情、它对你的方式，以及你可以怎么回应。",
+      "href": "tests/pet-tarot/index.html",
+      "category": "test",
+      "icon": "🐾",
+      "color": [
+        "#f6a94a",
+        "#ffd88a"
+      ],
+      "meta": [
+        "8 题",
+        "猫狗通用"
+      ],
+      "keywords": "宠物 塔罗 猫 狗 心情 相处 测试"
+    },
+    {
+      "title": "四象攻略挑战赛",
+      "desc": "8 个暧昧场景，选出你会怎么回，看看攻略力等级与风火水土哪一派是你的主攻。",
+      "href": "tests/sixiang/index.html",
+      "category": "test",
+      "icon": "🎯",
+      "color": [
+        "#ff7a59",
+        "#ffd166"
+      ],
+      "meta": [
+        "8 个场景",
+        "攻略力评分"
+      ],
+      "keywords": "四象 攻略 挑战 风象 火象 水象 土象 恋爱 测试"
+    },
+    {
+      "title": "FATI 心动信号",
+      "desc": "主动还是等待、外露还是藏心、快热还是慢热、浓烈还是淡然，12 题给你一个四字母。",
+      "href": "tests/fati/index.html",
+      "category": "test",
+      "icon": "💫",
+      "color": [
+        "#ff5c8a",
+        "#8b7bff"
+      ],
+      "meta": [
+        "12 题",
+        "四个维度"
+      ],
+      "keywords": "fati 心动 信号 主动 藏心 快热 慢热 浓烈 测试"
     },
     {
       "title": "别想点「不要」",
@@ -106,14 +361,32 @@
       "href": "quite-dog/biaobai/index.html",
       "category": "prank",
       "icon": "🐶",
-      "color": ["#f6a94a", "#ffd88a"],
-      "meta": ["4 个版本", "适合整朋友"],
+      "color": [
+        "#f6a94a",
+        "#ffd88a"
+      ],
+      "meta": [
+        "4 个版本",
+        "适合整朋友"
+      ],
       "keywords": "不要 按钮 逃跑 表白 整蛊 小狗 儿子",
       "subLinks": [
-        { "label": "可以成为我的恋人吗", "href": "quite-dog/biaobai/index.html" },
-        { "label": "做我的儿子好吗", "href": "quite-dog/erzi/index.html" },
-        { "label": "做我的小狗好吗", "href": "quite-dog/xiaogou/index.html" },
-        { "label": "自定义版", "href": "quite-dog/custom/index.html" }
+        {
+          "label": "可以成为我的恋人吗",
+          "href": "quite-dog/biaobai/index.html"
+        },
+        {
+          "label": "做我的儿子好吗",
+          "href": "quite-dog/erzi/index.html"
+        },
+        {
+          "label": "做我的小狗好吗",
+          "href": "quite-dog/xiaogou/index.html"
+        },
+        {
+          "label": "自定义版",
+          "href": "quite-dog/custom/index.html"
+        }
       ]
     },
     {
@@ -122,8 +395,14 @@
       "href": "quite-dog/custom/edit.html",
       "category": "prank",
       "icon": "🔗",
-      "color": ["#b06ab3", "#ffb3cb"],
-      "meta": ["生成网址", "实时预览"],
+      "color": [
+        "#b06ab3",
+        "#ffb3cb"
+      ],
+      "meta": [
+        "生成网址",
+        "实时预览"
+      ],
       "keywords": "自定义 生成 链接 表白 参数 url 二维码"
     },
     {
@@ -132,8 +411,14 @@
       "href": "tuixiu/index.html",
       "category": "tool",
       "icon": "⏳",
-      "color": ["#3b82f6", "#8fd3ff"],
-      "meta": ["出生年月", "倒计时"],
+      "color": [
+        "#3b82f6",
+        "#8fd3ff"
+      ],
+      "meta": [
+        "出生年月",
+        "倒计时"
+      ],
       "keywords": "退休 年龄 计算器 倒计时 出生 年月"
     },
     {
@@ -142,9 +427,31 @@
       "href": "download/index.html",
       "category": "tool",
       "icon": "⬇️",
-      "color": ["#14b8a6", "#7ce7cf"],
-      "meta": ["URL → 文件", "纯前端"],
+      "color": [
+        "#14b8a6",
+        "#7ce7cf"
+      ],
+      "meta": [
+        "URL → 文件",
+        "纯前端"
+      ],
       "keywords": "下载 blob 文件 地址 工具"
+    },
+    {
+      "title": "我的测试记录",
+      "desc": "所有测试结果都自动存在这台设备上，这里能按测试筛选、看详情、删单条、导出备份。",
+      "href": "tests/history/index.html",
+      "category": "tool",
+      "icon": "🗂️",
+      "color": [
+        "#7c5cff",
+        "#41c9a8"
+      ],
+      "meta": [
+        "本地存储",
+        "可导出"
+      ],
+      "keywords": "记录 历史 测试结果 存档 导出 本机"
     }
   ]
 }

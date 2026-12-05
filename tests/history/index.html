@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>我的测试记录</title>
+<meta name="description" content="查看本机保存的所有测试结果，支持筛选、查看详情、删除单条与导出备份。">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:#faf7ff;color:#2c2340;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.65;padding:0 0 40px}
+  .wrap{max-width:760px;margin:0 auto;padding:0 16px}
+  .top{display:flex;align-items:center;justify-content:space-between;padding:14px 0}
+  .top a{color:#7c5cff;text-decoration:none;font-size:14px}
+  .top b{font-size:15px}
+  .hero{background:linear-gradient(135deg,#7c5cff,#f4628c);border-radius:20px;
+    padding:22px 20px;color:#fff;margin-bottom:16px}
+  .hero h1{margin:0 0 6px;font-size:22px;letter-spacing:.5px}
+  .hero p{margin:0;font-size:13px;opacity:.9}
+  .hero .num{font-size:30px;font-weight:700;letter-spacing:1px}
+  .tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{border:1px solid #e5dcf5;background:#fff;color:#5b4b7a;border-radius:999px;
+    padding:6px 13px;font-size:13px;cursor:pointer;transition:.15s}
+  .chip.on{background:#7c5cff;border-color:#7c5cff;color:#fff}
+  .btn{border:0;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer;
+    background:#fff;color:#7c5cff;border:1px solid #e0d5f7}
+  .btn.danger{color:#d9426b;border-color:#f7d3de}
+  .empty{background:#fff;border-radius:16px;padding:40px 20px;text-align:center;color:#9b90b4;font-size:14px}
+  .empty a{color:#7c5cff;text-decoration:none}
+  .day{margin:18px 0 8px;font-size:12px;color:#a99fc0;letter-spacing:1px}
+  .item{background:#fff;border-radius:16px;padding:14px 16px;margin-bottom:10px;
+    box-shadow:0 2px 12px rgba(124,92,255,.06);cursor:pointer;transition:.15s}
+  .item:active{transform:scale(.995)}
+  .row{display:flex;align-items:center;gap:12px}
+  .ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
+    font-size:20px;background:#f4efff;flex:0 0 auto}
+  .meta{flex:1;min-width:0}
+  .meta b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta span{font-size:12px;color:#9b90b4;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .time{font-size:11px;color:#b5aac9;flex:0 0 auto}
+  .detail{display:none;margin-top:12px;padding-top:12px;border-top:1px dashed #eee6f8;font-size:13px;color:#544a6d}
+  .item.open .detail{display:block}
+  .bar{margin:7px 0}
+  .bar .lb{display:flex;justify-content:space-between;font-size:12px;color:#7b6f96;margin-bottom:3px}
+  .bar .tr{height:7px;border-radius:99px;background:#f0eafb;overflow:hidden}
+  .bar .fl{height:100%;border-radius:99px;background:linear-gradient(90deg,#7c5cff,#f4628c)}
+  .sec{margin:9px 0}
+  .sec b{display:block;font-size:12px;color:#7c5cff;margin-bottom:2px}
+  .tags{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+  .tag{font-size:11px;background:#f6f1ff;color:#7c5cff;border-radius:99px;padding:2px 9px}
+  .acts{margin-top:12px;display:flex;gap:8px}
+  .foot{margin-top:24px;text-align:center;font-size:12px;color:#b5aac9}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <b>我的测试记录</b>
+    <a href="../../index.html" target="_blank" rel="noopener">回首页 ↗</a>
+  </div>
+
+  <div class="hero">
+    <h1>在这台设备上，你测了 <span class="num" id="cnt">0</span> 次</h1>
+    <p id="sub">记录只存在这个浏览器里，换设备或清缓存会丢</p>
+  </div>
+
+  <div class="tools" id="filters"></div>
+  <div class="tools">
+    <button class="btn" id="export">导出备份</button>
+    <button class="btn danger" id="clear">清空全部</button>
+  </div>
+
+  <div id="list"></div>
+  <div class="foot">数据来自本机 localStorage · 上限 200 条</div>
+</div>
+
+<script>
+var KEY = 'sqwp.history.v1';
+var all = [], cur = 'all';
+
+function readAll(){
+  try { var a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; }
+  catch(e){ return []; }
+}
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+  return ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]; }); }
+function dstr(t){
+  var d = new Date(t);
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+function tstr(t){
+  var d = new Date(t);
+  return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+function dayLabel(t){
+  var d = new Date(t), now = new Date();
+  var day = 86400000;
+  var a = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  var b = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var diff = Math.round((b - a) / day);
+  if (diff === 0) return '今天';
+  if (diff === 1) return '昨天';
+  if (diff < 7) return diff + ' 天前';
+  return dstr(t);
+}
+function hrefOf(rec){
+  // 记录里的 href 是测试页地址，改成「再测一次」用
+  return rec.href || '../../index.html';
+}
+
+function render(){
+  var cnt = document.getElementById('cnt');
+  var list = document.getElementById('list');
+  cnt.textContent = all.length;
+
+  var names = {};
+  all.forEach(function(r){ if (r.tid) names[r.tid] = r.tname || r.tid; });
+  var tids = Object.keys(names);
+  var f = document.getElementById('filters');
+  f.innerHTML = '';
+  var mk = function(k, label){
+    var b = document.createElement('button');
+    b.className = 'chip' + (cur === k ? ' on' : '');
+    b.textContent = label;
+    b.onclick = function(){ cur = k; render(); };
+    f.appendChild(b);
+  };
+  if (tids.length > 1){
+    mk('all', '全部 ' + all.length);
+    tids.forEach(function(k){
+      var n = all.filter(function(r){ return r.tid === k; }).length;
+      mk(k, names[k] + ' ' + n);
+    });
+  }
+
+  var rows = all.filter(function(r){ return cur === 'all' || r.tid === cur; });
+
+  if (!rows.length){
+    list.innerHTML = '<div class="empty">还没有记录。<br>去 <a href="../../index.html" target="_blank" rel="noopener">首页</a> 选一个测试试试，结果会自动存在这里。</div>';
+    return;
+  }
+
+  var html = '', lastDay = '';
+  rows.forEach(function(r, i){
+    var day = dayLabel(r.at);
+    if (day !== lastDay){ html += '<div class="day">' + esc(day) + '</div>'; lastDay = day; }
+    var bars = (r.bars || []).map(function(b){
+      var v = Math.max(0, Math.min(100, Number(b.v) || 0));
+      return '<div class="bar"><div class="lb"><span>' + esc(b.n) + '</span><span>' + (b.note ? esc(b.note) : v + '%') + '</span></div>' +
+        '<div class="tr"><div class="fl" style="width:' + v + '%"></div></div></div>';
+    }).join('');
+    var secs = (r.sections || []).map(function(s){
+      return '<div class="sec"><b>' + esc(s.t) + '</b>' + esc(s.body) + '</div>';
+    }).join('');
+    var tags = (r.tags || []).map(function(t){ return '<span class="tag">' + esc(t) + '</span>'; }).join('');
+    html += '<div class="item" data-i="' + i + '">' +
+      '<div class="row">' +
+        '<div class="ico">' + esc(r.icon || '🧪') + '</div>' +
+        '<div class="meta"><b>' + esc(r.name || '未命名结果') + '</b>' +
+          '<span>' + esc(r.tname || r.tid || '') + (r.sub ? ' · ' + esc(r.sub) : '') + '</span></div>' +
+        '<div class="time">' + tstr(r.at) + '</div>' +
+      '</div>' +
+      '<div class="detail">' +
+        (r.badge ? '<div class="tag" style="display:inline-block;margin-bottom:6px">' + esc(r.badge) + '</div>' : '') +
+        bars + secs +
+        (tags ? '<div class="tags">' + tags + '</div>' : '') +
+        '<div class="acts">' +
+          '<a class="btn" style="text-decoration:none" href="' + esc(hrefOf(r)) + '" target="_blank" rel="noopener">再测一次</a>' +
+          '<button class="btn danger" data-del="' + i + '">删除这条</button>' +
+        '</div>' +
+      '</div></div>';
+  });
+  list.innerHTML = html;
+
+  list.querySelectorAll('.item').forEach(function(el){
+    el.addEventListener('click', function(e){
+      if (e.target.closest('[data-del]') || e.target.tagName === 'A') return;
+      el.classList.toggle('open');
+    });
+  });
+  list.querySelectorAll('[data-del]').forEach(function(b){
+    b.addEventListener('click', function(e){
+      e.stopPropagation();
+      var i = Number(b.getAttribute('data-del'));
+      var rec = rows[i];
+      var idx = all.indexOf(rec);
+      if (idx > -1 && confirm('删除「' + (rec.name || '这条记录') + '」？')) {
+        all.splice(idx, 1);
+        localStorage.setItem(KEY, JSON.stringify(all));
+        render();
+      }
+    });
+  });
+}
+
+document.getElementById('export').addEventListener('click', function(){
+  if (!all.length) return alert('还没有记录可以导出');
+  var blob = new Blob([JSON.stringify(all, null, 2)], { type:'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'my-test-history-' + dstr(Date.now()) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+});
+
+document.getElementById('clear').addEventListener('click', function(){
+  if (!all.length) return;
+  if (confirm('确认清空全部 ' + all.length + ' 条记录？这个操作不能撤销。')){
+    localStorage.removeItem(KEY);
+    all = []; cur = 'all'; render();
+  }
+});
+
+all = readAll().sort(function(a, b){ return (b.at || 0) - (a.at || 0); });
+render();
+</script>
+</body>
+</html>

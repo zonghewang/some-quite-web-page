@@ -219,6 +219,7 @@
         <button class="btn" id="shareBtn" type="button">复制结果分享</button>
         <button class="btn ghost" id="againBtn" type="button">再测一次</button>
       </div>
+      <div id="histBox"></div>
     </div>
     <p class="footer-note">人设没有好坏，只有适不适合当下的关系 · 本测试仅供自我觉察与娱乐</p>
   </section>
@@ -226,6 +227,7 @@
 </div>
 <div class="toast" id="toast">已复制</div>
 
+<script src="../assets/hist.js"></script>
 <script>
 (function(){
   'use strict';
@@ -482,6 +484,24 @@
         el.style.width = el.dataset.w + '%';
       });
     }, 60);
+
+    // 本地记录
+    if (window.HIST){
+      HIST.add({
+        tid:'12xi', tname:'十二系情感人设', href:location.href,
+        icon: top.tp.icon, name: top.tp.name, sub: top.tp.sub, badge:'十二系情感人设',
+        bars: ranked.slice(0, 3).map(function(r, i){
+          return { n: (i === 0 ? '主系 ' : i === 1 ? '次系 ' : '潜系 ') + r.tp.name, v: r.pct, note: r.pct + '%' };
+        }),
+        sections: [
+          { t:'你的人设说明', body: top.tp.desc },
+          { t:'在关系里的样子', body: top.tp.love },
+          { t:'容易踩的坑', body: top.tp.pit }
+        ],
+        tags: ['最容易搭上 ' + top.tp.pair, '最容易磨 ' + top.tp.clash]
+      });
+      HIST.mount('#histBox');
+    }
   }
 
   $('startBtn').addEventListener('click', function(){
