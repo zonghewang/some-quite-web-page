@@ -6,7 +6,6 @@
   'use strict';
 
   var HKEY = 'sqwp.history.v1';
-  var MAXH = 200;
 
   /* ---------------- 存储 ---------------- */
   function readAll(){
@@ -16,8 +15,18 @@
       return Object.prototype.toString.call(arr) === '[object Array]' ? arr : [];
     }catch(e){ return []; }
   }
+  // 不做条数上限；只在浏览器存储确实写不下时，从最旧的开始让位
   function writeAll(arr){
-    try{ localStorage.setItem(HKEY, JSON.stringify(arr.slice(0, MAXH))); }catch(e){}
+    var list = arr.slice();
+    for (var i = 0; i < 60; i++){
+      try{
+        localStorage.setItem(HKEY, JSON.stringify(list));
+        return;
+      }catch(e){
+        if (!list.length) return;
+        list = list.slice(0, Math.max(0, list.length - (list.length > 20 ? 10 : 1)));
+      }
+    }
   }
   function saveRecord(rec){
     var arr = readAll();

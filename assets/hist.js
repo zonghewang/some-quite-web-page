@@ -1,12 +1,21 @@
 /* 轻量历史记录库：给单文件老页面用的补丁，和 tests/assets/engine.js 共用同一个 key */
 (function(){
   var KEY = 'sqwp.history.v1';
-  var MAX = 200;
   function read(){
     try { var a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; }
     catch(e){ return []; }
   }
-  function write(a){ try { localStorage.setItem(KEY, JSON.stringify(a.slice(0, MAX))); } catch(e){} }
+  // 不限条数；仅在浏览器存储写不下时，从最旧的开始让位
+  function write(a){
+    var list = a.slice();
+    for (var i = 0; i < 60; i++){
+      try { localStorage.setItem(KEY, JSON.stringify(list)); return; }
+      catch(e){
+        if (!list.length) return;
+        list = list.slice(0, Math.max(0, list.length - (list.length > 20 ? 10 : 1)));
+      }
+    }
+  }
 
   window.HIST = {
     key: KEY,
