@@ -620,6 +620,14 @@
   function bindCardActions() {
     var base = location.href.split('#')[0].replace(/[^/]*$/, '');
 
+    // 所有跳出当前页的链接都在新标签页打开（页内锚点除外）
+    Array.prototype.forEach.call(document.querySelectorAll('a[href]'), function (a) {
+      var href = a.getAttribute('href') || '';
+      if (!href || href.charAt(0) === '#' || a.hasAttribute('target')) return;
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener');
+    });
+
     function fallbackCopy(text) {
       var ta = document.createElement('textarea');
       ta.value = text;
