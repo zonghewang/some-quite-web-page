@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>塔罗三牌阵</title>
+<meta name="description" content="选一个主题，抽三张牌，看过去、现在、未来的走向，每张牌都有正逆位解析。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script src="../assets/tarot.js"></script>
+<script>
+var esc = QE.esc;
+
+var THEMES = {
+  love:{
+    label:'恋爱关系', short:'恋爱三牌阵',
+    pos:[
+      { n:'关系现状', lead:'这张牌说的是你们此刻真实的相处状态' },
+      { n:'对方的心里', lead:'这张牌说的是 TA 现在真正在意的东西' },
+      { n:'接下来', lead:'这张牌说的是这段关系最可能的方向' }
+    ],
+    close:'感情里最怕的不是没答案，是两个人都等对方先开口。'
+  },
+  work:{
+    label:'工作学业', short:'事业三牌阵',
+    pos:[
+      { n:'现在的处境', lead:'这张牌说的是你现在所处的位置' },
+      { n:'卡住的地方', lead:'这张牌说的是真正拖住你的那件事' },
+      { n:'可以做的事', lead:'这张牌说的是接下来最有效的动作' }
+    ],
+    close:'大部分的卡住，不是能力不够，是方向没定。'
+  },
+  choice:{
+    label:'二选一抉择', short:'抉择三牌阵',
+    pos:[
+      { n:'选项 A 的走向', lead:'这张牌说的是选 A 之后大概会怎样' },
+      { n:'选项 B 的走向', lead:'这张牌说的是选 B 之后大概会怎样' },
+      { n:'你真正想要的', lead:'这张牌说的是你心里其实已经偏向的答案' }
+    ],
+    close:'两个选项都能走通，区别只是你愿意付哪种代价。'
+  },
+  self:{
+    label:'自我状态', short:'自我三牌阵',
+    pos:[
+      { n:'你现在的状态', lead:'这张牌说的是你这段时间的真实状态' },
+      { n:'你忽略的部分', lead:'这张牌说的是你自己没看见的那一块' },
+      { n:'接下来三个月', lead:'这张牌说的是未来一段时间的主线' }
+    ],
+    close:'你不需要马上变好，先允许自己停在原地喘口气。'
+  }
+};
+
+function drawKey(theme, q){
+  var n = 0;
+  try { n = Number(localStorage.getItem('sqwp.tarot.nonce') || 0) + 1; localStorage.setItem('sqwp.tarot.nonce', n); } catch(e){ n = Date.now() % 9999; }
+  return theme + '|' + (q || '') + '|' + n + '|' + Math.floor(Math.random() * 99999);
+}
+
+function cardBox(cards){
+  return '<div class="tarot-cards" style="display:flex;gap:8px;margin:14px 0 4px">' +
+    cards.map(function(d, i){
+      return '<div style="flex:1;background:#fff;border:1px solid #efe9f6;border-radius:14px;padding:10px 6px;text-align:center">' +
+        '<div style="font-size:22px;line-height:1.2">' + d.card.ico + '</div>' +
+        '<div style="font-size:12px;font-weight:700;margin-top:4px">' + d.card.n + '</div>' +
+        '<div style="font-size:11px;color:' + (d.rev ? '#d9426b' : '#7c5cff') + '">' + (d.rev ? '逆位' : '正位') + '</div>' +
+        '<div style="font-size:10px;color:#b5aac9;margin-top:2px">' + ['①','②','③'][i] + '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+}
+
+QE.mount({
+  id:'tarot',
+  name:'塔罗三牌阵',
+  pageTitle:'塔罗三牌阵',
+  badge:'三张牌 · 约 30 秒',
+  title:'抽三张牌，<em>看清这件事</em>',
+  sub:'22 张大阿卡纳，正逆位分别解读，再给一句能落地的建议',
+  intro:[
+    ['怎么抽','选一个主题，可以写一句想问的事，点开始就抽'],
+    ['算什么','三张牌分别对应三个位置，每张都有正逆位解析'],
+    ['会保存','每次抽的牌阵和解析都会进「我的记录」']
+  ],
+  hint:'同一件事别反复抽，抽一次认真看就好',
+  fields:[
+    { key:'theme', label:'测哪个主题', type:'select', def:'love', options:[
+      { label:'恋爱关系', value:'love' },
+      { label:'工作学业', value:'work' },
+      { label:'二选一抉择', value:'choice' },
+      { label:'自我状态', value:'self' }
+    ]},
+    { key:'q', label:'想问的事（可留空）', type:'text', def:'', required:false,
+      hint:'写成一句话更容易对上，比如「要不要换工作」' }
+  ],
+  mode:'form',
+  compute:function(v){
+    var t = THEMES[v.theme] || THEMES.love;
+    var key = drawKey(v.theme, v.q);
+    var cards = TAROT.pick(key, 3);
+    var revCount = cards.filter(function(c){ return c.rev; }).length;
+
+    var sections = [];
+    cards.forEach(function(d, i){
+      var p = t.pos[i];
+      var meaning = d.rev ? d.card.rev : d.card.up;
+      sections.push({
+        t: p.n + ' · ' + d.card.n + (d.rev ? '（逆位）' : '（正位）'),
+        cls: i === 0 ? '' : (i === 1 ? 'p' : 'a'),
+        body: p.lead + '。<br>' + esc(meaning) +
+          '<br><span style="color:#9b90b4;font-size:12px">关键词：' + esc(d.card.kw) + '</span>' +
+          '<br><b style="color:#7c5cff">可以做的：</b>' + esc(d.card.ad || '先观察，不急着动。')
+      });
+    });
+
+    var tone = revCount === 0
+      ? '三张全是正位：事情的势能是顺的，你缺的只是动手。'
+      : revCount === 3
+        ? '三张都是逆位：不是坏结果，是提醒你现在这套做法走不通，先停下来改方法。'
+        : '有两张正位一张逆位：整体可行，但有一个具体的点需要你先处理。';
+    var revIdx = cards.map(function(c, i){ return c.rev ? ['第一张','第二张','第三张'][i] : ''; }).filter(Boolean);
+
+    sections.push({
+      t:'综合解读',
+      cls:'g',
+      body: tone + (revIdx.length ? '<br>需要注意的位置：' + revIdx.join('、') + '。' : '') +
+        '<br>' + esc(t.close)
+    });
+
+    return {
+      icon: cards[0].card.ico,
+      badge: t.label + ' · ' + (revCount === 0 ? '全正位' : revCount === 3 ? '全逆位' : revCount + ' 张逆位'),
+      name: t.short,
+      sub: cards.map(function(c){ return c.card.n + (c.rev ? '（逆）' : '（正）'); }).join(' · '),
+      tags: [t.label].concat(cards.map(function(c){ return c.card.n; })),
+      extra: cardBox(cards) + (v.q ? '<p style="font-size:12.5px;color:#9b90b4;margin:6px 0 0">你问的是：' + esc(v.q) + '</p>' : ''),
+      sections: sections,
+      share:'我抽到的塔罗三牌阵：' + cards.map(function(c){ return c.card.n + (c.rev ? '（逆）' : '（正）'); }).join('、') + '。' + tone
+    };
+  },
+  foot:'结果已自动保存在本机浏览器 · 塔罗用于梳理思路，不做命运预测'
+});
+</script>
+</body>
+</html>

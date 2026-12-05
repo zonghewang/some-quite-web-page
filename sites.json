@@ -260,6 +260,38 @@
       "keywords": "星座 合盘 配对 太阳 月亮 缘分 测试"
     },
     {
+      "title": "塔罗三牌阵",
+      "desc": "选一个主题抽三张牌，分别对应现状、卡点与走向，22 张大阿卡纳正逆位逐张解析，再给一句能落地的建议。",
+      "href": "tests/tarot/index.html",
+      "category": "test",
+      "icon": "🔮",
+      "color": [
+        "#5f4bb6",
+        "#c8b6ff"
+      ],
+      "meta": [
+        "三张牌",
+        "正逆位解析"
+      ],
+      "keywords": "塔罗 三牌阵 抽牌 正位 逆位 大阿卡纳 恋爱 事业 抉择 测试"
+    },
+    {
+      "title": "答案之书",
+      "desc": "心里问一句，翻开一页。全书 10000 页，每页一句回答加一句提醒，同一页永远是同一个答案。",
+      "href": "tests/answer-book/index.html",
+      "category": "test",
+      "icon": "📖",
+      "color": [
+        "#8b5cf6",
+        "#fbcfe8"
+      ],
+      "meta": [
+        "10000 页",
+        "可指定页码"
+      ],
+      "keywords": "答案之书 翻页 占卜 问题 答案 10000页"
+    },
+    {
       "title": "星盘档案",
       "desc": "生日 + 出生时间 + 经度，出太阳月亮上升与五维能量，附一个专属称号。",
       "href": "tests/astro-profile/index.html",
