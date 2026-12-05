@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>十二系情感人设测试</title>
+<meta name="description" content="12 道题，测出你在关系里属于哪一种情感人设：治愈系、傲娇系、黏人系、高冷系……共十二种。">
+<meta property="og:title" content="十二系情感人设测试">
+<meta property="og:description" content="12 道题，测出你在关系里属于十二系里的哪一系。">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  :root{
+    --card:#ffffff;
+    --ink:#221d33;
+    --ink-soft:#6d6786;
+    --violet:#7c5cff;
+    --violet-soft:#e7e1ff;
+    --rose:#f4628c;
+    --line:#efe9f6;
+    --bg1:#f3f0ff;--bg2:#fff3f7;--bg3:#eef7ff;
+  }
+  html,body{height:100%;}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",-apple-system,BlinkMacSystemFont,sans-serif;
+    color:var(--ink);line-height:1.6;
+    background:linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 46%,var(--bg3) 100%);
+    background-attachment:fixed;
+    min-height:100vh;display:flex;justify-content:center;
+    padding:24px 16px 44px;
+  }
+  .shell{width:100%;max-width:540px;}
+
+  .view{display:none;animation:fade .35s ease both;}
+  .view.on{display:block;}
+  @keyframes fade{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+
+  /* 首页 */
+  .hero{
+    background:rgba(255,255,255,.76);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.9);border-radius:28px;
+    padding:34px 24px 28px;text-align:center;
+    box-shadow:0 20px 54px -24px rgba(96,70,180,.36);
+  }
+  .hero-badge{
+    display:inline-block;font-size:12px;letter-spacing:2px;color:var(--violet);
+    background:#f1ecff;border:1px solid var(--violet-soft);padding:5px 14px;border-radius:999px;margin-bottom:18px;
+  }
+  .hero h1{font-size:29px;font-weight:800;letter-spacing:.5px;margin-bottom:10px;}
+  .hero h1 em{
+    font-style:normal;
+    background:linear-gradient(92deg,var(--violet),var(--rose) 62%,#ffa06b);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .hero p.sub{font-size:14px;color:var(--ink-soft);margin-bottom:22px;}
+
+  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:24px;}
+  .chip{
+    background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:9px 4px;font-size:12px;color:var(--ink-soft);text-align:center;line-height:1.35;
+  }
+  .chip i{display:block;font-style:normal;font-size:16px;margin-bottom:2px;}
+
+  .btn{
+    display:block;width:100%;border:none;padding:16px;font-family:inherit;
+    font-size:16px;font-weight:700;letter-spacing:2px;color:#fff;
+    background:linear-gradient(96deg,#8f6bff,#7c5cff 42%,#f4628c);
+    border-radius:999px;cursor:pointer;transition:.2s;
+    box-shadow:0 14px 30px -12px rgba(124,92,255,.82);
+  }
+  .btn:active{transform:scale(.975);}
+  .btn.ghost{background:#fff;color:var(--ink-soft);border:1.5px solid var(--line);box-shadow:none;font-weight:600;}
+  .hint{margin-top:14px;font-size:12px;color:#a99fc0;}
+  .home-link{display:inline-block;margin-top:16px;font-size:12.5px;color:#9a91b4;text-decoration:none;border-bottom:1px dashed #cdc4e2;}
+
+  /* 答题 */
+  .q-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding:0 4px;}
+  .q-top .step{font-size:13px;color:var(--ink-soft);font-weight:600;}
+  .q-top .step em{font-style:normal;color:var(--violet);font-size:17px;font-weight:800;}
+  .back{
+    background:rgba(255,255,255,.85);border:none;width:32px;height:32px;
+    border-radius:50%;font-size:15px;color:var(--ink-soft);cursor:pointer;
+  }
+  .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.8);overflow:hidden;margin-bottom:18px;}
+  .bar i{
+    display:block;height:100%;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#b3a1ff,#7c5cff,#f4628c);
+    transition:width .35s cubic-bezier(.3,1,.4,1);
+  }
+  .q-card{background:var(--card);border-radius:26px;padding:26px 22px 24px;box-shadow:0 18px 44px -22px rgba(96,70,180,.34);}
+  .q-tag{display:inline-block;font-size:11px;letter-spacing:1px;color:#6a4bd8;background:#f2eeff;border-radius:6px;padding:3px 9px;margin-bottom:12px;}
+  .q-card h2{font-size:18.5px;font-weight:700;line-height:1.55;margin-bottom:20px;min-height:58px;}
+  .opts{display:flex;flex-direction:column;gap:10px;}
+  .opt{
+    padding:14px 18px;border-radius:16px;border:1.5px solid var(--line);
+    background:#fdfcff;font-size:15px;color:var(--ink);cursor:pointer;
+    transition:.18s;font-family:inherit;text-align:left;
+  }
+  .opt:hover{border-color:#ded4fa;}
+  .opt:active{background:#f5f1ff;}
+  .opt.pick{border-color:var(--violet);background:linear-gradient(96deg,#f4f0ff,#fff2f7);color:#5b3fd1;font-weight:600;}
+
+  /* 结果 */
+  .res-card{background:var(--card);border-radius:28px;padding:32px 22px 26px;text-align:center;box-shadow:0 20px 50px -24px rgba(96,70,180,.36);}
+  .persona-badge{display:inline-block;font-size:11.5px;letter-spacing:2px;color:#6a4bd8;background:#f2eeff;border:1px solid var(--violet-soft);padding:5px 14px;border-radius:999px;margin-bottom:16px;}
+  .persona-ico{
+    width:78px;height:78px;border-radius:26px;margin:0 auto 14px;
+    display:flex;align-items:center;justify-content:center;font-size:35px;
+    background:linear-gradient(135deg,#e9e2ff,#ffe4ec);
+    box-shadow:0 12px 26px -14px rgba(124,92,255,.8);
+  }
+  .persona-name{
+    font-size:26px;font-weight:900;line-height:1.3;margin-bottom:6px;
+    background:linear-gradient(96deg,#7c5cff,#f4628c 60%,#ffa06b);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .persona-sub{font-size:13px;color:var(--ink-soft);margin-bottom:22px;padding:0 4px;}
+
+  .dims{display:flex;flex-direction:column;gap:12px;margin-bottom:20px;text-align:left;}
+  .dim .dim-h{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;margin-bottom:5px;gap:10px;}
+  .dim .dim-h .n{color:var(--ink);font-weight:700;}
+  .dim .dim-h .n span{font-weight:400;color:#a79fc0;font-size:11.5px;margin-left:4px;}
+  .dim .dim-h .v{color:var(--ink-soft);font-variant-numeric:tabular-nums;flex:0 0 auto;}
+  .dim .track{height:8px;border-radius:99px;background:#f4eff9;overflow:hidden;}
+  .dim .track i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#c9b8ff,#7c5cff);transition:width .9s cubic-bezier(.3,1,.4,1);}
+
+  .sec{
+    background:#fbfaff;border-radius:16px;padding:15px 17px;text-align:left;
+    font-size:13.5px;color:var(--ink-soft);line-height:1.85;margin-bottom:12px;border:1px solid #f1ebfa;
+  }
+  .sec b.t{display:block;font-size:13.5px;color:#6a4bd8;margin-bottom:6px;}
+  .sec b.t.p{color:#d94a74;}
+  .sec b.t.a{color:#d98332;}
+
+  .match{display:flex;gap:10px;margin-bottom:14px;text-align:left;}
+  .match div{
+    flex:1;background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:11px 13px;font-size:12px;color:var(--ink-soft);line-height:1.6;
+  }
+  .match div b{display:block;font-size:12.5px;color:var(--ink);margin-bottom:2px;}
+
+  .act{display:flex;flex-direction:column;gap:10px;margin-top:8px;}
+  .footer-note{text-align:center;font-size:11.5px;color:#b3a9c4;margin-top:18px;line-height:1.8;}
+  .toast{
+    position:fixed;left:50%;bottom:40px;transform:translate(-50%,20px);
+    background:rgba(34,29,51,.92);color:#fff;font-size:13px;
+    padding:10px 20px;border-radius:99px;opacity:0;pointer-events:none;transition:.3s;z-index:99;
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0);}
+
+  @media (max-width:360px){
+    .hero h1{font-size:25px;}
+    .chips{grid-template-columns:repeat(2,1fr);}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- 首页 -->
+  <section class="view on" id="view-home">
+    <div class="hero">
+      <span class="hero-badge">12 道题 · 约 2 分钟</span>
+      <h1>你在关系里是<em>哪一系</em></h1>
+      <p class="sub">十二种情感人设，看看你默认打开的是哪一副样子</p>
+
+      <div class="chips" id="chipBox"></div>
+
+      <button class="btn" id="startBtn" type="button">开始测试</button>
+      <p class="hint">想一个具体的人，再作答会更准</p>
+      <a class="home-link" href="../index.html" target="_blank" rel="noopener">← 回到首页</a>
+    </div>
+  </section>
+
+  <!-- 答题 -->
+  <section class="view" id="view-quiz">
+    <div class="q-top">
+      <button class="back" id="backBtn" type="button" aria-label="上一题">←</button>
+      <span class="step"><em id="qNow">1</em> / 12</span>
+    </div>
+    <div class="bar"><i id="qBar"></i></div>
+    <div class="q-card">
+      <span class="q-tag" id="qTag">—</span>
+      <h2 id="qText">题目加载中…</h2>
+      <div class="opts" id="qOpts"></div>
+    </div>
+  </section>
+
+  <!-- 结果 -->
+  <section class="view" id="view-result">
+    <div class="res-card">
+      <span class="persona-badge">你的情感人设</span>
+      <div class="persona-ico" id="pIco">🌙</div>
+      <div class="persona-name" id="pName">—</div>
+      <div class="persona-sub" id="pSub">—</div>
+
+      <div class="dims" id="dimsBox"></div>
+
+      <div class="sec">
+        <b class="t">你的人设说明</b>
+        <span id="descText">—</span>
+      </div>
+
+      <div class="sec">
+        <b class="t p">在关系里的样子</b>
+        <span id="loveText">—</span>
+      </div>
+
+      <div class="sec">
+        <b class="t a">容易踩的坑</b>
+        <span id="pitText">—</span>
+      </div>
+
+      <div class="match">
+        <div><b>最容易搭上</b><span id="pairText">—</span></div>
+        <div><b>最容易磨</b><span id="clashText">—</span></div>
+      </div>
+
+      <div class="act">
+        <button class="btn" id="shareBtn" type="button">复制结果分享</button>
+        <button class="btn ghost" id="againBtn" type="button">再测一次</button>
+      </div>
+    </div>
+    <p class="footer-note">人设没有好坏，只有适不适合当下的关系 · 本测试仅供自我觉察与娱乐</p>
+  </section>
+
+</div>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ---------- 十二系 ---------- */
+  var TYPES = [
+    { k:'heal', name:'治愈系', icon:'🌿',
+      sub:'把自己的温度调成恒温，谁靠近都觉得安心。',
+      desc:'你下意识会先照顾别人的情绪：做饭、听人说话、把场面收拾好。关系里你是那个让人松一口气的存在。',
+      love:'你不太会提要求，习惯用「做点什么」来表达喜欢；对方过得好，你才觉得自己被需要。',
+      pit:'容易把照顾变成义务，累到自己也不说；有时反而让对方觉得「你好像不需要我」。',
+      pair:'直球系', clash:'高冷系' },
+    { k:'tsun', name:'傲娇系', icon:'😤',
+      sub:'嘴上说着随便，心里已经排练了三百遍。',
+      desc:'你的喜欢总是先拐个弯：明明在意，偏要说不重要；明明想留，偏说那你先走吧。',
+      love:'你的温柔藏在细节里——嘴上嫌弃，手上却把对方的东西收得整整齐齐。',
+      pit:'对方未必听得懂反话，时间久了会真的以为你不在乎，然后先转身。',
+      pair:'直球系', clash:'理性系' },
+    { k:'cling', name:'黏人系', icon:'🐾',
+      sub:'喜欢一个人，就想知道他此刻在世界的哪一格。',
+      desc:'你需要明确的回应和在场感，一句「在吗」的背后是一整套心跳。',
+      love:'你很会制造连接：日常碎碎念、看到什么都想分享，让关系一直有温度。',
+      pit:'对方慢回一会儿，你就开始自我怀疑；爱意太密，容易变成压力。',
+      pair:'治愈系', clash:'高冷系' },
+    { k:'cool', name:'高冷系', icon:'❄️',
+      sub:'不是不在意，是不习惯把在意挂在脸上。',
+      desc:'你对自己有边界，对关系有节奏，很少主动暴露需求。',
+      love:'你的在乎是安静的那种：记得对方说过的每句话，但不会天天追问。',
+      pit:'距离感容易被读成冷淡，你在等对方先开口，对方也在等你。',
+      pair:'黏人系', clash:'黏人系' },
+    { k:'logic', name:'理性系', icon:'📐',
+      sub:'先把事情说清楚，再谈感受也不迟。',
+      desc:'你遇事第一反应是分析：问题在哪、怎么解、下次怎么避免。',
+      love:'你给的是解决方案和确定性，相处起来让人觉得可靠、有底。',
+      pit:'对方要的是被理解，你给的是被纠正；共情这一步常常被跳过。',
+      pair:'浪漫系', clash:'傲娇系' },
+    { k:'romance', name:'浪漫系', icon:'🌙',
+      sub:'平凡的日子里，你总能掏出一个仪式感。',
+      desc:'你相信关系需要被反复点亮：一封信、一顿饭、一个只有你们记得的日子。',
+      love:'你擅长把普通时刻做成回忆，让关系一直有新鲜的氧气。',
+      pit:'期待值容易高过现实，对方没接住信号时，你会比表现出来的更失落。',
+      pair:'理性系', clash:'佛系' },
+    { k:'direct', name:'直球系', icon:'⚡',
+      sub:'喜欢就说，不喜欢也说不喜欢。',
+      desc:'你讨厌猜，也讨厌让人猜。关系在你这里是一手明牌。',
+      love:'你的表达清晰、有力量，对方不用反复确认自己在你心里的位置。',
+      pit:'语速快过对方的心速，直白有时会被听成锋利。',
+      pair:'傲娇系', clash:'慢热系' },
+    { k:'zen', name:'佛系', icon:'🍃',
+      sub:'关系不必用力，来了就接着，走了就放下。',
+      desc:'你不太争、不太抢，相信合适的人自然会留下。',
+      love:'你给的空间很足，不查岗、不追问，相处起来轻松不累。',
+      pit:'太随意容易被误读成不在意，偶尔需要你把话说得再明确一点。',
+      pair:'治愈系', clash:'黏人系' },
+    { k:'sly', name:'腹黑系', icon:'🎭',
+      sub:'你什么都知道，只是不说。',
+      desc:'你对人心的雷达很灵，常常看穿但不点破，喜欢把节奏握在手里。',
+      love:'你懂分寸、会试探，能让关系保持一种有趣的张力。',
+      pit:'策略用多了，对方会不敢交付真心；你自己也会算得很累。',
+      pair:'纯真系', clash:'直球系' },
+    { k:'pure', name:'纯真系', icon:'🍬',
+      sub:'喜欢就是喜欢，藏不住也不想藏。',
+      desc:'你的情绪是透明的：开心就跳起来，难过会写在脸上。',
+      love:'你给的感情干净、直接，让人觉得被毫无保留地选择了一次。',
+      pit:'容易相信，也容易受伤；需要有人替你留一点余地。',
+      pair:'腹黑系', clash:'高冷系' },
+    { k:'guard', name:'守护系', icon:'🛡️',
+      sub:'答应的事就做到，这是你对关系的定义。',
+      desc:'你用责任表达爱：接送、扛事、把麻烦挡在对方之外。',
+      love:'你的可靠是稀缺品，关键时刻你永远在场。',
+      pit:'容易把自己活成一个「功能」，忘了你也可以示弱、也可以被照顾。',
+      pair:'黏人系', clash:'佛系' },
+    { k:'slow', name:'慢热系', icon:'🐌',
+      sub:'不是不动心，是心跳得比别人慢半拍。',
+      desc:'你需要时间确认安全感，确认之后才会一点点把自己交出来。',
+      love:'你的感情一旦建立就很稳，不轻易开始，也不轻易结束。',
+      pit:'前期太收着，容易在对方失去耐心那一刻，刚好错过。',
+      pair:'直球系', clash:'佛系' }
+  ];
+
+  /* ---------- 题目：每题四个选项，s 为各系加分 ---------- */
+  var QS = [
+    { tag:'回应', q:'对方三个小时没回消息，你会……',
+      o:[ { t:'找点自己的事做，等他有空了再说', s:{ zen:2, logic:1 } },
+          { t:'直接问一句「在忙吗，是不是我说错话了」', s:{ direct:2, cling:1 } },
+          { t:'心里演完一整部剧，但一个字都不发', s:{ slow:2, sly:1 } },
+          { t:'发一句「忙就不用回啦」，然后继续等', s:{ heal:2, romance:1 } } ] },
+
+    { tag:'期待', q:'第一次约会，你更希望对方……',
+      o:[ { t:'提前做好攻略，路线时间都安排妥当', s:{ guard:2, logic:1 } },
+          { t:'临时起意说走就走，走到哪算哪', s:{ direct:2, zen:1 } },
+          { t:'记得你随口提过的小事，并且做出来了', s:{ romance:2, heal:1 } },
+          { t:'保持一点距离，慢慢来比较稳', s:{ cool:2, slow:1 } } ] },
+
+    { tag:'表达', q:'你表达喜欢的方式更接近……',
+      o:[ { t:'做饭、接送，把生活照顾好', s:{ heal:2, guard:1 } },
+          { t:'送东西、写信，制造一点惊喜', s:{ romance:2, pure:1 } },
+          { t:'嘴上不说，行动上黏着你', s:{ cling:2, tsun:1 } },
+          { t:'认真帮你把问题分析清楚', s:{ logic:2, guard:1 } } ] },
+
+    { tag:'心跳', q:'被喜欢的人夸了一句，你的第一反应是……',
+      o:[ { t:'笑着说谢谢，然后开心一整天', s:{ pure:2, heal:1 } },
+          { t:'假装不在意：「哦，还好吧」', s:{ tsun:2, cool:1 } },
+          { t:'立刻回夸一句，气氛拉满', s:{ direct:2, romance:1 } },
+          { t:'开始想他为什么突然这么说', s:{ sly:2, logic:1 } } ] },
+
+    { tag:'雷区', q:'关系里最让你难受的是……',
+      o:[ { t:'对方忽冷忽热，让你猜不透', s:{ cling:2, slow:1 } },
+          { t:'被管得太紧，一点空间都没有', s:{ cool:2, zen:1 } },
+          { t:'对方不认真，把关系当玩笑', s:{ guard:2, romance:1 } },
+          { t:'说了半天，对方还是听不懂', s:{ logic:2, direct:1 } } ] },
+
+    { tag:'评价', q:'朋友说你在感情里「太用力」，你会……',
+      o:[ { t:'承认，我就是想把好的都给对方', s:{ heal:2, cling:1 } },
+          { t:'反驳，我只是比较认真而已', s:{ guard:2, pure:1 } },
+          { t:'沉默，然后回去反省一整晚', s:{ slow:2, logic:1 } },
+          { t:'笑一下，其实我心里有数', s:{ sly:2, cool:1 } } ] },
+
+    { tag:'冲突', q:'吵架之后，通常是谁先低头……',
+      o:[ { t:'我，冷战比吵架难受多了', s:{ cling:2, heal:1 } },
+          { t:'对方，我不太会主动开口', s:{ cool:2, tsun:1 } },
+          { t:'谁错谁低，讲清楚就行', s:{ logic:2, direct:1 } },
+          { t:'过两天自然就好了，不用特意提', s:{ zen:2, slow:1 } } ] },
+
+    { tag:'节奏', q:'你理想的相处节奏是……',
+      o:[ { t:'每天都聊，知道对方在做什么', s:{ cling:2, pure:1 } },
+          { t:'各自忙，见面时用力相处', s:{ cool:2, logic:1 } },
+          { t:'节日纪念日都要过，有仪式感', s:{ romance:2, guard:1 } },
+          { t:'舒服就好，不设什么规矩', s:{ zen:2, direct:1 } } ] },
+
+    { tag:'秘密', q:'对方跟你说了一个很糟糕的秘密，你会……',
+      o:[ { t:'先接住情绪，慢慢陪着他', s:{ heal:2, guard:1 } },
+          { t:'帮他想解决办法，越具体越好', s:{ logic:2, direct:1 } },
+          { t:'记在心里，以后拿来护着他（或者用）', s:{ sly:2, guard:1 } },
+          { t:'有点慌，不知道该说什么', s:{ pure:2, slow:1 } } ] },
+
+    { tag:'拒绝', q:'有人在追你，但你不喜欢，你会……',
+      o:[ { t:'明确拒绝，不拖着', s:{ direct:2, logic:1 } },
+          { t:'含糊过去，实在怕伤人', s:{ heal:2, slow:1 } },
+          { t:'装听不懂，让它慢慢淡掉', s:{ tsun:2, sly:1 } },
+          { t:'保持距离，冷处理', s:{ cool:2, zen:1 } } ] },
+
+    { tag:'安全感', q:'你最想要的安全感来自……',
+      o:[ { t:'他每天主动说一句「到家了」', s:{ cling:2, pure:1 } },
+          { t:'他做事靠谱，说到做到', s:{ guard:2, logic:1 } },
+          { t:'他记得我们的每个日子', s:{ romance:2, heal:1 } },
+          { t:'不管我在哪，他都信任我', s:{ cool:2, zen:1 } } ] },
+
+    { tag:'假设', q:'如果这段感情最后没成，你更可能……',
+      o:[ { t:'难过很久，但会好好告别', s:{ heal:2, romance:1 } },
+          { t:'删掉所有记录，装作没发生过', s:{ cool:2, tsun:1 } },
+          { t:'复盘到底哪一步出了问题', s:{ logic:2, slow:1 } },
+          { t:'祝福他，然后继续过自己的日子', s:{ zen:2, direct:1 } } ] }
+  ];
+
+  /* ---------- 计算每种系的理论满分，用于归一化 ---------- */
+  var MAX = {};
+  TYPES.forEach(function(tp){ MAX[tp.k] = 0; });
+  QS.forEach(function(q){
+    TYPES.forEach(function(tp){
+      var best = 0;
+      q.o.forEach(function(op){ if (op.s[tp.k] && op.s[tp.k] > best) best = op.s[tp.k]; });
+      MAX[tp.k] += best;
+    });
+  });
+
+  /* ---------- DOM ---------- */
+  var $ = function(id){ return document.getElementById(id); };
+  var views = { home:$('view-home'), quiz:$('view-quiz'), result:$('view-result') };
+  var state = { idx:0, answers:[], top:null };
+
+  function show(name){
+    Object.keys(views).forEach(function(k){ views[k].classList.toggle('on', k === name); });
+    window.scrollTo({ top:0, behavior:'smooth' });
+  }
+
+  // 首页十二系预览
+  $('chipBox').innerHTML = TYPES.map(function(t){
+    return '<div class="chip"><i>' + t.icon + '</i>' + t.name + '</div>';
+  }).join('');
+
+  function renderQ(){
+    var q = QS[state.idx];
+    $('qNow').textContent = state.idx + 1;
+    $('qBar').style.width = (state.idx / QS.length * 100) + '%';
+    $('qTag').textContent = q.tag;
+    $('qText').textContent = q.q;
+    var picked = state.answers[state.idx];
+    $('qOpts').innerHTML = q.o.map(function(op, i){
+      return '<button class="opt' + (picked === i ? ' pick' : '') + '" type="button" data-i="' + i + '">' + op.t + '</button>';
+    }).join('');
+  }
+
+  $('qOpts').addEventListener('click', function(e){
+    var btn = e.target.closest('.opt');
+    if (!btn) return;
+    var i = Number(btn.dataset.i);
+    state.answers[state.idx] = i;
+    renderQ();
+    setTimeout(function(){
+      if (state.idx < QS.length - 1){ state.idx++; renderQ(); }
+      else { finish(); }
+    }, 170);
+  });
+
+  $('backBtn').addEventListener('click', function(){
+    if (state.idx === 0){ show('home'); return; }
+    state.idx--; renderQ();
+  });
+
+  function computeScores(){
+    var sc = {};
+    TYPES.forEach(function(tp){ sc[tp.k] = 0; });
+    state.answers.forEach(function(i, qi){
+      if (i === undefined) return;
+      var s = QS[qi].o[i].s;
+      Object.keys(s).forEach(function(k){ sc[k] = (sc[k] || 0) + s[k]; });
+    });
+    return sc;
+  }
+
+  function finish(){
+    $('qBar').style.width = '100%';
+    var sc = computeScores();
+    var ranked = TYPES.map(function(tp){
+      var pct = MAX[tp.k] ? Math.round(sc[tp.k] / MAX[tp.k] * 100) : 0;
+      return { tp:tp, raw:sc[tp.k], pct:Math.max(0, Math.min(100, pct)) };
+    }).sort(function(a, b){ return (b.pct - a.pct) || (b.raw - a.raw); });
+
+    var top = ranked[0];
+    state.top = top;
+
+    $('pIco').textContent = top.tp.icon;
+    $('pName').textContent = top.tp.name;
+    $('pSub').textContent = top.tp.sub;
+    $('descText').textContent = top.tp.desc;
+    $('loveText').textContent = top.tp.love;
+    $('pitText').textContent = top.tp.pit;
+    $('pairText').textContent = top.tp.pair;
+    $('clashText').textContent = top.tp.clash;
+
+    $('dimsBox').innerHTML = ranked.slice(0, 3).map(function(r, i){
+      var label = i === 0 ? '主系' : (i === 1 ? '次系' : '潜系');
+      return '<div class="dim">' +
+        '<div class="dim-h"><span class="n">' + r.tp.icon + ' ' + r.tp.name + '<span>' + label + '</span></span>' +
+        '<span class="v">' + r.pct + '%</span></div>' +
+        '<div class="track"><i data-w="' + r.pct + '"></i></div>' +
+      '</div>';
+    }).join('');
+
+    show('result');
+    setTimeout(function(){
+      Array.prototype.forEach.call(document.querySelectorAll('#dimsBox .track i'), function(el){
+        el.style.width = el.dataset.w + '%';
+      });
+    }, 60);
+  }
+
+  $('startBtn').addEventListener('click', function(){
+    state = { idx:0, answers:[], top:null };
+    renderQ(); show('quiz');
+  });
+
+  $('againBtn').addEventListener('click', function(){
+    state = { idx:0, answers:[], top:null };
+    renderQ(); show('quiz');
+    window.scrollTo({ top:0, behavior:'smooth' });
+  });
+
+  var toastTimer;
+  function toast(msg){
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.classList.remove('on'); }, 1600);
+  }
+
+  $('shareBtn').addEventListener('click', function(){
+    var r = state.top;
+    if (!r) return;
+    var text = '我在「十二系情感人设测试」里测出的是「' + r.tp.name + '」：' + r.tp.sub + '\n' + location.href;
+    if (navigator.clipboard && window.isSecureContext){
+      navigator.clipboard.writeText(text).then(function(){ toast('结果和链接已复制'); },
+        function(){ fallbackCopy(text); });
+    } else { fallbackCopy(text); }
+  });
+
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('结果和链接已复制'); }
+    catch (e) { toast('复制失败，请手动长按选择'); }
+    document.body.removeChild(ta);
+  }
+})();
+</script>
+</body>
+</html>
