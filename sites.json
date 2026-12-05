@@ -1,0 +1,134 @@
+{
+  "_help": [
+    "这个文件就是首页的全部内容，改完保存、刷新页面即可，不用动 index.html。",
+    "新增一个页面：在 sites 数组里复制一项改成自己的，href 写相对路径（如 xxx/index.html），no 不填会自动按顺序编号。",
+    "categories 决定筛选按钮的顺序和文案，卡片里的 category 必须与其中某个 key 对应。",
+    "icon 直接用 emoji；color 是图标渐变的两个色值；meta 是卡片脚注（可留空数组）。",
+    "site.title 是两行大标题，其中 {accent} 会被渲染成渐变高亮，{count} / {catCount} / {year} 会自动替换。",
+    "注意：浏览器限制，直接双击 index.html 时无法读取本地 JSON，请用本地服务器预览（如 VS Code 的 Live Server），线上访问不受影响。"
+  ],
+  "site": {
+    "name": "小网页集",
+    "subName": "some quite web page",
+    "tagline": "有些网页，纯粹为了好玩",
+    "description": "一些纯前端的小网页：测试、礼物、整蛊和小工具，打开就能玩。",
+    "eyebrow": "some quite web page · 2026",
+    "title": [
+      "有些网页，",
+      "纯粹{accent}。"
+    ],
+    "accent": "为了好玩",
+    "lede": "这里收着一堆没什么正经用途、但偶尔想翻出来看看的小页面：几个问答测试、两份送人的礼物、一个永远点不中的按钮，还有几件顺手做的小工具。纯前端、无后端、无登录，打开就能玩。",
+    "stats": [
+      { "value": "{count}", "label": "个页面" },
+      { "value": "{catCount}", "label": "类玩法" },
+      { "value": "0", "label": "行后端代码" },
+      { "value": "100%", "label": "可以随便点" }
+    ],
+    "randomLabel": "随便开一个",
+    "browseLabel": "看看全部",
+    "searchPlaceholder": "搜索页面，按 / 聚焦",
+    "emptyText": "没有匹配的页面，换个词试试。",
+    "footer": "© {year} 小网页集 · 随手做的小玩意，随时可以改",
+    "repo": {
+      "label": "GitHub 源码",
+      "href": "https://github.com/zonghewang/some-quite-web-page"
+    },
+    "backToTop": "回到顶部"
+  },
+  "categories": [
+    { "key": "all", "label": "全部" },
+    { "key": "test", "label": "测试" },
+    { "key": "gift", "label": "礼物" },
+    { "key": "prank", "label": "整蛊" },
+    { "key": "tool", "label": "工具" }
+  ],
+  "sites": [
+    {
+      "title": "一份神秘礼物",
+      "desc": "先弹窗问你「确定要打开吗」，点确定后礼物一层层跳出来，关不掉的那种。",
+      "href": "gift/index.html",
+      "category": "gift",
+      "icon": "🎃",
+      "color": ["#ff8f3d", "#ffd166"],
+      "meta": ["弹窗揭晓", "点开即玩"],
+      "keywords": "神秘 礼物 揭晓 弹窗 惊喜 万圣节"
+    },
+    {
+      "title": "Giftie 送礼抽奖",
+      "desc": "自定义文案 + 自定义礼物 + 转盘抽奖，把「送什么」变成一件有点仪式感的事。",
+      "href": "giftie/index.html",
+      "category": "gift",
+      "icon": "🎁",
+      "color": ["#ff5c8a", "#ff9a6b"],
+      "meta": ["转盘抽奖", "建议微信内打开"],
+      "keywords": "giftie 送礼 抽奖 转盘 520 礼物 定制 文案"
+    },
+    {
+      "title": "喜欢程度测试",
+      "desc": "15 道题，测一测心动到底走到了哪一步，最后给个结果等级。",
+      "href": "love-test/love-test.html",
+      "category": "test",
+      "icon": "💗",
+      "color": ["#ff5c8a", "#ffb3cb"],
+      "meta": ["15 题", "约 2 分钟"],
+      "keywords": "喜欢 程度 心动 恋爱 测试"
+    },
+    {
+      "title": "MBTI 16 型人格",
+      "desc": "28 道题，从四个维度看惯用的思考方式与相处方式，最后出个四字母。",
+      "href": "mbti/mbti.html",
+      "category": "test",
+      "icon": "🧠",
+      "color": ["#8b7bff", "#c3b8ff"],
+      "meta": ["28 题", "约 3 分钟"],
+      "keywords": "mbti 16型人格 性格 心理 测试"
+    },
+    {
+      "title": "你是哪种情感人设",
+      "desc": "18 道题，看你在关系里是主动还是克制、黏人还是自持。",
+      "href": "qgrs/qgrs.html",
+      "category": "test",
+      "icon": "🌹",
+      "color": ["#f4628c", "#ffb28a"],
+      "meta": ["18 题", "约 2 分钟"],
+      "keywords": "情感 人设 关系 恋爱 测试"
+    },
+    {
+      "title": "别想点「不要」",
+      "desc": "「可以」永远点得到，「不要」会随着鼠标一路缩小逃跑。四个版本，选一个发给对的人。",
+      "href": "quite-dog/biaobai/index.html",
+      "category": "prank",
+      "icon": "🐶",
+      "color": ["#f6a94a", "#ffd88a"],
+      "meta": ["4 个版本", "适合整朋友"],
+      "keywords": "不要 按钮 逃跑 表白 整蛊 小狗 儿子",
+      "subLinks": [
+        { "label": "可以成为我的恋人吗", "href": "quite-dog/biaobai/index.html" },
+        { "label": "做我的儿子好吗", "href": "quite-dog/erzi/index.html" },
+        { "label": "做我的小狗好吗", "href": "quite-dog/xiaogou/index.html" },
+        { "label": "自定义版", "href": "quite-dog/custom/index.html" }
+      ]
+    },
+    {
+      "title": "退休年龄计算器",
+      "desc": "输入出生年月，算出距离退休还剩几年几个月，顺便用进度条把焦虑可视化。",
+      "href": "tuixiu/index.html",
+      "category": "tool",
+      "icon": "⏳",
+      "color": ["#3b82f6", "#8fd3ff"],
+      "meta": ["出生年月", "倒计时"],
+      "keywords": "退休 年龄 计算器 倒计时 出生 年月"
+    },
+    {
+      "title": "Blob 文件下载器",
+      "desc": "填一个下载地址和保存的文件名，直接在浏览器里把文件存到本地，不用装软件。",
+      "href": "download/index.html",
+      "category": "tool",
+      "icon": "⬇️",
+      "color": ["#14b8a6", "#7ce7cf"],
+      "meta": ["URL → 文件", "纯前端"],
+      "keywords": "下载 blob 文件 地址 工具"
+    }
+  ]
+}

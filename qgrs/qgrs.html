@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>情感人设测试</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  :root{
+    --card:#ffffff;
+    --ink:#2b2733;
+    --ink-soft:#6f6a7c;
+    --rose:#f4628c;
+    --rose-soft:#ffd6e2;
+    --amber:#ff9a6b;
+    --line:#f2eaee;
+  }
+  html,body{height:100%;}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",-apple-system,BlinkMacSystemFont,sans-serif;
+    color:var(--ink);
+    background:linear-gradient(160deg,#ffeaef 0%,#fff2e8 45%,#ffe9f2 100%);
+    background-attachment:fixed;
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    padding:24px 16px 40px;
+    line-height:1.6;
+  }
+  .shell{width:100%;max-width:520px;}
+
+  .view{display:none;animation:fade .35s ease both;}
+  .view.on{display:block;}
+  @keyframes fade{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+
+  /* 首页 */
+  .hero{
+    background:rgba(255,255,255,.74);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.9);
+    border-radius:28px;
+    padding:36px 26px 30px;
+    text-align:center;
+    box-shadow:0 18px 50px -20px rgba(200,130,150,.35);
+  }
+  .hero-badge{
+    display:inline-block;font-size:12px;letter-spacing:2px;
+    color:var(--rose);background:#fff0f4;border:1px solid var(--rose-soft);
+    padding:5px 14px;border-radius:999px;margin-bottom:20px;
+  }
+  .hero h1{font-size:29px;font-weight:800;letter-spacing:.5px;margin-bottom:10px;}
+  .hero h1 em{
+    font-style:normal;
+    background:linear-gradient(92deg,var(--rose),var(--amber) 55%,#b98cff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .hero p.sub{font-size:14px;color:var(--ink-soft);margin-bottom:24px;}
+
+  .dim-preview{display:flex;flex-direction:column;gap:9px;margin-bottom:26px;text-align:left;}
+  .dp{
+    display:flex;gap:10px;align-items:flex-start;
+    background:#fff;border:1.5px solid var(--line);border-radius:14px;
+    padding:11px 14px;font-size:12.5px;color:var(--ink-soft);
+  }
+  .dp b{flex:0 0 auto;font-size:13px;color:var(--ink);}
+
+  .btn{
+    display:block;width:100%;border:none;padding:16px;
+    font-size:16px;font-weight:700;letter-spacing:2px;color:#fff;
+    background:linear-gradient(96deg,#ff8aa8,#f4628c 45%,#b98cff);
+    border-radius:999px;cursor:pointer;
+    box-shadow:0 14px 28px -12px rgba(244,98,140,.8);
+    transition:.2s;font-family:inherit;
+  }
+  .btn:active{transform:scale(.975);}
+  .btn.ghost{
+    background:#fff;color:var(--ink-soft);
+    border:1.5px solid var(--line);box-shadow:none;font-weight:600;
+  }
+  .hint{margin-top:16px;font-size:12px;color:#b3a4ad;}
+
+  /* 答题 */
+  .q-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding:0 4px;}
+  .q-top .step{font-size:13px;color:var(--ink-soft);font-weight:600;}
+  .q-top .step em{font-style:normal;color:var(--rose);font-size:17px;font-weight:800;}
+  .back{
+    background:rgba(255,255,255,.8);border:none;width:32px;height:32px;
+    border-radius:50%;font-size:15px;color:var(--ink-soft);cursor:pointer;
+  }
+  .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.75);overflow:hidden;margin-bottom:18px;}
+  .bar i{
+    display:block;height:100%;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#ffb3c6,#f4628c,#b98cff);
+    transition:width .35s cubic-bezier(.3,1,.4,1);
+  }
+  .q-card{
+    background:var(--card);border-radius:26px;padding:26px 22px 24px;
+    box-shadow:0 18px 44px -22px rgba(200,140,160,.45);
+  }
+  .q-tag{
+    display:inline-block;font-size:11px;letter-spacing:1px;color:#d64a72;
+    background:#fff0f4;border-radius:6px;padding:3px 9px;margin-bottom:12px;
+  }
+  .q-card h2{font-size:19px;font-weight:700;line-height:1.55;margin-bottom:20px;min-height:58px;}
+  .opts{display:flex;flex-direction:column;gap:10px;}
+  .opt{
+    padding:14px 18px;border-radius:16px;border:1.5px solid var(--line);
+    background:#fdfcfd;font-size:15px;color:var(--ink);cursor:pointer;
+    transition:.18s;font-family:inherit;text-align:left;
+  }
+  .opt:active{background:#fff2f6;}
+  .opt.pick{
+    border-color:var(--rose);
+    background:linear-gradient(96deg,#fff3f7,#fff8f2);
+    color:#d63c6c;font-weight:600;
+  }
+
+  /* 结果 */
+  .res-card{
+    background:var(--card);border-radius:28px;padding:32px 24px 26px;
+    text-align:center;box-shadow:0 20px 50px -24px rgba(200,140,160,.5);
+  }
+  .persona-badge{
+    display:inline-block;font-size:11.5px;letter-spacing:2px;color:#d64a72;
+    background:#fff0f4;border:1px solid var(--rose-soft);
+    padding:5px 14px;border-radius:999px;margin-bottom:16px;
+  }
+  .persona-ico{
+    width:76px;height:76px;border-radius:26px;margin:0 auto 14px;
+    display:flex;align-items:center;justify-content:center;font-size:34px;
+    background:linear-gradient(135deg,#ffe0e8,#ffe9d9);
+    box-shadow:0 12px 26px -14px rgba(244,98,140,.75);
+  }
+  .persona-name{
+    font-size:25px;font-weight:900;line-height:1.3;margin-bottom:6px;
+    background:linear-gradient(96deg,#f4628c,#ff9a6b 60%,#b98cff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .persona-sub{font-size:13px;color:var(--ink-soft);margin-bottom:22px;}
+
+  .dims{display:flex;flex-direction:column;gap:13px;margin-bottom:20px;text-align:left;}
+  .dim .dim-h{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:12.5px;margin-bottom:5px;gap:10px;
+  }
+  .dim .dim-h .n{color:var(--ink);font-weight:700;}
+  .dim .dim-h .n span{font-weight:400;color:#a49eb2;font-size:11.5px;margin-left:4px;}
+  .dim .dim-h .v{color:var(--ink-soft);font-variant-numeric:tabular-nums;flex:0 0 auto;}
+  .dim .track{height:8px;border-radius:99px;background:#f7eef1;overflow:hidden;}
+  .dim .track i{
+    display:block;height:100%;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#ffb3c6,#f4628c);
+    transition:width .9s cubic-bezier(.3,1,.4,1);
+  }
+
+  .sec{
+    background:#fffafb;border-radius:16px;padding:15px 17px;
+    text-align:left;font-size:13.5px;color:var(--ink-soft);
+    line-height:1.8;margin-bottom:12px;border:1px solid #fbeef2;
+  }
+  .sec b.t{display:block;font-size:13.5px;color:#d64a72;margin-bottom:6px;}
+  .sec b.t.p{color:#b98cff;}
+  .sec b.t.a{color:#e0873c;}
+
+  .act{display:flex;flex-direction:column;gap:10px;margin-top:8px;}
+  .footer-note{text-align:center;font-size:11.5px;color:#b9aab2;margin-top:18px;line-height:1.7;}
+  .toast{
+    position:fixed;left:50%;bottom:40px;transform:translate(-50%,20px);
+    background:rgba(43,39,51,.92);color:#fff;font-size:13px;
+    padding:10px 20px;border-radius:99px;opacity:0;pointer-events:none;
+    transition:.3s;z-index:99;
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0);}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- 首页 -->
+  <section class="view on" id="view-home">
+    <div class="hero">
+      <span class="hero-badge">18 道题 · 约 2 分钟</span>
+      <h1>你是哪种<em>情感人设</em></h1>
+      <p class="sub">你在关系里是主动还是克制，是黏人还是自持？</p>
+
+      <div class="dim-preview">
+        <div class="dp"><b>表达度</b>爱意说出来，还是藏在心里</div>
+        <div class="dp"><b>敏感度</b>情绪信号捕捉得有多细</div>
+        <div class="dp"><b>依赖度</b>需要陪伴的程度有多高</div>
+      </div>
+
+      <button class="btn" id="startBtn" type="button">开始测试</button>
+      <p class="hint">想一个具体的人，再作答会更准</p>
+    </div>
+  </section>
+
+  <!-- 答题 -->
+  <section class="view" id="view-quiz">
+    <div class="q-top">
+      <button class="back" id="backBtn" type="button">←</button>
+      <span class="step"><em id="qNow">1</em> / 18</span>
+    </div>
+    <div class="bar"><i id="qBar"></i></div>
+    <div class="q-card">
+      <span class="q-tag" id="qTag">—</span>
+      <h2 id="qText">题目加载中…</h2>
+      <div class="opts" id="qOpts"></div>
+    </div>
+  </section>
+
+  <!-- 结果 -->
+  <section class="view" id="view-result">
+    <div class="res-card">
+      <span class="persona-badge">你的情感人设</span>
+      <div class="persona-ico" id="pIco">💗</div>
+      <div class="persona-name" id="pName">—</div>
+      <div class="persona-sub" id="pSub">—</div>
+
+      <div class="dims" id="dimsBox"></div>
+
+      <div class="sec">
+        <b class="t">你的人设说明</b>
+        <span id="descText">—</span>
+      </div>
+
+      <div class="sec">
+        <b class="t p">在关系里的样子</b>
+        <span id="loveText">—</span>
+      </div>
+
+      <div class="sec">
+        <b class="t a">容易踩的坑</b>
+        <span id="pitText">—</span>
+      </div>
+
+      <div class="act">
+        <button class="btn" id="shareBtn" type="button">复制结果分享</button>
+        <button class="btn ghost" id="againBtn" type="button">再测一次</button>
+      </div>
+    </div>
+    <p class="footer-note">人设没有好坏，只有适不适合当下的关系 · 本测试仅供自我觉察与娱乐</p>
+  </section>
+
+</div>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* 维度：0=表达度 1=敏感度 2=依赖度（高分=直球/细腻/黏人） */
+  var QS = [
+    { d:0, t:'喜欢一个人，我会让对方知道。' },
+    { d:0, t:'我不太会藏情绪，开心不开心都写在脸上。' },
+    { d:0, t:'有话我倾向直接说，不爱让人猜。' },
+    { d:0, t:'需要陪伴的时候，我会主动开口要。' },
+    { d:0, t:'被冒犯时，我会当场表达不满。' },
+    { d:0, t:'我更愿意说"我想你"，而不是默默惦记。' },
+
+    { d:1, t:'别人语气里的一点变化，我很快就能察觉。' },
+    { d:1, t:'一句无心的话，可能会让我想很久。' },
+    { d:1, t:'我容易被电影、音乐里的情绪带着走。' },
+    { d:1, t:'我会回想自己说过的话，担心是不是说得不好。' },
+    { d:1, t:'关系里一点点冷淡，我能立刻感觉到。' },
+    { d:1, t:'我常常会替别人考虑很多对方没说出口的部分。' },
+
+    { d:2, t:'长时间没有联系，我会心里不安。' },
+    { d:2, t:'我希望对方的生活里有我一个固定的位置。' },
+    { d:2, t:'一个人待久了，我会特别想找人说话。' },
+    { d:2, t:'做决定前，我喜欢先问问对方的意见。' },
+    { d:2, t:'对方忙起来顾不上我时，我会有点失落。' },
+    { d:2, t:'我更喜欢"每天都有交集"的关系状态。' }
+  ];
+
+  var OPTS = [
+    { label:'完全符合', v:4 },
+    { label:'比较符合', v:3 },
+    { label:'不太符合', v:2 },
+    { label:'完全不符合', v:1 }
+  ];
+
+  var TAGS = [
+    '表达度 · 你把心意说出口的程度',
+    '敏感度 · 你捕捉情绪信号的程度',
+    '依赖度 · 你需要陪伴的程度'
+  ];
+
+  /* 人设库：key = 表达(1=高) + 敏感(1=高) + 依赖(1=高) */
+  var PERSONAS = {
+    '111': {
+      ico:'🔥', name:'炽热太阳型', sub:'爱意明晃晃，情绪也明晃晃',
+      desc:'你是那种喜欢就藏不住的人：会主动说、会主动靠近，也会因为对方的一句话高兴一整天或低落一整晚。你的感受很细，表达很直，所以在关系里显得特别真。',
+      love:'你会把对方放进生活最中心的位置，愿意为TA调整安排，也希望TA同样把你放在心上。你给的多，需要的回应也多——需要被明确地喜欢，而不是暗示。',
+      pit:'情绪起伏大，容易在对方没接住的时候放大失落；表达太密，可能让对方有压力。'
+    },
+    '110': {
+      ico:'🌟', name:'明亮心动型', sub:'敢爱敢感受，但有自己的世界',
+      desc:'你的感受很细腻，也愿意直接说出来，但你并不把整个生活都挂在关系上。你有自己的节奏、朋友和计划，喜欢一个人是加分项，不是全部。',
+      love:'你会主动表达喜欢，也会敏锐地察觉对方的情绪，但不会因为没被回应就塌下来。你更希望两个人各自精彩，又能彼此分享。',
+      pit:'太会自己消化，容易让对方误以为"你没那么在意"；敏感但独立，会累积一些没说出口的失望。'
+    },
+    '101': {
+      ico:'☀️', name:'坦率依赖型', sub:'想什么说什么，需要被明确回应',
+      desc:'你不爱猜也不用猜，有话直接讲，情绪来得快去得也快。你需要关系里有稳定的联系感：知道对方在干嘛、什么时候见面，会让你特别安心。',
+      love:'你会主动索取陪伴，也会直接表达"我想你了"。你不喜欢模糊和拉扯，喜欢清清楚楚的关系。只要对方回应稳定，你会是很省心的伴侣。',
+      pit:'对"没回消息"格外敏感，容易催、容易急；表达直接有时会显得不够体谅。'
+    },
+    '100': {
+      ico:'🌊', name:'洒脱行动派', sub:'直接、不内耗、不爱纠缠',
+      desc:'你想要什么就说，说完就去做，不太会在心里反复琢磨。情绪对你来说更像天气，来了就过去了。你不喜欢把关系搞复杂，也不喜欢被情绪绑架。',
+      love:'你会大方表达喜欢，也能接受"对方暂时没空"。你更看重相处时的实际质量，而不是每天黏在一起报备行程。',
+      pit:'太干脆，容易让对方觉得你不够投入；对细节和情绪的忽略，会让敏感的人受伤。'
+    },
+    '011': {
+      ico:'🌙', name:'暗涌型', sub:'心里戏很多，嘴上很安静',
+      desc:'你其实在意得要命，但很少说出口。你会记住对方随口的一句话，会在意回消息的速度，也会在深夜反复回放某段对话——这些对方大多不知道。',
+      love:'你需要陪伴，却不太会主动要；你渴望被看见，又怕表现得太需要。所以你常常用"没事""都可以"来回应，心里等的却是对方主动读懂你。',
+      pit:'不表达又期待被懂，是最容易委屈自己的模式；积累久了容易一次性爆发，让对方措手不及。'
+    },
+    '010': {
+      ico:'❄️', name:'清冷观察型', sub:'外冷内热，慢热但很深',
+      desc:'你不轻易示好，也不太喜欢把情绪摊在台面上。但你对细节极其敏感：谁今天不太对、谁的语气变了，你都知道。你的感情走得慢，可一旦认定就很深。',
+      love:'你会先观察很久，确认安全才靠近。你不会主动索取陪伴，但会默默记下对方的一切。你需要的是被耐心对待，而不是被催促表态。',
+      pit:'太克制，容易错过本来可以开始的关系；心里在意却不表达，对方很难接收到。'
+    },
+    '001': {
+      ico:'🕯️', name:'沉默守护型', sub:'不说，但很需要陪伴',
+      desc:'你情绪比较稳，不太容易大起大落，也不擅长把心里话讲出来。但你很需要一段稳定的、有日常交集的关系——有人在，你就安心。',
+      love:'你不太会说甜言蜜语，更多是靠"一直在"来表达在意：会记得对方的事、会在需要的时候出现。你希望关系是安稳的，不需要太刺激。',
+      pit:'需求不说，容易长期处在"有点空"的状态；情绪稳定不等于没有情绪，憋久了会突然冷下来。'
+    },
+    '000': {
+      ico:'🍃', name:'自洽佛系型', sub:'边界清晰，情绪稳定',
+      desc:'你不太被关系里的起伏牵着走：喜欢就说，忙就各忙，很少内耗。你的情绪阈值比较高，也不太在意那些细微的信号变化，这让你活得相对轻松。',
+      love:'你尊重彼此的独立空间，不喜欢查岗也不喜欢被查。你需要的是舒服的相处，而不是高浓度的黏连。对方如果太需要确认，你可能会有点累。',
+      pit:'情绪回应偏少，容易让细腻的人觉得"你不在意"；边界太清，也可能错过深度亲密。'
+    }
+  };
+
+  var state = { idx:0, picks:[], result:null };
+  var $ = function(id){ return document.getElementById(id); };
+
+  function show(id){
+    ['view-home','view-quiz','view-result'].forEach(function(v){
+      $(v).classList.toggle('on', v === id);
+    });
+    window.scrollTo({ top:0, behavior:'smooth' });
+  }
+
+  $('startBtn').addEventListener('click', function(){
+    state.idx = 0;
+    state.picks = new Array(QS.length).fill(null);
+    state.result = null;
+    renderQ();
+    show('view-quiz');
+  });
+
+  function renderQ(){
+    var i = state.idx;
+    $('qNow').textContent = (i + 1);
+    $('qBar').style.width = (i / QS.length * 100) + '%';
+    $('qTag').textContent = TAGS[QS[i].d];
+    $('qText').textContent = QS[i].t;
+
+    var box = $('qOpts');
+    box.innerHTML = '';
+    OPTS.forEach(function(o){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'opt';
+      b.textContent = o.label;
+      b.addEventListener('click', function(){ pick(i, o.v, b); });
+      box.appendChild(b);
+    });
+  }
+
+  function pick(i, v, node){
+    var all = node.parentNode.querySelectorAll('.opt');
+    for (var k = 0; k < all.length; k++){ all[k].classList.remove('pick'); }
+    node.classList.add('pick');
+    state.picks[i] = v;
+
+    setTimeout(function(){
+      if (i + 1 < QS.length){
+        state.idx = i + 1;
+        renderQ();
+      } else {
+        $('qBar').style.width = '100%';
+        finish();
+      }
+    }, 180);
+  }
+
+  $('backBtn').addEventListener('click', function(){
+    if (state.idx === 0){ show('view-home'); return; }
+    state.idx--;
+    renderQ();
+  });
+
+  function finish(){
+    var sum = [0,0,0];
+    var cnt = [0,0,0];
+
+    state.picks.forEach(function(v, i){
+      var d = QS[i].d;
+      sum[d] += (v || 0);
+      cnt[d] += 1;
+    });
+
+    var dp = [0,1,2].map(function(d){
+      return Math.round(sum[d] / (cnt[d] * 4) * 100);
+    });
+
+    var key = (dp[0] >= 50 ? '1' : '0') + (dp[1] >= 50 ? '1' : '0') + (dp[2] >= 50 ? '1' : '0');
+    var p = PERSONAS[key] || PERSONAS['000'];
+
+    $('pIco').textContent = p.ico;
+    $('pName').textContent = p.name;
+    $('pSub').textContent = p.sub;
+    $('descText').textContent = p.desc;
+    $('loveText').textContent = p.love;
+    $('pitText').textContent = p.pit;
+
+    var NAMES = ['表达度', '敏感度', '依赖度'];
+    var SUBS = ['说出口的程度', '捕捉情绪的程度', '需要陪伴的程度'];
+
+    var box = $('dimsBox');
+    box.innerHTML = '';
+    NAMES.forEach(function(nm, n){
+      var wrap = document.createElement('div');
+      wrap.className = 'dim';
+
+      var head = document.createElement('div');
+      head.className = 'dim-h';
+
+      var left = document.createElement('span');
+      left.className = 'n';
+      left.textContent = nm;
+      var small = document.createElement('span');
+      small.textContent = SUBS[n];
+      left.appendChild(small);
+
+      var val = document.createElement('span');
+      val.className = 'v';
+      val.id = 'dv' + n;
+      val.textContent = '0%';
+
+      head.appendChild(left);
+      head.appendChild(val);
+
+      var track = document.createElement('div');
+      track.className = 'track';
+      var fill = document.createElement('i');
+      fill.id = 'df' + n;
+      track.appendChild(fill);
+
+      wrap.appendChild(head);
+      wrap.appendChild(track);
+      box.appendChild(wrap);
+    });
+
+    show('view-result');
+
+    setTimeout(function(){
+      dp.forEach(function(v, n){
+        $('dv' + n).textContent = v + '%';
+        setTimeout(function(){ $('df' + n).style.width = v + '%'; }, 100 + n * 90);
+      });
+    }, 90);
+
+    state.result = { name:p.name, sub:p.sub, dims:dp };
+  }
+
+  $('shareBtn').addEventListener('click', function(){
+    var r = state.result;
+    if (!r) return;
+    var text = '【情感人设测试】\n' +
+      '我的人设：' + r.name + '\n' +
+      r.sub + '\n' +
+      '表达度 ' + r.dims[0] + '% ｜ 敏感度 ' + r.dims[1] + '% ｜ 依赖度 ' + r.dims[2] + '%\n' +
+      '你是哪种人设？';
+
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast('结果已复制'); },
+        function(){ fallbackCopy(text); });
+    } else { fallbackCopy(text); }
+  });
+
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('结果已复制'); }
+    catch(e){ toast('复制失败，请长按选择文字'); }
+    document.body.removeChild(ta);
+  }
+
+  var tt = null;
+  function toast(msg){
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(tt);
+    tt = setTimeout(function(){ el.classList.remove('on'); }, 1800);
+  }
+
+  $('againBtn').addEventListener('click', function(){
+    state.idx = 0;
+    state.picks = [];
+    state.result = null;
+    show('view-home');
+  });
+
+})();
+</script>
+</body>
+</html>
