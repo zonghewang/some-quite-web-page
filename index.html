@@ -544,9 +544,6 @@
 
     $('#footerText').textContent = fillToken(site.footer || '', ctx);
     var links = [];
-    if (site.repo && site.repo.href) {
-      links.push('<a href="' + esc(site.repo.href) + '" target="_blank" rel="noopener">' + esc(site.repo.label) + '</a>');
-    }
     if (site.backToTop) links.push('<a href="#all">' + esc(site.backToTop) + '</a>');
     $('#footerLinks').innerHTML = links.join('');
   }

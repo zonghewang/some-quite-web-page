@@ -30,10 +30,6 @@
     "searchPlaceholder": "搜索页面，按 / 聚焦",
     "emptyText": "没有匹配的页面，换个词试试。",
     "footer": "© {year} 小网页集 · 随手做的小玩意，随时可以改",
-    "repo": {
-      "label": "GitHub 源码",
-      "href": "https://github.com/zonghewang/some-quite-web-page"
-    },
     "backToTop": "回到顶部"
   },
   "categories": [
