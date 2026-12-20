@@ -11,14 +11,14 @@
     "name": "小网页集",
     "subName": "some quite web page",
     "tagline": "有些网页，纯粹为了好玩",
-    "description": "一堆纯前端的小网页：恋爱与人格测试、塔罗、星座八字、礼物、整蛊和小工具，打开就能玩，测试结果会存在本机。",
+    "description": "一堆纯前端的小网页，分成六区：人格心理、恋爱关系、塔罗玄学、小游戏、礼物整蛊、实用工具。打开就能玩，成绩和结果都存在本机。",
     "eyebrow": "some quite web page · 2026",
     "title": [
       "有些网页，",
       "纯粹{accent}。"
     ],
     "accent": "为了好玩",
-    "lede": "这里收着一堆没什么正经用途、但偶尔想翻出来看看的小页面：十几个问答测试（恋爱人格、MBTI、塔罗、星座合盘、八字……）、两份送人的礼物、一个永远点不中的按钮，还有几件顺手做的小工具。纯前端、无后端、无登录，测试结果只存在你自己的浏览器里。",
+    "lede": "这里收着一堆没什么正经用途、但偶尔想翻出来看看的小页面。现在按玩法分成了六区：人格心理（MBTI、多相人格、欲望、社交电量……）、恋爱关系（CPTI、暧昧拉扯、关系消耗……）、塔罗玄学（三牌阵、日签、星盘、八字……）、小游戏（边玩边学：排序省电、欧姆定律、遗传、音程）、礼物整蛊（贺卡、抽奖、永远点不中的按钮）、实用工具（退休年龄、网名生成、记录备份）。纯前端、无后端、无登录。",
     "stats": [
       {
         "value": "{count}",
@@ -50,76 +50,36 @@
       "label": "全部"
     },
     {
-      "key": "test",
-      "label": "测试"
+      "key": "psy",
+      "label": "人格心理"
     },
     {
-      "key": "gift",
-      "label": "礼物"
+      "key": "love",
+      "label": "恋爱关系"
     },
     {
-      "key": "prank",
-      "label": "整蛊"
+      "key": "div",
+      "label": "塔罗玄学"
+    },
+    {
+      "key": "game",
+      "label": "小游戏"
+    },
+    {
+      "key": "fun",
+      "label": "礼物整蛊"
     },
     {
       "key": "tool",
-      "label": "工具"
+      "label": "实用工具"
     }
   ],
   "sites": [
     {
-      "title": "一份神秘礼物",
-      "desc": "先弹窗问你「确定要打开吗」，点确定后礼物一层层跳出来，关不掉的那种。",
-      "href": "gift/index.html",
-      "category": "gift",
-      "icon": "🎃",
-      "color": [
-        "#ff8f3d",
-        "#ffd166"
-      ],
-      "meta": [
-        "弹窗揭晓",
-        "点开即玩"
-      ],
-      "keywords": "神秘 礼物 揭晓 弹窗 惊喜 万圣节"
-    },
-    {
-      "title": "Giftie 送礼抽奖",
-      "desc": "自定义文案 + 自定义礼物 + 转盘抽奖，把「送什么」变成一件有点仪式感的事。",
-      "href": "giftie/index.html",
-      "category": "gift",
-      "icon": "🎁",
-      "color": [
-        "#ff5c8a",
-        "#ff9a6b"
-      ],
-      "meta": [
-        "转盘抽奖",
-        "建议微信内打开"
-      ],
-      "keywords": "giftie 送礼 抽奖 转盘 520 礼物 定制 文案"
-    },
-    {
-      "title": "喜欢程度测试",
-      "desc": "15 道题，测一测心动到底走到了哪一步，最后给个结果等级。",
-      "href": "love-test/love-test.html",
-      "category": "test",
-      "icon": "💗",
-      "color": [
-        "#ff5c8a",
-        "#ffb3cb"
-      ],
-      "meta": [
-        "15 题",
-        "约 2 分钟"
-      ],
-      "keywords": "喜欢 程度 心动 恋爱 测试"
-    },
-    {
       "title": "MBTI 16 型人格",
       "desc": "28 道题，从四个维度看惯用的思考方式与相处方式，最后出个四字母。",
       "href": "mbti/mbti.html",
-      "category": "test",
+      "category": "psy",
       "icon": "🧠",
       "color": [
         "#8b7bff",
@@ -132,26 +92,42 @@
       "keywords": "mbti 16型人格 性格 心理 测试"
     },
     {
-      "title": "你是哪种情感人设",
-      "desc": "18 道题，看你在关系里是主动还是克制、黏人还是自持。",
-      "href": "qgrs/qgrs.html",
-      "category": "test",
-      "icon": "🌹",
+      "title": "64 型 MBTI",
+      "desc": "在经典四维之外加了主动度与敏感度，24 道题出 64 型，比 16 型更细一档。",
+      "href": "tests/mbti64/index.html",
+      "category": "psy",
+      "icon": "🧩",
       "color": [
-        "#f4628c",
-        "#ffb28a"
+        "#5b8cff",
+        "#a7c4ff"
       ],
       "meta": [
-        "18 题",
-        "约 2 分钟"
+        "24 题",
+        "64 型"
       ],
-      "keywords": "情感 人设 关系 恋爱 测试"
+      "keywords": "mbti 64型 人格 性格 主动 敏感 测试"
+    },
+    {
+      "title": "多相人格测验",
+      "desc": "59 道是/否题，评估 11 个性格与情绪维度（情绪健康、思维与社交倾向），并附一条作答可靠性评分，结果自动留档可回看。",
+      "href": "tests/mmpi/index.html",
+      "category": "psy",
+      "icon": "🧩",
+      "color": [
+        "#4a5db8",
+        "#7a6bd6"
+      ],
+      "meta": [
+        "59 题",
+        "约 8 分钟"
+      ],
+      "keywords": "多相人格 mmpi 人格测验 情绪健康 偏执 焦虑 抑郁 社交内向 可靠性 心理测试"
     },
     {
       "title": "十二系情感人设",
       "desc": "12 道题，从治愈到腹黑，测出你在关系里最常打开的那一副样子，还会给出三系占比。",
       "href": "12xi/index.html",
-      "category": "test",
+      "category": "psy",
       "icon": "🎴",
       "color": [
         "#7c5cff",
@@ -164,10 +140,122 @@
       "keywords": "十二系 情感 人设 治愈 傲娇 黏人 高冷 理性 浪漫 直球 佛系 腹黑 纯真 守护 慢热 测试"
     },
     {
+      "title": "你是哪种情感人设",
+      "desc": "18 道题，看你在关系里是主动还是克制、黏人还是自持。",
+      "href": "qgrs/qgrs.html",
+      "category": "psy",
+      "icon": "🌹",
+      "color": [
+        "#f4628c",
+        "#ffb28a"
+      ],
+      "meta": [
+        "18 题",
+        "约 2 分钟"
+      ],
+      "keywords": "情感 人设 关系 恋爱 测试"
+    },
+    {
+      "title": "小动物恋爱人格",
+      "desc": "16 道题，测出你在恋爱里像哪种小动物：狐狸、小猫、小狗、小兔、小熊、小鹿、猫头鹰、松鼠，附相处雷区。",
+      "href": "tests/animal-persona/index.html",
+      "category": "psy",
+      "icon": "🦊",
+      "color": [
+        "#f68a4a",
+        "#ffb28a"
+      ],
+      "meta": [
+        "16 题",
+        "8 种动物"
+      ],
+      "keywords": "小动物 恋爱人格 狐狸 小猫 小狗 小兔 小熊 小鹿 猫头鹰 松鼠 性格 测试"
+    },
+    {
+      "title": "社交电量类型",
+      "desc": "12 道题，判断你是聚会充电、独处回血、深度社交还是人群易耗型，看清哪些场合会消耗你的电量。",
+      "href": "tests/social-battery/index.html",
+      "category": "psy",
+      "icon": "🎉",
+      "color": [
+        "#41c9a8",
+        "#ffd86b"
+      ],
+      "meta": [
+        "12 题",
+        "四种类型"
+      ],
+      "keywords": "社交电量 内向 外向 独处 深度社交 人群消耗 性格 心理测试"
+    },
+    {
+      "title": "内在小孩画像",
+      "desc": "12 道题，理解你的安全感来源、安抚方式和容易委屈的点：安稳小大人、黏人宝宝、敏感小刺猬或安静寄居者。",
+      "href": "tests/inner-child/index.html",
+      "category": "psy",
+      "icon": "🌱",
+      "color": [
+        "#7bc98f",
+        "#c8ecd0"
+      ],
+      "meta": [
+        "12 题",
+        "四种类型"
+      ],
+      "keywords": "内在小孩 安全感 情绪依附 敏感 边界 自我安抚 心理测试"
+    },
+    {
+      "title": "决策风格",
+      "desc": "12 道题，判断你是直觉先行、计划周全、折中协调还是回避拖延型，看清做决定时的偏好与卡点。",
+      "href": "tests/decision-style/index.html",
+      "category": "psy",
+      "icon": "🗂️",
+      "color": [
+        "#5c96f6",
+        "#b8d4ff"
+      ],
+      "meta": [
+        "12 题",
+        "四种类型"
+      ],
+      "keywords": "决策风格 直觉 计划 协调 拖延 选择 性格 心理测试"
+    },
+    {
+      "title": "性取向测试",
+      "desc": "26 道题，看你在性的光谱上更靠近哪一段：异性吸引、同性吸引、双性/泛性，或者还在探索。结果自动留档，可回看。",
+      "href": "tests/orientation/index.html",
+      "category": "psy",
+      "icon": "🌈",
+      "color": [
+        "#6f5fd0",
+        "#f0709a"
+      ],
+      "meta": [
+        "26 题",
+        "约 4 分钟"
+      ],
+      "keywords": "性取向测试 性取向 同性恋 异性恋 双性恋 泛性恋 探索 光谱 lgbt 心理测试"
+    },
+    {
+      "title": "你的什么欲望最强",
+      "desc": "32 道题，对比爱欲、占有欲、食欲、物欲、权力欲、求知欲、表达欲、安逸欲八种欲望的强度，给出最强、次强与整体欲望指数。",
+      "href": "tests/desire/index.html",
+      "category": "psy",
+      "icon": "🔥",
+      "color": [
+        "#7a0f1c",
+        "#d2473d"
+      ],
+      "meta": [
+        "32 题",
+        "约 4 分钟"
+      ],
+      "keywords": "欲望测试 欲望最强 占有欲 爱欲 食欲 物欲 权力欲 求知欲 表达欲 安逸欲 心理测试"
+    },
+    {
       "title": "CPTI 恋爱人格",
       "desc": "16 道题，测出你在恋爱里最像哪种人：猎手、甜心、守护、高冷……8 种人格各有相性与雷区。",
       "href": "tests/cpti/index.html",
-      "category": "test",
+      "category": "love",
       "icon": "⚡",
       "color": [
         "#7c5cff",
@@ -183,7 +271,7 @@
       "title": "恋爱人格优缺点",
       "desc": "12 道题看你的依恋风格，把优点、盲区和可执行的建议一次讲清楚。",
       "href": "tests/love-persona/index.html",
-      "category": "test",
+      "category": "love",
       "icon": "🌤️",
       "color": [
         "#41c9a8",
@@ -196,26 +284,10 @@
       "keywords": "恋爱 人格 优缺点 依恋 安全型 焦虑型 回避型 测试"
     },
     {
-      "title": "64 型 MBTI",
-      "desc": "在经典四维之外加了主动度与敏感度，24 道题出 64 型，比 16 型更细一档。",
-      "href": "tests/mbti64/index.html",
-      "category": "test",
-      "icon": "🧩",
-      "color": [
-        "#5b8cff",
-        "#a7c4ff"
-      ],
-      "meta": [
-        "24 题",
-        "64 型"
-      ],
-      "keywords": "mbti 64型 人格 性格 主动 敏感 测试"
-    },
-    {
       "title": "双人 CPTI 配对",
       "desc": "两个人各答 6 题，生成一条专属链接发给对方，答完自动出你们的相处图鉴与契合度。",
       "href": "tests/cpti-duo/index.html",
-      "category": "test",
+      "category": "love",
       "icon": "💞",
       "color": [
         "#f4628c",
@@ -228,42 +300,154 @@
       "keywords": "双人 cpti 配对 契合度 恋爱 图鉴 双向奔赴 测试"
     },
     {
-      "title": "双人塔罗共测",
-      "desc": "选一个主题，两人各自抽牌，再看第三张关系牌，看看这段关系现在卡在哪。",
-      "href": "tests/tarot-duo/index.html",
-      "category": "test",
-      "icon": "🔮",
+      "title": "喜欢程度测试",
+      "desc": "15 道题，测一测心动到底走到了哪一步，最后给个结果等级。",
+      "href": "love-test/love-test.html",
+      "category": "love",
+      "icon": "💗",
       "color": [
-        "#6a5acd",
-        "#c8b6ff"
+        "#ff5c8a",
+        "#ffb3cb"
       ],
       "meta": [
-        "3 个主题",
-        "各抽 2 张"
+        "15 题",
+        "约 2 分钟"
       ],
-      "keywords": "双人 塔罗 牌阵 关系 恋爱 友谊 考试 测试"
+      "keywords": "喜欢 程度 心动 恋爱 测试"
     },
     {
-      "title": "星座合盘",
-      "desc": "填两人生日与出生时间，算太阳月亮星座，给出心动、共鸣、节奏、稳定四项评分。",
-      "href": "tests/synastry/index.html",
-      "category": "test",
-      "icon": "✨",
+      "title": "FATI 心动信号",
+      "desc": "主动还是等待、外露还是藏心、快热还是慢热、浓烈还是淡然，12 题给你一个四字母。",
+      "href": "tests/fati/index.html",
+      "category": "love",
+      "icon": "💫",
       "color": [
-        "#8b7bff",
-        "#ffd6e7"
+        "#ff5c8a",
+        "#8b7bff"
       ],
       "meta": [
-        "双人表单",
+        "12 题",
+        "四个维度"
+      ],
+      "keywords": "fati 心动 信号 主动 藏心 快热 慢热 浓烈 测试"
+    },
+    {
+      "title": "恋爱占有欲指数",
+      "desc": "40 道题，从控制欲、嫉妒强度、情感依赖、关系不安全四个维度，测出你在亲密关系里想抓多紧，并给出可执行的三条建议。",
+      "href": "rpi/index.html",
+      "category": "love",
+      "icon": "💘",
+      "color": [
+        "#e8506b",
+        "#f2a03d"
+      ],
+      "meta": [
+        "40 题",
+        "约 10 分钟"
+      ],
+      "keywords": "rpi 占有欲 恋爱 控制欲 嫉妒 情感依赖 不安全感 亲密关系 测试"
+    },
+    {
+      "title": "亲密关系容忍度",
+      "desc": "24 道题，从情绪耐力、妥协弹性、个人边界、冲突修复、距离安全感、独立空间六维评分，看关系里哪些地方稳得住。",
+      "href": "tests/rel-tolerance/index.html",
+      "category": "love",
+      "icon": "🌿",
+      "color": [
+        "#41c9a8",
+        "#8b7bff"
+      ],
+      "meta": [
+        "24 题",
+        "六维评分"
+      ],
+      "keywords": "亲密关系 容忍度 情绪耐力 妥协弹性 边界 冲突修复 安全感 独立空间 恋爱 测试"
+    },
+    {
+      "title": "理想伴侣画像",
+      "desc": "12 道场景选择题，画出你更容易被吸引的伴侣类型：温暖守护、直球推进、理性搭档、慢热陪伴、活泼玩伴或独立知己。",
+      "href": "tests/ideal-partner/index.html",
+      "category": "love",
+      "icon": "🧸",
+      "color": [
+        "#f6a87a",
+        "#ffd0b8"
+      ],
+      "meta": [
+        "12 题",
+        "六种伴侣"
+      ],
+      "keywords": "理想伴侣 伴侣画像 恋爱类型 相处节奏 安全感 追求方式 心理测试"
+    },
+    {
+      "title": "暧昧拉扯指数",
+      "desc": "16 道题，从主动推进、迂回试探、黏人依赖和空间需求四个维度，看你在暧昧期的互动节奏与拉扯方式。",
+      "href": "tests/flirt-tension/index.html",
+      "category": "love",
+      "icon": "🏹",
+      "color": [
+        "#7c5cff",
+        "#f4628c"
+      ],
+      "meta": [
+        "16 题",
         "四维评分"
       ],
-      "keywords": "星座 合盘 配对 太阳 月亮 缘分 测试"
+      "keywords": "暧昧 拉扯 主动 试探 黏人 空间需求 恋爱 心理测试"
+    },
+    {
+      "title": "关系消耗度",
+      "desc": "16 道题，从委屈积累、边界透支、情绪内耗和期待落差四个维度，识别一段相处最容易消耗你的地方。",
+      "href": "tests/relationship-drain/index.html",
+      "category": "love",
+      "icon": "🌫️",
+      "color": [
+        "#8a97a8",
+        "#c5ced8"
+      ],
+      "meta": [
+        "16 题",
+        "四维评分"
+      ],
+      "keywords": "关系消耗 内耗 委屈 边界透支 期待落差 亲密关系 心理测试"
+    },
+    {
+      "title": "暗恋隐藏度",
+      "desc": "12 道题，看你藏心意的方式：明牌外露、克制观察、行动暗示还是距离保护，以及适合释放信号的节奏。",
+      "href": "tests/crush-hidden/index.html",
+      "category": "love",
+      "icon": "🕯️",
+      "color": [
+        "#e8a7b8",
+        "#f6d6de"
+      ],
+      "meta": [
+        "12 题",
+        "四种类型"
+      ],
+      "keywords": "暗恋 隐藏 好感 暗示 克制 距离感 恋爱 心理测试"
+    },
+    {
+      "title": "潜意识恋爱底色",
+      "desc": "8 道轻量场景题，看出关系深处默认运行的相处模式：温柔接纳、防备观察、热烈靠近或独立留白。",
+      "href": "tests/love-subconscious/index.html",
+      "category": "love",
+      "icon": "🌷",
+      "color": [
+        "#f48fb1",
+        "#ffd6e4"
+      ],
+      "meta": [
+        "8 题",
+        "轻量测试"
+      ],
+      "keywords": "潜意识 恋爱底色 亲密关系 安全感 边界 防备 温柔 心理测试"
     },
     {
       "title": "塔罗三牌阵",
       "desc": "选一个主题抽三张牌，分别对应现状、卡点与走向，22 张大阿卡纳正逆位逐张解析，再给一句能落地的建议。",
       "href": "tests/tarot/index.html",
-      "category": "test",
+      "category": "div",
       "icon": "🔮",
       "color": [
         "#5f4bb6",
@@ -276,58 +460,43 @@
       "keywords": "塔罗 三牌阵 抽牌 正位 逆位 大阿卡纳 恋爱 事业 抉择 测试"
     },
     {
-      "title": "答案之书",
-      "desc": "心里问一句，翻开一页。全书 1000000 页，每页一句回答、一句提醒、一句落点，同一页永远是同一个答案。",
-      "href": "tests/answer-book/index.html",
-      "category": "test",
-      "icon": "📖",
+      "title": "塔罗牌占卜",
+      "desc": "完整 78 张塔罗（大阿卡纳 + 四元素小阿卡纳），带正逆位。写下问题、洗牌、亲手抽牌，按单张指引 / 时间流三张 / 二选一两路解读，结果自动存档。",
+      "href": "tests/tarot-reading/index.html",
+      "category": "div",
+      "icon": "🃏",
       "color": [
-        "#8b5cf6",
-        "#fbcfe8"
+        "#3b2b63",
+        "#c9a15a"
       ],
       "meta": [
-        "1000000 页",
-        "可指定页码"
+        "78 张",
+        "含正逆位",
+        "亲手抽牌"
       ],
-      "keywords": "答案之书 翻页 占卜 问题 答案 百万页 1000000页"
+      "keywords": "塔罗 占卜 抽牌 78张 大阿卡纳 正位 逆位 牌阵 时间流 二选一 占卜测试"
     },
     {
-      "title": "星盘档案",
-      "desc": "生日 + 出生时间 + 经度，出太阳月亮上升与五维能量，附一个专属称号。",
-      "href": "tests/astro-profile/index.html",
-      "category": "test",
-      "icon": "🌌",
+      "title": "双人塔罗共测",
+      "desc": "选一个主题，两人各自抽牌，再看第三张关系牌，看看这段关系现在卡在哪。",
+      "href": "tests/tarot-duo/index.html",
+      "category": "div",
+      "icon": "🔮",
       "color": [
-        "#2f3b8f",
-        "#8fb4ff"
+        "#6a5acd",
+        "#c8b6ff"
       ],
       "meta": [
-        "单人星盘",
-        "16 组称号"
+        "3 个主题",
+        "各抽 2 张"
       ],
-      "keywords": "星盘 档案 太阳 月亮 上升 星座 测试"
-    },
-    {
-      "title": "生辰八字排盘",
-      "desc": "按节气排四柱干支，看五行厚薄与日主强弱，给喜用方向，可选真太阳时校正。",
-      "href": "tests/bazi/index.html",
-      "category": "test",
-      "icon": "🗓️",
-      "color": [
-        "#b8860b",
-        "#f2d18b"
-      ],
-      "meta": [
-        "四柱排盘",
-        "五行分布"
-      ],
-      "keywords": "八字 四柱 五行 日主 喜用 排盘 命理 测试"
+      "keywords": "双人 塔罗 牌阵 关系 恋爱 友谊 考试 测试"
     },
     {
       "title": "每日塔罗日签",
       "desc": "一天一签，同一个自然日只会抽到同一张，给出感情、工作、状态三句提示。",
       "href": "tests/daily-tarot/index.html",
-      "category": "test",
+      "category": "div",
       "icon": "🃏",
       "color": [
         "#5f4bb6",
@@ -343,7 +512,7 @@
       "title": "宠物塔罗",
       "desc": "8 道题读懂你家毛孩子此刻的心情、它对你的方式，以及你可以怎么回应。",
       "href": "tests/pet-tarot/index.html",
-      "category": "test",
+      "category": "div",
       "icon": "🐾",
       "color": [
         "#f6a94a",
@@ -356,10 +525,173 @@
       "keywords": "宠物 塔罗 猫 狗 心情 相处 测试"
     },
     {
+      "title": "答案之书",
+      "desc": "心里问一句，翻开一页。全书 1000000 页，每页一句回答、一句提醒、一句落点，同一页永远是同一个答案。",
+      "href": "tests/answer-book/index.html",
+      "category": "div",
+      "icon": "📖",
+      "color": [
+        "#8b5cf6",
+        "#fbcfe8"
+      ],
+      "meta": [
+        "1000000 页",
+        "可指定页码"
+      ],
+      "keywords": "答案之书 翻页 占卜 问题 答案 百万页 1000000页"
+    },
+    {
+      "title": "星座合盘",
+      "desc": "填两人生日与出生时间，算太阳月亮星座，给出心动、共鸣、节奏、稳定四项评分。",
+      "href": "tests/synastry/index.html",
+      "category": "div",
+      "icon": "✨",
+      "color": [
+        "#8b7bff",
+        "#ffd6e7"
+      ],
+      "meta": [
+        "双人表单",
+        "四维评分"
+      ],
+      "keywords": "星座 合盘 配对 太阳 月亮 缘分 测试"
+    },
+    {
+      "title": "星盘档案",
+      "desc": "生日 + 出生时间 + 经度，出太阳月亮上升与五维能量，附一个专属称号。",
+      "href": "tests/astro-profile/index.html",
+      "category": "div",
+      "icon": "🌌",
+      "color": [
+        "#2f3b8f",
+        "#8fb4ff"
+      ],
+      "meta": [
+        "单人星盘",
+        "16 组称号"
+      ],
+      "keywords": "星盘 档案 太阳 月亮 上升 星座 测试"
+    },
+    {
+      "title": "生辰八字排盘",
+      "desc": "按节气排四柱干支，看五行厚薄与日主强弱，给喜用方向，可选真太阳时校正。",
+      "href": "tests/bazi/index.html",
+      "category": "div",
+      "icon": "🗓️",
+      "color": [
+        "#b8860b",
+        "#f2d18b"
+      ],
+      "meta": [
+        "四柱排盘",
+        "五行分布"
+      ],
+      "keywords": "八字 四柱 五行 日主 喜用 排盘 命理 测试"
+    },
+    {
+      "title": "边玩边学",
+      "desc": "把知识点直接写进游戏的胜负规则：不按知识做决策就赢不了。四个小游戏——分拣机器人算电费学冒泡排序、调电压让灯泡刚好亮学欧姆定律、豌豆配种猜隐性概率学遗传、听音辨音程度乐理。每局成绩自动存本地记录。",
+      "href": "tests/learn-play/index.html",
+      "category": "game",
+      "icon": "🎮",
+      "color": [
+        "#2b1b46",
+        "#8a6bff"
+      ],
+      "meta": [
+        "4 个小游戏",
+        "规则即知识",
+        "已上线"
+      ],
+      "subLinks": [
+        {
+          "label": "📦 分拣机器人的电费",
+          "href": "tests/learn-play/algo-sort/index.html"
+        },
+        {
+          "label": "💡 让灯泡刚好亮",
+          "href": "tests/learn-play/ohm-law/index.html"
+        },
+        {
+          "label": "🌱 孟德尔的菜园",
+          "href": "tests/learn-play/mendel/index.html"
+        },
+        {
+          "label": "🎧 听音辨音程",
+          "href": "tests/learn-play/interval/index.html"
+        }
+      ],
+      "keywords": "边玩边学 游戏化学习 寓教于乐 Game-Anything 知识 小游戏 学习 闯关 learn play"
+    },
+    {
+      "title": "分拣机器人的电费",
+      "desc": "机器人只能交换相邻两个货箱，每换一次耗 1 度电。把 6 个箱子从轻到重排好，电量只有 10 度。玩着玩着就懂冒泡排序为什么一定排得完、最少要交换几次（逆序对）。",
+      "href": "tests/learn-play/algo-sort/index.html",
+      "category": "game",
+      "icon": "📦",
+      "color": [
+        "#4a3a6b",
+        "#a58bff"
+      ],
+      "meta": [
+        "算法",
+        "2 分钟"
+      ],
+      "keywords": "算法 排序 冒泡 逆序对 交换 省电 游戏 边玩边学"
+    },
+    {
+      "title": "让灯泡刚好亮",
+      "desc": "只给电压和电阻两个旋钮，把电流调到目标值，I = U / R。超过 0.75 A 灯丝当场烧断，5 次通电内调准才算赢。",
+      "href": "tests/learn-play/ohm-law/index.html",
+      "category": "game",
+      "icon": "💡",
+      "color": [
+        "#6b4a1f",
+        "#ffce6b"
+      ],
+      "meta": [
+        "物理",
+        "1 分钟"
+      ],
+      "keywords": "物理 欧姆定律 电路 电压 电阻 电流 灯泡 边玩边学"
+    },
+    {
+      "title": "孟德尔的菜园",
+      "desc": "两株豌豆配种，先猜后代出现隐性性状的概率，再摊开庞纳特方格验算。连对 5 题通关，错 3 题收工。",
+      "href": "tests/learn-play/mendel/index.html",
+      "category": "game",
+      "icon": "🌱",
+      "color": [
+        "#1f4a2b",
+        "#8fd6a1"
+      ],
+      "meta": [
+        "生物",
+        "3 分钟"
+      ],
+      "keywords": "生物 遗传 孟德尔 基因型 概率 配种 豌豆 边玩边学"
+    },
+    {
+      "title": "听音辨音程",
+      "desc": "先听根音再听上方音，判断两音相距多少度。8 题里至少答对 6 题，错 3 题结束。附参照曲记忆法。",
+      "href": "tests/learn-play/interval/index.html",
+      "category": "game",
+      "icon": "🎧",
+      "color": [
+        "#1f2a4a",
+        "#8fb4ff"
+      ],
+      "meta": [
+        "音乐",
+        "2 分钟"
+      ],
+      "keywords": "音乐 乐理 音程 听辨 练耳 半音 边玩边学"
+    },
+    {
       "title": "四象攻略挑战赛",
       "desc": "8 个暧昧场景，选出你会怎么回，看看攻略力等级与风火水土哪一派是你的主攻。",
       "href": "tests/sixiang/index.html",
-      "category": "test",
+      "category": "game",
       "icon": "🎯",
       "color": [
         "#ff7a59",
@@ -372,26 +704,59 @@
       "keywords": "四象 攻略 挑战 风象 火象 水象 土象 恋爱 测试"
     },
     {
-      "title": "FATI 心动信号",
-      "desc": "主动还是等待、外露还是藏心、快热还是慢热、浓烈还是淡然，12 题给你一个四字母。",
-      "href": "tests/fati/index.html",
-      "category": "test",
-      "icon": "💫",
+      "title": "一份神秘礼物",
+      "desc": "先弹窗问你「确定要打开吗」，点确定后礼物一层层跳出来，关不掉的那种。",
+      "href": "gift/index.html",
+      "category": "fun",
+      "icon": "🎃",
       "color": [
-        "#ff5c8a",
-        "#8b7bff"
+        "#ff8f3d",
+        "#ffd166"
       ],
       "meta": [
-        "12 题",
-        "四个维度"
+        "弹窗揭晓",
+        "点开即玩"
       ],
-      "keywords": "fati 心动 信号 主动 藏心 快热 慢热 浓烈 测试"
+      "keywords": "神秘 礼物 揭晓 弹窗 惊喜 万圣节"
+    },
+    {
+      "title": "Giftie 送礼抽奖",
+      "desc": "自定义文案 + 自定义礼物 + 转盘抽奖，把「送什么」变成一件有点仪式感的事。",
+      "href": "giftie/index.html",
+      "category": "fun",
+      "icon": "🎁",
+      "color": [
+        "#ff5c8a",
+        "#ff9a6b"
+      ],
+      "meta": [
+        "转盘抽奖",
+        "建议微信内打开"
+      ],
+      "keywords": "giftie 送礼 抽奖 转盘 520 礼物 定制 文案"
+    },
+    {
+      "title": "3D 祝福贺卡",
+      "desc": "填收件人和祝福，生成一张能翻开的 3D 烫金贺卡：跟着手指倾斜、光影流动、背景落雪。可存成图片，也能复制链接直接发给对方。",
+      "href": "tests/holiday-card/index.html",
+      "category": "fun",
+      "icon": "💌",
+      "color": [
+        "#241a3f",
+        "#e3bd76"
+      ],
+      "meta": [
+        "可翻开",
+        "可存图",
+        "可分享"
+      ],
+      "keywords": "贺卡 圣诞 新年 生日 祝福 3D 卡片 烫金 存图 分享 礼物"
     },
     {
       "title": "别想点「不要」",
       "desc": "「可以」永远点得到，「不要」会随着鼠标一路缩小逃跑。四个版本，选一个发给对的人。",
       "href": "quite-dog/biaobai/index.html",
-      "category": "prank",
+      "category": "fun",
       "icon": "🐶",
       "color": [
         "#f6a94a",
@@ -425,7 +790,7 @@
       "title": "自定义表白链接",
       "desc": "填几句话、挑个主色，实时预览并生成一条专属链接，发出去就等着看反应。",
       "href": "quite-dog/custom/edit.html",
-      "category": "prank",
+      "category": "fun",
       "icon": "🔗",
       "color": [
         "#b06ab3",
@@ -487,230 +852,6 @@
       "keywords": "记录 历史 测试结果 存档 导出 导入 备份 本机"
     },
     {
-      "title": "恋爱占有欲指数",
-      "desc": "40 道题，从控制欲、嫉妒强度、情感依赖、关系不安全四个维度，测出你在亲密关系里想抓多紧，并给出可执行的三条建议。",
-      "href": "rpi/index.html",
-      "category": "test",
-      "icon": "💘",
-      "color": [
-        "#e8506b",
-        "#f2a03d"
-      ],
-      "meta": [
-        "40 题",
-        "约 10 分钟"
-      ],
-      "keywords": "rpi 占有欲 恋爱 控制欲 嫉妒 情感依赖 不安全感 亲密关系 测试"
-    },
-    {
-      "title": "多相人格测验",
-      "desc": "59 道是/否题，评估 11 个性格与情绪维度（情绪健康、思维与社交倾向），并附一条作答可靠性评分，结果自动留档可回看。",
-      "href": "tests/mmpi/index.html",
-      "category": "test",
-      "icon": "🧩",
-      "color": [
-        "#4a5db8",
-        "#7a6bd6"
-      ],
-      "meta": [
-        "59 题",
-        "约 8 分钟"
-      ],
-      "keywords": "多相人格 mmpi 人格测验 情绪健康 偏执 焦虑 抑郁 社交内向 可靠性 心理测试"
-    },
-    {
-      "title": "你的什么欲望最强",
-      "desc": "32 道题，对比爱欲、占有欲、食欲、物欲、权力欲、求知欲、表达欲、安逸欲八种欲望的强度，给出最强、次强与整体欲望指数。",
-      "href": "tests/desire/index.html",
-      "category": "test",
-      "icon": "🔥",
-      "color": [
-        "#7a0f1c",
-        "#d2473d"
-      ],
-      "meta": [
-        "32 题",
-        "约 4 分钟"
-      ],
-      "keywords": "欲望测试 欲望最强 占有欲 爱欲 食欲 物欲 权力欲 求知欲 表达欲 安逸欲 心理测试"
-    },
-    {
-      "title": "性取向测试",
-      "desc": "26 道题，看你在性的光谱上更靠近哪一段：异性吸引、同性吸引、双性/泛性，或者还在探索。结果自动留档，可回看。",
-      "href": "tests/orientation/index.html",
-      "category": "test",
-      "icon": "🌈",
-      "color": [
-        "#6f5fd0",
-        "#f0709a"
-      ],
-      "meta": [
-        "26 题",
-        "约 4 分钟"
-      ],
-      "keywords": "性取向测试 性取向 同性恋 异性恋 双性恋 泛性恋 探索 光谱 lgbt 心理测试"
-    },
-    {
-      "title": "小动物恋爱人格",
-      "desc": "16 道题，测出你在恋爱里像哪种小动物：狐狸、小猫、小狗、小兔、小熊、小鹿、猫头鹰、松鼠，附相处雷区。",
-      "href": "tests/animal-persona/index.html",
-      "category": "test",
-      "icon": "🦊",
-      "color": [
-        "#f68a4a",
-        "#ffb28a"
-      ],
-      "meta": [
-        "16 题",
-        "8 种动物"
-      ],
-      "keywords": "小动物 恋爱人格 狐狸 小猫 小狗 小兔 小熊 小鹿 猫头鹰 松鼠 性格 测试"
-    },
-    {
-      "title": "亲密关系容忍度",
-      "desc": "24 道题，从情绪耐力、妥协弹性、个人边界、冲突修复、距离安全感、独立空间六维评分，看关系里哪些地方稳得住。",
-      "href": "tests/rel-tolerance/index.html",
-      "category": "test",
-      "icon": "🌿",
-      "color": [
-        "#41c9a8",
-        "#8b7bff"
-      ],
-      "meta": [
-        "24 题",
-        "六维评分"
-      ],
-      "keywords": "亲密关系 容忍度 情绪耐力 妥协弹性 边界 冲突修复 安全感 独立空间 恋爱 测试"
-    },
-    {
-      "title": "理想伴侣画像",
-      "desc": "12 道场景选择题，画出你更容易被吸引的伴侣类型：温暖守护、直球推进、理性搭档、慢热陪伴、活泼玩伴或独立知己。",
-      "href": "tests/ideal-partner/index.html",
-      "category": "test",
-      "icon": "🧸",
-      "color": [
-        "#f6a87a",
-        "#ffd0b8"
-      ],
-      "meta": [
-        "12 题",
-        "六种伴侣"
-      ],
-      "keywords": "理想伴侣 伴侣画像 恋爱类型 相处节奏 安全感 追求方式 心理测试"
-    },
-    {
-      "title": "暧昧拉扯指数",
-      "desc": "16 道题，从主动推进、迂回试探、黏人依赖和空间需求四个维度，看你在暧昧期的互动节奏与拉扯方式。",
-      "href": "tests/flirt-tension/index.html",
-      "category": "test",
-      "icon": "🏹",
-      "color": [
-        "#7c5cff",
-        "#f4628c"
-      ],
-      "meta": [
-        "16 题",
-        "四维评分"
-      ],
-      "keywords": "暧昧 拉扯 主动 试探 黏人 空间需求 恋爱 心理测试"
-    },
-    {
-      "title": "关系消耗度",
-      "desc": "16 道题，从委屈积累、边界透支、情绪内耗和期待落差四个维度，识别一段相处最容易消耗你的地方。",
-      "href": "tests/relationship-drain/index.html",
-      "category": "test",
-      "icon": "🌫️",
-      "color": [
-        "#8a97a8",
-        "#c5ced8"
-      ],
-      "meta": [
-        "16 题",
-        "四维评分"
-      ],
-      "keywords": "关系消耗 内耗 委屈 边界透支 期待落差 亲密关系 心理测试"
-    },
-    {
-      "title": "暗恋隐藏度",
-      "desc": "12 道题，看你藏心意的方式：明牌外露、克制观察、行动暗示还是距离保护，以及适合释放信号的节奏。",
-      "href": "tests/crush-hidden/index.html",
-      "category": "test",
-      "icon": "🕯️",
-      "color": [
-        "#e8a7b8",
-        "#f6d6de"
-      ],
-      "meta": [
-        "12 题",
-        "四种类型"
-      ],
-      "keywords": "暗恋 隐藏 好感 暗示 克制 距离感 恋爱 心理测试"
-    },
-    {
-      "title": "社交电量类型",
-      "desc": "12 道题，判断你是聚会充电、独处回血、深度社交还是人群易耗型，看清哪些场合会消耗你的电量。",
-      "href": "tests/social-battery/index.html",
-      "category": "test",
-      "icon": "🎉",
-      "color": [
-        "#41c9a8",
-        "#ffd86b"
-      ],
-      "meta": [
-        "12 题",
-        "四种类型"
-      ],
-      "keywords": "社交电量 内向 外向 独处 深度社交 人群消耗 性格 心理测试"
-    },
-    {
-      "title": "内在小孩画像",
-      "desc": "12 道题，理解你的安全感来源、安抚方式和容易委屈的点：安稳小大人、黏人宝宝、敏感小刺猬或安静寄居者。",
-      "href": "tests/inner-child/index.html",
-      "category": "test",
-      "icon": "🌱",
-      "color": [
-        "#7bc98f",
-        "#c8ecd0"
-      ],
-      "meta": [
-        "12 题",
-        "四种类型"
-      ],
-      "keywords": "内在小孩 安全感 情绪依附 敏感 边界 自我安抚 心理测试"
-    },
-    {
-      "title": "决策风格",
-      "desc": "12 道题，判断你是直觉先行、计划周全、折中协调还是回避拖延型，看清做决定时的偏好与卡点。",
-      "href": "tests/decision-style/index.html",
-      "category": "test",
-      "icon": "🗂️",
-      "color": [
-        "#5c96f6",
-        "#b8d4ff"
-      ],
-      "meta": [
-        "12 题",
-        "四种类型"
-      ],
-      "keywords": "决策风格 直觉 计划 协调 拖延 选择 性格 心理测试"
-    },
-    {
-      "title": "潜意识恋爱底色",
-      "desc": "8 道轻量场景题，看出关系深处默认运行的相处模式：温柔接纳、防备观察、热烈靠近或独立留白。",
-      "href": "tests/love-subconscious/index.html",
-      "category": "test",
-      "icon": "🌷",
-      "color": [
-        "#f48fb1",
-        "#ffd6e4"
-      ],
-      "meta": [
-        "8 题",
-        "轻量测试"
-      ],
-      "keywords": "潜意识 恋爱底色 亲密关系 安全感 边界 防备 温柔 心理测试"
-    },
-    {
       "title": "网名签名生成器",
       "desc": "按清冷文艺、可爱软萌、酷感随性、温柔治愈四种风格随机生成网名和个性签名，可加入专属关键词，复制即用。",
       "href": "tests/name-generator/index.html",
@@ -725,139 +866,6 @@
         "复制即用"
       ],
       "keywords": "网名生成器 签名生成器 个性签名 昵称 风格 关键词 工具"
-    },
-    {
-      "title": "塔罗牌占卜",
-      "desc": "完整 78 张塔罗（大阿卡纳 + 四元素小阿卡纳），带正逆位。写下问题、洗牌、亲手抽牌，按单张指引 / 时间流三张 / 二选一两路解读，结果自动存档。",
-      "href": "tests/tarot-reading/index.html",
-      "category": "test",
-      "icon": "🃏",
-      "color": [
-        "#3b2b63",
-        "#c9a15a"
-      ],
-      "meta": [
-        "78 张",
-        "含正逆位",
-        "亲手抽牌"
-      ],
-      "keywords": "塔罗 占卜 抽牌 78张 大阿卡纳 正位 逆位 牌阵 时间流 二选一 占卜测试"
-    },
-    {
-      "title": "3D 祝福贺卡",
-      "desc": "填收件人和祝福，生成一张能翻开的 3D 烫金贺卡：跟着手指倾斜、光影流动、背景落雪。可存成图片，也能复制链接直接发给对方。",
-      "href": "tests/holiday-card/index.html",
-      "category": "gift",
-      "icon": "💌",
-      "color": [
-        "#241a3f",
-        "#e3bd76"
-      ],
-      "meta": [
-        "可翻开",
-        "可存图",
-        "可分享"
-      ],
-      "keywords": "贺卡 圣诞 新年 生日 祝福 3D 卡片 烫金 存图 分享 礼物"
-    },
-    {
-      "title": "边玩边学",
-      "desc": "把知识点直接写进游戏的胜负规则：不按知识做决策就赢不了。四个小游戏——分拣机器人算电费学冒泡排序、调电压让灯泡刚好亮学欧姆定律、豌豆配种猜隐性概率学遗传、听音辨音程度乐理。每局成绩自动存本地记录。",
-      "href": "tests/learn-play/index.html",
-      "category": "test",
-      "icon": "🎮",
-      "color": [
-        "#2b1b46",
-        "#8a6bff"
-      ],
-      "meta": [
-        "4 个小游戏",
-        "规则即知识",
-        "已上线"
-      ],
-      "subLinks": [
-        {
-          "label": "📦 分拣机器人的电费",
-          "href": "tests/learn-play/algo-sort/index.html"
-        },
-        {
-          "label": "💡 让灯泡刚好亮",
-          "href": "tests/learn-play/ohm-law/index.html"
-        },
-        {
-          "label": "🌱 孟德尔的菜园",
-          "href": "tests/learn-play/mendel/index.html"
-        },
-        {
-          "label": "🎧 听音辨音程",
-          "href": "tests/learn-play/interval/index.html"
-        }
-      ],
-      "keywords": "边玩边学 游戏化学习 寓教于乐 Game-Anything 知识 小游戏 学习 闯关 learn play"
-    },
-    {
-      "title": "分拣机器人的电费",
-      "desc": "机器人只能交换相邻两个货箱，每换一次耗 1 度电。把 6 个箱子从轻到重排好，电量只有 10 度。玩着玩着就懂冒泡排序为什么一定排得完、最少要交换几次（逆序对）。",
-      "href": "tests/learn-play/algo-sort/index.html",
-      "category": "test",
-      "icon": "📦",
-      "color": [
-        "#4a3a6b",
-        "#a58bff"
-      ],
-      "meta": [
-        "算法",
-        "2 分钟"
-      ],
-      "keywords": "算法 排序 冒泡 逆序对 交换 省电 游戏 边玩边学"
-    },
-    {
-      "title": "让灯泡刚好亮",
-      "desc": "只给电压和电阻两个旋钮，把电流调到目标值，I = U / R。超过 0.75 A 灯丝当场烧断，5 次通电内调准才算赢。",
-      "href": "tests/learn-play/ohm-law/index.html",
-      "category": "test",
-      "icon": "💡",
-      "color": [
-        "#6b4a1f",
-        "#ffce6b"
-      ],
-      "meta": [
-        "物理",
-        "1 分钟"
-      ],
-      "keywords": "物理 欧姆定律 电路 电压 电阻 电流 灯泡 边玩边学"
-    },
-    {
-      "title": "孟德尔的菜园",
-      "desc": "两株豌豆配种，先猜后代出现隐性性状的概率，再摊开庞纳特方格验算。连对 5 题通关，错 3 题收工。",
-      "href": "tests/learn-play/mendel/index.html",
-      "category": "test",
-      "icon": "🌱",
-      "color": [
-        "#1f4a2b",
-        "#8fd6a1"
-      ],
-      "meta": [
-        "生物",
-        "3 分钟"
-      ],
-      "keywords": "生物 遗传 孟德尔 基因型 概率 配种 豌豆 边玩边学"
-    },
-    {
-      "title": "听音辨音程",
-      "desc": "先听根音再听上方音，判断两音相距多少度。8 题里至少答对 6 题，错 3 题结束。附参照曲记忆法。",
-      "href": "tests/learn-play/interval/index.html",
-      "category": "test",
-      "icon": "🎧",
-      "color": [
-        "#1f2a4a",
-        "#8fb4ff"
-      ],
-      "meta": [
-        "音乐",
-        "2 分钟"
-      ],
-      "keywords": "音乐 乐理 音程 听辨 练耳 半音 边玩边学"
     }
   ]
 }
