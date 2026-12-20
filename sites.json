@@ -759,6 +759,104 @@
         "可分享"
       ],
       "keywords": "贺卡 圣诞 新年 生日 祝福 3D 卡片 烫金 存图 分享 礼物"
+    },
+    {
+      "title": "边玩边学",
+      "desc": "把知识点直接写进游戏的胜负规则：不按知识做决策就赢不了。四个小游戏——分拣机器人算电费学冒泡排序、调电压让灯泡刚好亮学欧姆定律、豌豆配种猜隐性概率学遗传、听音辨音程度乐理。每局成绩自动存本地记录。",
+      "href": "tests/learn-play/index.html",
+      "category": "test",
+      "icon": "🎮",
+      "color": [
+        "#2b1b46",
+        "#8a6bff"
+      ],
+      "meta": [
+        "4 个小游戏",
+        "规则即知识"
+      ],
+      "subLinks": [
+        {
+          "label": "📦 分拣机器人的电费",
+          "href": "tests/learn-play/algo-sort/index.html"
+        },
+        {
+          "label": "💡 让灯泡刚好亮",
+          "href": "tests/learn-play/ohm-law/index.html"
+        },
+        {
+          "label": "🌱 孟德尔的菜园",
+          "href": "tests/learn-play/mendel/index.html"
+        },
+        {
+          "label": "🎧 听音辨音程",
+          "href": "tests/learn-play/interval/index.html"
+        }
+      ],
+      "keywords": "边玩边学 游戏化学习 寓教于乐 Game-Anything 知识 小游戏 学习 闯关 learn play"
+    },
+    {
+      "title": "分拣机器人的电费",
+      "desc": "机器人只能交换相邻两个货箱，每换一次耗 1 度电。把 6 个箱子从轻到重排好，电量只有 10 度。玩着玩着就懂冒泡排序为什么一定排得完、最少要交换几次（逆序对）。",
+      "href": "tests/learn-play/algo-sort/index.html",
+      "category": "test",
+      "icon": "📦",
+      "color": [
+        "#4a3a6b",
+        "#a58bff"
+      ],
+      "meta": [
+        "算法",
+        "2 分钟"
+      ],
+      "keywords": "算法 排序 冒泡 逆序对 交换 省电 游戏 边玩边学"
+    },
+    {
+      "title": "让灯泡刚好亮",
+      "desc": "只给电压和电阻两个旋钮，把电流调到目标值，I = U / R。超过 0.75 A 灯丝当场烧断，5 次通电内调准才算赢。",
+      "href": "tests/learn-play/ohm-law/index.html",
+      "category": "test",
+      "icon": "💡",
+      "color": [
+        "#6b4a1f",
+        "#ffce6b"
+      ],
+      "meta": [
+        "物理",
+        "1 分钟"
+      ],
+      "keywords": "物理 欧姆定律 电路 电压 电阻 电流 灯泡 边玩边学"
+    },
+    {
+      "title": "孟德尔的菜园",
+      "desc": "两株豌豆配种，先猜后代出现隐性性状的概率，再摊开庞纳特方格验算。连对 5 题通关，错 3 题收工。",
+      "href": "tests/learn-play/mendel/index.html",
+      "category": "test",
+      "icon": "🌱",
+      "color": [
+        "#1f4a2b",
+        "#8fd6a1"
+      ],
+      "meta": [
+        "生物",
+        "3 分钟"
+      ],
+      "keywords": "生物 遗传 孟德尔 基因型 概率 配种 豌豆 边玩边学"
+    },
+    {
+      "title": "听音辨音程",
+      "desc": "先听根音再听上方音，判断两音相距多少度。8 题里至少答对 6 题，错 3 题结束。附参照曲记忆法。",
+      "href": "tests/learn-play/interval/index.html",
+      "category": "test",
+      "icon": "🎧",
+      "color": [
+        "#1f2a4a",
+        "#8fb4ff"
+      ],
+      "meta": [
+        "音乐",
+        "2 分钟"
+      ],
+      "keywords": "音乐 乐理 音程 听辨 练耳 半音 边玩边学"
     }
   ]
 }

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>分拣机器人的电费 · 边玩边学</title>
+<meta name="description" content="用相邻交换把货箱按重量排好，每次交换耗一度电。玩着玩着就懂了冒泡排序为什么一定能把序列排好，以及最少要交换几次。">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="stylesheet" href="../../assets/learn.css">
+<style>
+  .boxes{display:flex;gap:6px;justify-content:center;margin:18px 0 6px;}
+  .box{
+    flex:1 1 0;max-width:76px;aspect-ratio:1/1.15;border-radius:16px;border:2px solid transparent;
+    background:linear-gradient(180deg,#fff,#f7f3ff);box-shadow:0 10px 22px -16px rgba(96,70,180,.6);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    cursor:pointer;transition:transform .16s,border-color .16s,background .16s;
+  }
+  .box .w{font-size:20px;font-weight:800;color:#3a3358;}
+  .box .k{font-size:10.5px;color:#9a93b5;}
+  .box.sel{border-color:#7c5cff;background:linear-gradient(180deg,#f6f2ff,#efe8ff);transform:translateY(-3px);}
+  .box.done{background:linear-gradient(180deg,#eefaf1,#e2f5e8);border-color:#bfe6c9;}
+  .pbar{height:9px;border-radius:999px;background:#efeaf7;overflow:hidden;margin:14px 0 4px;}
+  .pbar > i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#7c5cff,#f4628c);transition:width .28s;}
+</style>
+</head>
+<body>
+<div class="shell" id="shell"></div>
+<script src="../../assets/engine.js"></script>
+<script src="../../assets/learn.js"></script>
+<script>
+(function(){
+  'use strict';
+  var N = 6;            // 货箱数量
+  var MAX_POWER = 10;   // 初始电量
+
+  var weights = [], power = MAX_POWER, sel = null, swaps = 0, initInv = 0, over = false;
+
+  LP.init({
+    icon: '📦',
+    title: '分拣机器人的电费',
+    sub: '机器人只能交换相邻的两个箱子，每交换一次耗 1 度电。把 6 个箱子按从轻到重排好，电用光就停机。',
+    tip: '规则就是冒泡排序：只允许相邻交换时，<b>一次交换最多消掉一个逆序对</b>，所以逆序对数就是理论最少次数。'
+  });
+
+  function newGame(){
+    do {
+      weights = LP.shuffle([1,2,3,4,5,6]);
+    } while (LP.isSorted(weights));
+    power = MAX_POWER; sel = null; swaps = 0; over = false;
+    initInv = LP.inversions(weights);
+    render();
+  }
+
+  function render(){
+    var sortedArr = LP.isSorted(weights);
+    var html = '' +
+      '<div class="lp-hud">' +
+        '<span class="lp-chip' + (power <= 3 ? ' warn' : '') + '">⚡ 电量 ' + power + ' / ' + MAX_POWER + '</span>' +
+        '<span class="lp-chip">🔁 已交换 ' + swaps + ' 次</span>' +
+        '<span class="lp-chip' + (sortedArr ? ' ok' : '') + '">' + (sortedArr ? '✅ 已排好' : '目标：从轻到重') + '</span>' +
+      '</div>' +
+      '<div class="boxes" id="boxes"></div>' +
+      '<div class="pbar"><i style="width:' + Math.round(power / MAX_POWER * 100) + '%"></i></div>' +
+      '<p class="lp-note" id="hint">点一个箱子，再点它<b>旁边</b>的箱子，两个就换位置。</p>' +
+      '<div class="lp-row">' +
+        '<button class="lp-btn ghost" id="btn-hint">花 0 电看一眼提示</button>' +
+        '<button class="lp-btn ghost" id="btn-reset">重新洗牌</button>' +
+      '</div>';
+    LP.stage(html);
+
+    var boxWrap = document.getElementById('boxes');
+    weights.forEach(function(w, i){
+      var d = document.createElement('div');
+      d.className = 'box' + (sel === i ? ' sel' : '') + (sortedMark(i) ? ' done' : '');
+      d.innerHTML = '<span class="w">' + w + '</span><span class="k">' + (i + 1) + ' 号位</span>';
+      d.addEventListener('click', function(){ tap(i); });
+      boxWrap.appendChild(d);
+    });
+
+    document.getElementById('btn-hint').addEventListener('click', function(){
+      var inv = LP.inversions(weights);
+      document.getElementById('hint').innerHTML =
+        '当前有 <b>' + inv + '</b> 个逆序对（前重后轻的组合），所以<b>至少还要交换 ' + inv +
+        ' 次</b>才能排好，也就是至少 ' + inv + ' 度电。';
+    });
+    document.getElementById('btn-reset').addEventListener('click', newGame);
+  }
+
+  // 已经落在正确最终位置上的箱子标绿（值 = 下标 + 1 且左侧已全对）
+  function sortedMark(i){
+    for (var k = 0; k <= i; k++) if (weights[k] !== k + 1) return false;
+    return true;
+  }
+
+  function tap(i){
+    if (over) return;
+    if (sel === null){ sel = i; render(); return; }
+    if (sel === i){ sel = null; render(); return; }
+    if (Math.abs(sel - i) !== 1){
+      LP.toast('只能换相邻的两个箱子');
+      sel = i; render(); return;
+    }
+    if (power <= 0){ LP.toast('没电了'); return; }
+    var a = Math.min(sel, i), b = Math.max(sel, i);
+    var t = weights[a]; weights[a] = weights[b]; weights[b] = t;
+    power -= 1; swaps += 1;
+    sel = null;
+    if (LP.isSorted(weights)) return win();
+    if (power <= 0) return lose();
+    render();
+  }
+
+  function win(){
+    over = true;
+    var left = power;
+    var rating = swaps <= initInv ? '最优解' : (swaps <= initInv + 2 ? '很省电' : '有点费电');
+    LP.end({
+      win: true,
+      title: '分拣完成 · 还剩 ' + left + ' 度电',
+      desc: '一共交换 ' + swaps + ' 次，理论最少 ' + initInv + ' 次（' + rating + '）。',
+      record: {
+        tid: 'learn-sort', tname: '分拣机器人的电费', icon: '📦', badge: '边玩边学',
+        name: '通关 · 剩 ' + left + ' 度电',
+        sub: '冒泡排序 · 交换 ' + swaps + ' 次（最少 ' + initInv + ' 次）',
+        bars: [{ n: '剩余电量', v: Math.max(0, left / MAX_POWER), note: left + ' / ' + MAX_POWER + ' 度' }],
+        sections: [
+          { t: '你刚做的事', body: '只允许交换相邻两个元素，最后整个序列变成从轻到重。这就是冒泡排序/插入排序能work的原因：你消掉的正是「逆序对」。' },
+          { t: '知识卡：逆序对', body: '逆序对 = 前面比后面重的配对数量。每次相邻交换最多消掉 1 个逆序对，所以「初始逆序对数」就是最少交换次数，这是这类题的下界，也是判断排序优劣的第一把尺子。' },
+          { t: '延伸到真算法', body: '冒泡排序交换次数正好等于逆序对数；但它是 O(n²) 次比较。归并排序能在 O(n log n) 里数出逆序对——这就是「求逆序对」的标准解法。' }
+        ],
+        tags: ['算法', '排序', '逆序对']
+      },
+      cards: [
+        { t: '为什么相邻交换一定排得完', body: '只要还有逆序对，就一定存在相邻的一对是逆序的；交换它们，逆序对总数严格 -1。所以有限步内必然有序——这就是冒泡排序的正确性证明骨架。' },
+        { t: '最优怎么来的', body: '初始逆序对 ' + initInv + ' 个，每次交换最多消 1 个，下界就是 ' + initInv + '。你能达到它，说明这局没走冤枉路。' }
+      ]
+    });
+  }
+
+  function lose(){
+    over = true;
+    LP.end({
+      win: false,
+      title: '电量耗尽，机器人停机了',
+      desc: '还有 ' + LP.inversions(weights) + ' 个逆序对没消掉，理论最少需要 ' + LP.inversions(weights) + ' 度电。',
+      record: {
+        tid: 'learn-sort', tname: '分拣机器人的电费', icon: '📦', badge: '边玩边学',
+        name: '电量耗尽 · 未排完',
+        sub: '冒泡排序 · 交换 ' + swaps + ' 次，剩 ' + LP.inversions(weights) + ' 个逆序对',
+        bars: [{ n: '剩余电量', v: 0, note: '0 / ' + MAX_POWER + ' 度' }],
+        sections: [
+          { t: '卡在哪', body: '电量是 10 度，而初始逆序对最多 15 个，所以开局就得挑便宜的交换：优先处理明显前重后轻的邻居，别来回换。' },
+          { t: '知识卡：下界思维', body: '遇到「最少操作几次」的问题，先找不变量或下界：这里每次操作最多改善 1 个逆序对，下界就是逆序对数。这个思路能直接用到「最少交换次数使数组有序」。' }
+        ],
+        tags: ['算法', '排序', '逆序对']
+      },
+      cards: [
+        { t: '下次试试', body: '从左往右扫：只要发现左边比右边重就交换，扫一轮最大的就沉到底了——这就是冒泡排序一趟。' }
+      ]
+    });
+  }
+
+  newGame();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>让灯泡刚好亮 · 边玩边学</title>
+<meta name="description" content="调电压和电阻，让电流正好落在目标值上。玩着玩着就记住了欧姆定律 I=U/R，以及电压过高会烧灯泡。">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="stylesheet" href="../../assets/learn.css">
+<style>
+  .lamp{display:flex;flex-direction:column;align-items:center;gap:8px;margin:10px 0 4px;}
+  .bulb{
+    width:96px;height:96px;border-radius:50%;position:relative;
+    background:radial-gradient(circle at 50% 42%,#fff,#e9e5f6);
+    box-shadow:inset 0 0 0 2px #e5dffa;
+    display:flex;align-items:center;justify-content:center;font-size:34px;
+    transition:background .3s,box-shadow .3s;
+  }
+  .bulb.on{
+    background:radial-gradient(circle at 50% 42%,#fff9d6,#ffd66b 60%,#ffb84d);
+    box-shadow:0 0 42px 12px rgba(255,196,60,.55),inset 0 0 0 2px #ffd977;
+  }
+  .bulb.burn{background:radial-gradient(circle at 50% 42%,#4a4655,#211f2a);box-shadow:inset 0 0 0 2px #3a3746;color:#8d879c;}
+  .readout{font-size:13px;color:#6d6786;text-align:center;}
+  .readout b{color:#3a3358;font-size:16px;}
+  .ctl{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;
+    background:#faf8ff;border:1px solid #efeafd;border-radius:16px;padding:10px 12px;}
+  .ctl .lb{font-size:13px;color:#4b3f7a;}
+  .ctl .lb small{display:block;color:#8b83a8;font-size:11px;}
+  .stp{display:flex;align-items:center;gap:8px;}
+  .stp button{width:34px;height:34px;border-radius:11px;border:1px solid #e2daff;background:#fff;color:#5a4bb3;font-size:17px;line-height:1;cursor:pointer;}
+  .stp button:active{background:#f2eeff;}
+  .stp .val{min-width:62px;text-align:center;font-size:15px;font-weight:700;color:#3a3358;}
+</style>
+</head>
+<body>
+<div class="shell" id="shell"></div>
+<script src="../../assets/engine.js"></script>
+<script src="../../assets/learn.js"></script>
+<script>
+(function(){
+  'use strict';
+  var U = 6, R = 30;              // 初始电压 / 电阻
+  var target = 0, tries = 0, MAX_TRY = 5, over = false;
+
+  LP.init({
+    icon: '💡',
+    title: '让灯泡刚好亮',
+    sub: '灯泡的亮度只由电流决定，而 I = U / R。把电压和电阻调到目标电流上，超过 0.75 A 会瞬间烧灯。',
+    tip: '别急着乱按：先把电阻定住，只调电压，看电流怎么变；再一次次逼近目标值。'
+  });
+
+  function newGame(){
+    target = LP.randInt(6, 14) / 20;   // 0.30~0.70，步进 0.05
+    U = LP.randInt(3, 12);
+    R = 10 * LP.randInt(1, 10);
+    tries = 0; over = false;
+    render();
+  }
+
+  function current(){ return U / R; }
+
+  function render(){
+    var I = current();
+    var pct = Math.min(1, I / 0.8);
+    var html = '' +
+      '<div class="lp-hud">' +
+        '<span class="lp-chip">🎯 目标电流 ' + LP.fmtNum(target, 2) + ' A</span>' +
+        '<span class="lp-chip' + (tries >= MAX_TRY - 1 ? ' warn' : '') + '">🔌 通电次数 ' + tries + ' / ' + MAX_TRY + '</span>' +
+      '</div>' +
+      '<div class="lamp">' +
+        '<div class="bulb" id="bulb">💡</div>' +
+        '<div class="readout">当前电流 <b id="cur">' + LP.fmtNum(I, 2) + ' A</b><br>' +
+          'I = U / R = ' + U + ' V / ' + R + ' Ω</div>' +
+      '</div>' +
+      '<div class="pbar" style="height:9px;border-radius:999px;background:#efeaf7;overflow:hidden;margin:12px 0 2px">' +
+        '<i style="display:block;height:100%;width:' + Math.round(pct * 100) + '%;background:linear-gradient(90deg,#7c5cff,#f4628c)"></i></div>' +
+      '<div class="ctl">' +
+        '<div class="lb">电压 U<small>1 ~ 12 V</small></div>' +
+        '<div class="stp"><button data-k="U" data-d="-1">−</button><span class="val" id="vU">' + U + ' V</span>' +
+          '<button data-k="U" data-d="1">＋</button></div>' +
+      '</div>' +
+      '<div class="ctl">' +
+        '<div class="lb">电阻 R<small>10 ~ 100 Ω</small></div>' +
+        '<div class="stp"><button data-k="R" data-d="-10">−</button><span class="val" id="vR">' + R + ' Ω</span>' +
+          '<button data-k="R" data-d="10">＋</button></div>' +
+      '</div>' +
+      '<div class="lp-row">' +
+        '<button class="lp-btn" id="btn-go">通电试一次</button>' +
+        '<button class="lp-btn ghost" id="btn-reset">重新出题</button>' +
+      '</div>';
+    LP.stage(html);
+
+    Array.prototype.forEach.call(document.querySelectorAll('.stp button'), function(b){
+      b.addEventListener('click', function(){
+        if (over) return;
+        var k = b.getAttribute('data-k'), d = Number(b.getAttribute('data-d'));
+        if (k === 'U') U = Math.min(12, Math.max(1, U + d));
+        if (k === 'R') R = Math.min(100, Math.max(10, R + d));
+        render();
+      });
+    });
+    document.getElementById('btn-go').addEventListener('click', fire);
+    document.getElementById('btn-reset').addEventListener('click', newGame);
+    paint(I);
+  }
+
+  function paint(I){
+    var bulb = document.getElementById('bulb');
+    if (!bulb) return;
+    if (I > 0.75){ bulb.classList.add('burn'); bulb.textContent = '💥'; return; }
+    bulb.classList.toggle('on', Math.abs(I - target) <= 0.011);
+  }
+
+  function fire(){
+    if (over) return;
+    var I = current();
+    tries += 1;
+
+    if (I > 0.75){
+      over = true;
+      return LP.end({
+        win: false,
+        title: '灯泡烧了',
+        desc: '电流 ' + LP.fmtNum(I, 2) + ' A，超过灯丝承受的 0.75 A。',
+        record: {
+          tid: 'learn-ohm', tname: '让灯泡刚好亮', icon: '💡', badge: '边玩边学',
+          name: '烧灯泡 · ' + LP.fmtNum(I, 2) + ' A',
+          sub: '欧姆定律 · 目标 ' + LP.fmtNum(target, 2) + ' A',
+          bars: [{ n: '距离目标', v: 0, note: '超载' }],
+          sections: [
+            { t: '为什么烧了', body: 'I = U/R，电流由电压和电阻共同决定。电压越大、电阻越小，电流越大。灯丝有额定电流，超了就烧。' },
+            { t: '知识卡：串联分压、并联分流', body: '同一电路里串联的电阻电流相同、电压按阻值分配；并联的电阻电压相同、电流按阻值的倒数分配。调「亮度」本质上就是在调这两者的比例。' }
+          ],
+          tags: ['物理', '欧姆定律', '电路']
+        },
+        cards: [{ t: '下次注意', body: '先把 U 调到目标值附近再小幅修 R；直接猛加电压最容易烧灯。' }]
+      });
+    }
+
+    if (Math.abs(I - target) <= 0.011){
+      over = true;
+      return LP.end({
+        win: true,
+        title: '亮了！电流刚好 ' + LP.fmtNum(I, 2) + ' A',
+        desc: '用了 ' + tries + ' 次通电，目标 ' + LP.fmtNum(target, 2) + ' A。',
+        record: {
+          tid: 'learn-ohm', tname: '让灯泡刚好亮', icon: '💡', badge: '边玩边学',
+          name: '点亮 · ' + LP.fmtNum(I, 2) + ' A',
+          sub: '欧姆定律 · ' + tries + ' 次通电调准',
+          bars: [{ n: '调准效率', v: Math.max(0, (MAX_TRY - tries + 1) / MAX_TRY), note: tries + ' / ' + MAX_TRY + ' 次' }],
+          sections: [
+            { t: '你调的过程', body: 'U = ' + U + ' V，R = ' + R + ' Ω → I = ' + LP.fmtNum(I, 2) + ' A。把 R 固定住只动 U 时，电流和电压是成正比的直线，这就是「线性元件」。' },
+            { t: '知识卡：欧姆定律', body: 'I = U / R。它成立的前提是「电阻值不随电压电流变化」，真实灯泡的灯丝会随温度升高阻值变大，所以实测曲线是弯的。' }
+          ],
+          tags: ['物理', '欧姆定律', '电路']
+        },
+        cards: [{ t: '再进一步', body: '功率 P = U·I = I²R。想让灯更亮又不烧，可以提电压同时串一个大电阻，或者换更高额定电流的灯。' }]
+      });
+    }
+
+    if (tries >= MAX_TRY){
+      over = true;
+      return LP.end({
+        win: false,
+        title: '通电次数用完了',
+        desc: '最后一次是 ' + LP.fmtNum(I, 2) + ' A，目标 ' + LP.fmtNum(target, 2) + ' A，还差 ' + LP.fmtNum(Math.abs(I - target), 2) + ' A。',
+        record: {
+          tid: 'learn-ohm', tname: '让灯泡刚好亮', icon: '💡', badge: '边玩边学',
+          name: '没调准 · ' + LP.fmtNum(I, 2) + ' A',
+          sub: '欧姆定律 · 目标 ' + LP.fmtNum(target, 2) + ' A',
+          bars: [{ n: '调准效率', v: 0, note: '0 / ' + MAX_TRY + ' 次' }],
+          sections: [
+            { t: '怎么算更快', body: '目标电流 I，固定 R 后需要 U = I·R。例如目标 0.4 A、R = 30 Ω，U 就该是 12 V。先算再调，比乱试省次数。' },
+            { t: '知识卡：量纲自检', body: '电压 V = 电流 A × 电阻 Ω，单位对得上说明公式没记反。做题时用单位自检，比背公式牢。' }
+          ],
+          tags: ['物理', '欧姆定律', '电路']
+        },
+        cards: [{ t: '下把试试', body: '先定 R，再算 U = I × R，一次就能命中。' }]
+      });
+    }
+
+    LP.toast('当前 ' + LP.fmtNum(I, 2) + ' A，' + (I > target ? '偏高，把 U 调小或 R 调大' : '偏低，把 U 调大或 R 调小'));
+    render();
+  }
+
+  newGame();
+})();
+</script>
+</body>
+</html>

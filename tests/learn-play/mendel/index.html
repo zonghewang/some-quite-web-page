@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>孟德尔的菜园 · 边玩边学</title>
+<meta name="description" content="给两株豌豆配种，先猜后代的隐性性状概率，再掷骰子验证。连对 5 题通关，错 3 题结束。">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="stylesheet" href="../../assets/learn.css">
+<style>
+  .parents{display:flex;align-items:center;justify-content:center;gap:14px;margin:14px 0 6px;}
+  .pea{
+    width:82px;padding:10px 6px;border-radius:18px;background:#f6f2ff;border:1px solid #e8e0fb;
+    text-align:center;
+  }
+  .pea .g{font-size:19px;font-weight:800;color:#4b3f7a;letter-spacing:1px;}
+  .pea .n{font-size:11px;color:#8b83a8;margin-top:2px;}
+  .x{font-size:18px;color:#b6aed3;}
+  .grid{display:grid;grid-template-columns:34px repeat(2,1fr);gap:5px;margin:12px 0 2px;}
+  .grid div{
+    background:#fff;border:1px solid #efeafd;border-radius:10px;font-size:13px;text-align:center;
+    padding:8px 2px;color:#3a3358;
+  }
+  .grid .hd{background:#f4f1ff;color:#5c4fa0;font-weight:700;border-color:#e6e0fb;}
+  .grid .rec{background:#fff1f4;border-color:#ffd9e2;color:#c02a52;font-weight:700;}
+  .grid .dom{background:#eef8f0;border-color:#d6ecdc;color:#2f7a44;font-weight:700;}
+</style>
+</head>
+<body>
+<div class="shell" id="shell"></div>
+<script src="../../assets/engine.js"></script>
+<script src="../../assets/learn.js"></script>
+<script>
+(function(){
+  'use strict';
+  var GENOS = ['AA', 'Aa', 'aa'];
+  var need = 5, maxWrong = 3;
+  var p1 = 'Aa', p2 = 'Aa', correct = 0, wrong = 0, answered = false, over = false;
+
+  LP.init({
+    icon: '🌱',
+    title: '孟德尔的菜园',
+    sub: '两株豌豆配种，先猜「后代出现隐性性状」的概率，再点开配种检验。连对 5 题通关，错 3 题收工。',
+    tip: '别靠感觉：把两个亲本的等位基因各拆成两半，交叉组合就是 4 种可能，数一下 aa 有几个。'
+  });
+
+  function combos(a, b){
+    var out = [];
+    for (var i = 0; i < 2; i++) for (var j = 0; j < 2; j++) out.push(sortG(a.charAt(i) + b.charAt(j)));
+    return out;
+  }
+  function sortG(g){ return g.split('').sort(function(x, y){ return x === 'A' ? -1 : 1; }).join(''); }
+
+  function newRound(){
+    p1 = LP.pick(GENOS); p2 = LP.pick(GENOS);
+    // 避免出现「两个 aa」这种没有任何显性基因的无聊题
+    if (p1 === 'aa' && p2 === 'aa') p2 = 'Aa';
+    answered = false;
+    render();
+  }
+
+  function recedeProb(){
+    var c = combos(p1, p2);
+    return c.filter(function(g){ return g === 'aa'; }).length / 4;
+  }
+
+  function fracText(p){
+    return p === 0 ? '0' : p === 0.25 ? '1/4' : p === 0.5 ? '1/2' : p === 0.75 ? '3/4' : p === 1 ? '1' : String(p);
+  }
+
+  function render(){
+    var html = '' +
+      '<div class="lp-hud">' +
+        '<span class="lp-chip ok">✅ 连对 ' + correct + ' / ' + need + '</span>' +
+        '<span class="lp-chip' + (wrong >= maxWrong - 1 ? ' warn' : '') + '">💔 答错 ' + wrong + ' / ' + maxWrong + '</span>' +
+      '</div>' +
+      '<div class="parents">' +
+        '<div class="pea"><div class="g">' + p1 + '</div><div class="n">亲本 A</div></div>' +
+        '<div class="x">×</div>' +
+        '<div class="pea"><div class="g">' + p2 + '</div><div class="n">亲本 B</div></div>' +
+      '</div>' +
+      '<p class="lp-note" style="margin-top:2px">问题：这对亲本杂交，<b>后代出现隐性性状（aa）的概率</b>是多少？</p>' +
+      '<div class="lp-opts" id="opts"></div>' +
+      '<div id="reveal"></div>' +
+      '<div class="lp-row"><button class="lp-btn ghost" id="btn-reset">重开一局</button></div>';
+    LP.stage(html);
+
+    var opts = document.getElementById('opts');
+    [[0, '0'], [0.25, '1/4'], [0.5, '1/2'], [0.75, '3/4'], [1, '1']].forEach(function(o){
+      var b = document.createElement('button');
+      b.className = 'lp-opt';
+      b.textContent = o[1];
+      b.setAttribute('data-v', o[0]);
+      b.addEventListener('click', function(){ answer(o[0], b); });
+      opts.appendChild(b);
+    });
+    document.getElementById('btn-reset').addEventListener('click', function(){
+      correct = 0; wrong = 0; over = false; newRound();
+    });
+  }
+
+  function answer(v, btn){
+    if (answered || over) return;
+    answered = true;
+    var truth = recedeProb();
+    var right = Math.abs(v - truth) < 1e-9;
+    Array.prototype.forEach.call(document.querySelectorAll('.lp-opt'), function(b){
+      b.disabled = true;
+      var bv = Number(b.getAttribute('data-v'));
+      if (Math.abs(bv - truth) < 1e-9) b.classList.add('right');
+    });
+    if (!right) btn.classList.add('wrong');
+
+    if (right) correct++; else wrong++;
+
+    var c = combos(p1, p2);
+    var cells = '' +
+      '<div class="hd">' + p1.charAt(0) + '</div><div class="hd">' + p1.charAt(1) + '</div>' +
+      '<div class="hd">' + p2.charAt(0) + '</div>' + cell(c[0]) + cell(c[1]) +
+      '<div class="hd">' + p2.charAt(1) + '</div>' + cell(c[2]) + cell(c[3]);
+    var rev = document.getElementById('reveal');
+    rev.innerHTML = '' +
+      '<div class="grid">' + cells + '</div>' +
+      '<p class="lp-note">' + (right ? '✅ 对了。' : '❌ 正确是 ' + fracText(truth) + '。') +
+        ' ' + p1 + ' × ' + p2 + ' 的 4 种组合里，aa 有 ' + Math.round(truth * 4) + ' 个 → 概率 ' +
+        fracText(truth) + '。' +
+        (truth === 0 ? ' 只要有一个亲本是 AA，后代全带显性基因。' :
+         truth === 1 ? ' 两个亲本都是 aa，后代只能是 aa。' : '') +
+      '</p>' +
+      '<div class="lp-row"><button class="lp-btn" id="btn-next">下一题</button></div>';
+    document.getElementById('btn-next').addEventListener('click', function(){
+      if (correct >= need) return win();
+      if (wrong >= maxWrong) return lose();
+      newRound();
+    });
+  }
+
+  function cell(g){
+    return '<div class="' + (g === 'aa' ? 'rec' : 'dom') + '">' + g + '</div>';
+  }
+
+  function win(){
+    over = true;
+    LP.end({
+      win: true,
+      title: '连对 ' + need + ' 题，孟德尔点头了',
+      desc: '全程只错 ' + wrong + ' 题。',
+      record: {
+        tid: 'learn-mendel', tname: '孟德尔的菜园', icon: '🌱', badge: '边玩边学',
+        name: '通关 · 连对 ' + need + ' 题',
+        sub: '遗传 · 误答 ' + wrong + ' 次',
+        bars: [{ n: '正确率', v: correct / (correct + wrong), note: correct + ' / ' + (correct + wrong) }],
+        sections: [
+          { t: '你刚做的事', body: '把亲本基因型拆成配子，再两两组合，数 aa 的比例——这就是庞纳特方格法，一次把概率算清。' },
+          { t: '知识卡：分离与自由组合', body: 'Aa 减数分裂时 A 和 a 各进一半配子（分离定律）；两对基因独立分配（自由组合）。所以 Aa×Aa 的后代是 1 AA : 2 Aa : 1 aa。' },
+          { t: '易错点', body: '「概率」是每一株独立事件的概率，不是「4 株里必有 1 株隐性状」。小样本波动很大，这正是孟德尔要统计大量数据的原因。' }
+        ],
+        tags: ['生物', '遗传', '概率']
+      },
+      cards: [
+        { t: '为什么数 aa 就够', body: '显性基因 A 存在就表现显性，只有 aa 才表现隐性，所以隐性概率 = aa 组合数 / 4。' },
+        { t: '进阶：双基因杂交', body: 'AaBb × AaBb 每个性状独立，两个概率相乘：隐性双性状 = (1/4)² = 1/16。' }
+      ]
+    });
+  }
+
+  function lose(){
+    over = true;
+    LP.end({
+      win: false,
+      title: '错了 3 题，菜园关门',
+      desc: '这一局答对 ' + correct + ' 题。',
+      record: {
+        tid: 'learn-mendel', tname: '孟德尔的菜园', icon: '🌱', badge: '边玩边学',
+        name: '未通关 · 答对 ' + correct + ' 题',
+        sub: '遗传 · 误答 ' + wrong + ' 次',
+        bars: [{ n: '正确率', v: correct / Math.max(1, correct + wrong), note: correct + ' / ' + (correct + wrong) }],
+        sections: [
+          { t: '快捷判断法', body: '先看有没有 AA：有 AA 就 0；两个都是 aa 就 1；一 a 一 A（Aa×Aa）就是 1/4；Aa×aa 是 1/2。四种情况背下来，比现场画格子快。' },
+          { t: '知识卡：测交', body: '想知道显性个体的基因型（AA 还是 Aa），让它和 aa 测交：后代全显性说明是 AA，出现隐性说明是 Aa。' }
+        ],
+        tags: ['生物', '遗传', '概率']
+      },
+      cards: [{ t: '记忆口诀', body: 'AA 不显隐（0）；aa×aa 全隐（1）；杂合自交 1/4；杂合测交 1/2。' }]
+    });
+  }
+
+  newRound();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>听音辨音程 · 边玩边学</title>
+<meta name="description" content="先听根音再听上方音，判断两音之间是多少度。8 题里至少答对 6 题算通关，错 3 题结束。">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="stylesheet" href="../../assets/learn.css">
+<style>
+  .ear{
+    text-align:center;margin:14px 0 6px;
+  }
+  .ear .big{font-size:46px;line-height:1;margin-bottom:6px;}
+  .ear .st{font-size:13px;color:#6d6786;min-height:20px;}
+  .ear .st b{color:#c02a52;}
+  .playbtn{display:flex;justify-content:center;margin:10px 0 2px;}
+</style>
+</head>
+<body>
+<div class="shell" id="shell"></div>
+<script src="../../assets/engine.js"></script>
+<script src="../../assets/learn.js"></script>
+<script>
+(function(){
+  'use strict';
+  var INTERVALS = [
+    ['小二度', 1], ['大二度', 2], ['小三度', 3], ['大三度', 4],
+    ['纯四度', 5], ['纯五度', 7], ['大六度', 9], ['八度', 12]
+  ];
+  var TOTAL = 8, ALLOW_WRONG = 2;
+  var round = 0, right = 0, wrong = 0, cur = null, over = false, answered = false;
+  var ac = null;
+
+  LP.init({
+    icon: '🎧',
+    title: '听音辨音程',
+    sub: '先听下面那个音，再听上面那个音，判断两个音相距多少度。共 8 题，错 3 题就结束。',
+    tip: '记住参照：〈生日歌〉开头是大二度，〈婚礼进行曲〉开头是纯四度，〈小星星〉前两音是纯五度。'
+  });
+
+  function ctx(){
+    if (!ac){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC();
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+
+  function tone(freq, when, dur){
+    var c = ctx();
+    if (!c) return;
+    var osc = c.createOscillator();
+    var gain = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    var t0 = c.currentTime + when;
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(0.22, t0 + 0.03);
+    gain.gain.setValueAtTime(0.22, t0 + dur - 0.08);
+    gain.gain.linearRampToValueAtTime(0, t0 + dur);
+    osc.connect(gain); gain.connect(c.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+
+  function play(){
+    if (!cur) return;
+    var c = ctx();
+    if (!c) return LP.toast('这个浏览器不支持音频');
+    tone(cur.f1, 0, 0.62);
+    tone(cur.f2, 0.72, 0.62);
+    var st = document.getElementById('st');
+    if (st) st.textContent = '正在播放：先根音，再上方音';
+  }
+
+  function newRound(){
+    answered = false;
+    var base = LP.pick([261.63, 293.66, 329.63, 349.23, 392.00]); // C4 D4 E4 F4 G4
+    var iv = LP.pick(INTERVALS);
+    cur = {
+      f1: base,
+      f2: base * Math.pow(2, iv[1] / 12),
+      name: iv[0],
+      semi: iv[1]
+    };
+    render();
+    setTimeout(play, 220);
+  }
+
+  function render(){
+    var html = '' +
+      '<div class="lp-hud">' +
+        '<span class="lp-chip">🎵 第 ' + (round + 1) + ' / ' + TOTAL + ' 题</span>' +
+        '<span class="lp-chip ok">✅ 答对 ' + right + '</span>' +
+        '<span class="lp-chip' + (wrong >= ALLOW_WRONG ? ' warn' : '') + '">💔 答错 ' + wrong + ' / 3</span>' +
+      '</div>' +
+      '<div class="ear">' +
+        '<div class="big">🎹</div>' +
+        '<div class="st" id="st">点下面按钮重听一次</div>' +
+      '</div>' +
+      '<div class="playbtn"><button class="lp-btn" id="btn-play">🔊 再听一次</button></div>' +
+      '<div class="lp-opts" id="opts"></div>' +
+      '<div class="lp-row"><button class="lp-btn ghost" id="btn-reset">重开一局</button></div>';
+    LP.stage(html);
+
+    var opts = document.getElementById('opts');
+    INTERVALS.forEach(function(iv){
+      var b = document.createElement('button');
+      b.className = 'lp-opt';
+      b.textContent = iv[0];
+      b.setAttribute('data-n', iv[0]);
+      b.addEventListener('click', function(){ answer(iv[0], b); });
+      opts.appendChild(b);
+    });
+    document.getElementById('btn-play').addEventListener('click', play);
+    document.getElementById('btn-reset').addEventListener('click', function(){
+      round = 0; right = 0; wrong = 0; over = false; newRound();
+    });
+  }
+
+  function answer(name, btn){
+    if (answered || over) return;
+    answered = true;
+    var ok = name === cur.name;
+    Array.prototype.forEach.call(document.querySelectorAll('.lp-opt'), function(b){
+      b.disabled = true;
+      if (b.getAttribute('data-n') === cur.name) b.classList.add('right');
+    });
+    if (!ok) btn.classList.add('wrong');
+    if (ok) right++; else wrong++;
+    round++;
+
+    var st = document.getElementById('st');
+    if (st) st.innerHTML = (ok ? '✅ 对了，是 <b>' + cur.name + '</b>' : '❌ 应该是 <b>' + cur.name + '</b>') +
+      '（相距 ' + cur.semi + ' 个半音）';
+
+    setTimeout(function(){
+      if (wrong > ALLOW_WRONG) return lose();
+      if (round >= TOTAL) return finish();
+      newRound();
+    }, ok ? 900 : 1500);
+  }
+
+  function finish(){
+    over = true;
+    var win = right >= TOTAL - ALLOW_WRONG;
+    LP.end({
+      win: win,
+      title: win ? '听对了 ' + right + ' / ' + TOTAL + ' 题' : '只答对 ' + right + ' / ' + TOTAL + ' 题',
+      desc: win ? '耳朵已经能分出声距了。' : '错得有点多，先记住几个参照音程再来。',
+      record: {
+        tid: 'learn-interval', tname: '听音辨音程', icon: '🎧', badge: '边玩边学',
+        name: (win ? '通关 · 答对 ' : '未通关 · 答对 ') + right + ' / ' + TOTAL,
+        sub: '乐理 · 音程听辨',
+        bars: [{ n: '正确率', v: right / TOTAL, note: right + ' / ' + TOTAL }],
+        sections: [
+          { t: '音程是什么', body: '两个音之间的「距离」用半音数衡量：小二 1、大二 2、小三 3、大三 4、纯四 5、纯五 7、大六 9、八度 12。距离决定听感，和绝对音高无关。' },
+          { t: '知识卡：协和与不协和', body: '纯八度、纯五度、纯四度最协和（频率比 2:1、3:2、4:3）；大小三度次之；小二度、大七度最刺耳。这就是为什么三和弦好听。' },
+          { t: '练耳方法', body: '别硬听「高低」，要抓「色彩」：纯五度空、开；大三度亮；小三度暗；小二度挤。再用参照曲固定记忆，比死记半音数快得多。' }
+        ],
+        tags: ['音乐', '乐理', '音程']
+      },
+      cards: [
+        { t: '参照曲速记', body: '小二度：〈大白鲨〉主题；大二度：〈生日歌〉开头；小三度：〈绿袖子〉；大三度：〈当兵的人〉开头；纯四度：〈婚礼进行曲〉；纯五度：〈小星星〉；大六度：〈我的太阳〉开头；八度：〈Somewhere Over the Rainbow〉第一个跳进。' }
+      ]
+    });
+  }
+
+  function lose(){
+    over = true;
+    LP.end({
+      win: false,
+      title: '错了 3 题，考试结束',
+      desc: '这一局答对 ' + right + ' / ' + TOTAL + ' 题。',
+      record: {
+        tid: 'learn-interval', tname: '听音辨音程', icon: '🎧', badge: '边玩边学',
+        name: '未通关 · 答对 ' + right + ' / ' + TOTAL,
+        sub: '乐理 · 音程听辨（错 3 题中止）',
+        bars: [{ n: '正确率', v: right / TOTAL, note: right + ' / ' + TOTAL }],
+        sections: [
+          { t: '先分大小', body: '第一步只听「大/小」：大音程偏亮、偏开阔；小音程偏暗、偏收。第二步再数半音定度数，错误率会明显下降。' },
+          { t: '知识卡：转位', body: '音程转位后度数相加等于 9：大三度转位是小六度，纯五度转位是纯四度。记一半就能推另一半。' }
+        ],
+        tags: ['音乐', '乐理', '音程']
+      },
+      cards: [{ t: '下把试试', body: '先只练纯四和纯五两个，两个都稳了再加三度。' }]
+    });
+  }
+
+  newRound();
+})();
+</script>
+</body>
+</html>

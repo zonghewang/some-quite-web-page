@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>边玩边学 · 把知识做成能玩的小游戏</title>
+<meta name="description" content="四个小游戏，规则本身就是知识点：相邻交换排序算电费、欧姆定律调灯泡、孟德尔配种猜概率、音程听辨。玩着玩着就学会了。">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/learn.css">
+</head>
+<body>
+<div class="shell" id="shell"></div>
+<script src="../assets/engine.js"></script>
+<script src="../assets/learn.js"></script>
+<script>
+(function(){
+  'use strict';
+  var GAMES = [
+    {
+      icon: '📦', title: '分拣机器人的电费', href: 'algo-sort/index.html', tid: 'learn-sort',
+      desc: '机器人只能交换相邻两个货箱，每换一次耗 1 度电。把 6 个箱子从轻到重排好，电量 10 度。',
+      meta: '算法 · 冒泡排序 · 逆序对 · 2 分钟'
+    },
+    {
+      icon: '💡', title: '让灯泡刚好亮', href: 'ohm-law/index.html', tid: 'learn-ohm',
+      desc: '只给你电压和电阻两个旋钮，把电流调到目标值。超过 0.75 A 灯丝当场烧断。',
+      meta: '物理 · 欧姆定律 · 电路 · 1 分钟'
+    },
+    {
+      icon: '🌱', title: '孟德尔的菜园', href: 'mendel/index.html', tid: 'learn-mendel',
+      desc: '两株豌豆配种，先猜后代出现隐性性状的概率，再摊开配种方格验算。连对 5 题通关。',
+      meta: '生物 · 遗传 · 概率 · 3 分钟'
+    },
+    {
+      icon: '🎧', title: '听音辨音程', href: 'interval/index.html', tid: 'learn-interval',
+      desc: '先听根音再听上方音，判断两音相距多少度。8 题里至少答对 6 题。',
+      meta: '音乐 · 乐理 · 听辨 · 2 分钟'
+    }
+  ];
+
+  var last = {};
+  try {
+    QE.history.all().forEach(function(r){
+      if (r && r.tid && !last[r.tid]) last[r.tid] = r;
+    });
+  } catch(e){}
+
+  document.getElementById('shell').innerHTML = '' +
+    '<div class="bar">' +
+      '<span class="nm">边玩边学</span>' +
+      '<span>' +
+        '<a class="lk" href="../history/index.html" target="_blank" rel="noopener">我的记录</a> ' +
+        '<a class="lk" href="../../index.html" target="_blank" rel="noopener">首页</a>' +
+      '</span>' +
+    '</div>' +
+    '<div class="lp-hero">' +
+      '<div class="ico">🎮</div>' +
+      '<h1>把知识做成一局游戏</h1>' +
+      '<p>每个游戏的<b>胜负规则</b>就是知识点本身：不按知识做决策，就赢不了。玩法都一样——玩、看结果、再想为什么。</p>' +
+    '</div>' +
+    '<div class="lp-list" id="list"></div>' +
+    '<p class="lp-note" style="margin-top:14px">这一页的思路来自港大 HKUDS 开源的 Game-Anything：' +
+      '把学科概念编码进游戏规则，而不是给题目套个皮。每一局的结果都会存进本地记录，' +
+      '<a href="../history/index.html" target="_blank" rel="noopener" style="color:#6b52d6">历史页</a>能看到你每次的分数。' +
+    '</p>' +
+    '<div style="height:16px"></div>';
+
+  var list = document.getElementById('list');
+  GAMES.forEach(function(g){
+    var rec = last[g.tid];
+    var a = document.createElement('a');
+    a.className = 'lp-item';
+    a.href = g.href;
+    a.innerHTML = '' +
+      '<span class="e">' + g.icon + '</span>' +
+      '<span style="flex:1">' +
+        '<span class="t">' + g.title + '</span>' +
+        '<div class="d">' + g.desc + '</div>' +
+        '<div class="m">' + g.meta + (rec ? ' · 上次：' + QE.fmtTime(rec.at) + ' ' + rec.name : ' · 还没玩过') + '</div>' +
+      '</span>';
+    list.appendChild(a);
+  });
+})();
+</script>
+</body>
+</html>

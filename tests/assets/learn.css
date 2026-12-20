@@ -1,0 +1,79 @@
+/* 边玩边学 · 小游戏共用样式（配合 style.css 的变量与 .shell / .bar 使用） */
+
+.lp-hero{
+  background:rgba(255,255,255,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.92);border-radius:24px;padding:20px 18px 18px;
+  box-shadow:0 18px 44px -26px rgba(96,70,180,.34);margin-bottom:12px;
+}
+.lp-hero .ico{font-size:30px;line-height:1;margin-bottom:8px;}
+.lp-hero h1{font-size:21px;font-weight:800;letter-spacing:.3px;line-height:1.35;}
+.lp-hero p{font-size:13px;color:var(--ink-soft);margin-top:6px;}
+
+/* 舞台：游戏主体 */
+.lp-stage{
+  background:rgba(255,255,255,.84);border:1px solid rgba(255,255,255,.94);border-radius:24px;
+  padding:18px 16px 20px;box-shadow:0 16px 40px -28px rgba(96,70,180,.3);
+}
+.lp-hud{
+  display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;
+}
+.lp-chip{
+  font-size:12px;color:#5c4fa0;background:#f2effc;border:1px solid #e6e0fb;
+  border-radius:999px;padding:4px 10px;white-space:nowrap;
+}
+.lp-chip.warn{background:#fff1f4;border-color:#ffd9e2;color:#c02a52;}
+.lp-chip.ok{background:#eef8f0;border-color:#d6ecdc;color:#2f7a44;}
+
+/* 通用按钮 */
+.lp-btn{
+  border:0;border-radius:14px;padding:12px 16px;font-size:14.5px;font-weight:600;
+  background:linear-gradient(96deg,#7c5cff,#9b6bff);color:#fff;cursor:pointer;
+  box-shadow:0 10px 24px -12px rgba(124,92,255,.7);
+}
+.lp-btn:active{transform:translateY(1px);}
+.lp-btn.ghost{background:#f4f1ff;color:#5c4fa0;box-shadow:none;border:1px solid #e6e0fb;}
+.lp-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;}
+.lp-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+.lp-row .lp-btn{flex:1 1 44%;}
+
+/* 选项按钮（答题类） */
+.lp-opts{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px;}
+.lp-opt{
+  border:1px solid #e6e0fb;background:#fff;border-radius:14px;padding:13px 10px;font-size:14px;
+  color:#3a3358;cursor:pointer;text-align:center;transition:border-color .16s,background .16s;
+}
+.lp-opt:active{background:#f7f4ff;}
+.lp-opt.right{background:#eef8f0;border-color:#9fd4ae;color:#2f7a44;font-weight:700;}
+.lp-opt.wrong{background:#fff1f4;border-color:#ffc4d2;color:#c02a52;font-weight:700;}
+.lp-opt:disabled{cursor:default;}
+
+/* 提示条 */
+.lp-note{
+  font-size:12.5px;color:#6d6786;background:#faf8ff;border:1px dashed #e6e0fb;
+  border-radius:14px;padding:10px 12px;margin-top:12px;line-height:1.7;
+}
+.lp-note b{color:#4b3f7a;}
+
+/* 结算卡 */
+.lp-end{text-align:center;padding:8px 2px 4px;}
+.lp-end .big{font-size:44px;line-height:1;margin-bottom:10px;}
+.lp-end h2{font-size:20px;font-weight:800;margin-bottom:6px;}
+.lp-end .sub{font-size:13px;color:var(--ink-soft);}
+.lp-card{
+  text-align:left;margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;
+}
+.lp-card h4{font-size:13.5px;margin-bottom:6px;color:#4b3f7a;}
+.lp-card p{font-size:13px;color:#4a4560;line-height:1.75;}
+
+/* 首页卡片列表 */
+.lp-list{display:flex;flex-direction:column;gap:10px;}
+.lp-item{
+  display:flex;gap:12px;align-items:flex-start;text-decoration:none;color:inherit;
+  background:#fff;border:1px solid rgba(230,224,251,.9);border-radius:20px;padding:14px;
+  box-shadow:0 12px 30px -24px rgba(96,70,180,.5);
+}
+.lp-item:active{background:#faf8ff;}
+.lp-item .e{font-size:24px;line-height:1.2;}
+.lp-item .t{font-size:15px;font-weight:700;}
+.lp-item .d{font-size:12.5px;color:var(--ink-soft);margin-top:3px;line-height:1.6;}
+.lp-item .m{font-size:11.5px;color:#8b83a8;margin-top:6px;}
