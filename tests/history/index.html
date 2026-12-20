@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>我的测试记录</title>
-<meta name="description" content="查看本机保存的所有测试结果，支持筛选、查看详情、删除单条与导出备份。">
+<meta name="description" content="查看本机保存的所有测试结果，支持筛选、查看详情、删除单条，以及备份的导出与导入（合并或覆盖）。">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;background:#faf7ff;color:#2c2340;
@@ -51,6 +51,29 @@
   .tag{font-size:11px;background:#f6f1ff;color:#7c5cff;border-radius:99px;padding:2px 9px}
   .acts{margin-top:12px;display:flex;gap:8px}
   .foot{margin-top:24px;text-align:center;font-size:12px;color:#b5aac9}
+  /* 导入备份：底部弹层 */
+  .sheet-mask{position:fixed;inset:0;z-index:20;display:none;align-items:flex-end;
+    justify-content:center;padding:0 12px 12px;background:rgba(44,35,64,.4)}
+  .sheet-mask.on{display:flex}
+  .sheet{width:100%;max-width:420px;background:#fff;border-radius:20px;
+    padding:20px 18px 16px;box-shadow:0 14px 44px rgba(44,35,64,.22)}
+  .sheet h3{margin:0 0 8px;font-size:17px;color:#2c2340}
+  .sheet p{margin:0 0 6px;font-size:13px;color:#7b6f96}
+  .sheet p b{color:#7c5cff}
+  .sheet .hint{font-size:12px;color:#a99fc0}
+  .sheet .btns{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+  .sheet .btns button{border:0;border-radius:12px;padding:11px;font-size:14px;cursor:pointer}
+  .sheet .btns button:disabled{opacity:.45;cursor:not-allowed}
+  .b-merge{background:#7c5cff;color:#fff}
+  .b-replace{background:#fdf0f4;color:#d9426b}
+  .b-cancel{background:#f5f2fb;color:#6b5f86}
+  .toast{position:fixed;left:50%;bottom:26px;z-index:30;max-width:86vw;text-align:center;
+    transform:translate(-50%,14px);opacity:0;pointer-events:none;
+    background:rgba(44,35,64,.92);color:#fff;font-size:13px;padding:10px 16px;
+    border-radius:999px;transition:.25s}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  /* 弹层开着时，提示条挪到顶部，别压住下面的按钮 */
+  .sheet-mask.on ~ .toast{bottom:auto;top:18px;z-index:40}
 </style>
 </head>
 <body>
@@ -62,18 +85,35 @@
 
   <div class="hero">
     <h1>在这台设备上，你测了 <span class="num" id="cnt">0</span> 次</h1>
-    <p id="sub">记录只存在这个浏览器里，永久保留，不会自动过期；清缓存或换设备才会丢</p>
+    <p id="sub">记录只存在这个浏览器里，永久保留、不会自动过期；换设备或清缓存前，用下面的「导出备份」存一份，到新地方再「导入备份」就能接上</p>
   </div>
 
   <div class="tools" id="filters"></div>
   <div class="tools">
     <button class="btn" id="export">导出备份</button>
+    <button class="btn" id="import">导入备份</button>
     <button class="btn danger" id="clear">清空全部</button>
   </div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
 
   <div id="list"></div>
   <div class="foot">数据来自本机 localStorage · 不限条数 · 不会自动过期</div>
 </div>
+
+<div class="sheet-mask" id="mask">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s-title">
+    <h3 id="s-title">导入备份</h3>
+    <p id="s-desc"></p>
+    <p id="s-stat"></p>
+    <p class="hint" id="s-hint">合并导入会保留本机记录并跳过重复；覆盖导入会先清空本机，只留文件里的内容。</p>
+    <div class="btns">
+      <button class="b-merge" id="do-merge">合并导入</button>
+      <button class="b-replace" id="do-replace">覆盖导入</button>
+      <button class="b-cancel" id="do-cancel">取消</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
 
 <script>
 var KEY = 'sqwp.history.v1';
@@ -105,9 +145,29 @@ function dayLabel(t){
   return dstr(t);
 }
 function hrefOf(rec){
-  // 记录里的 href 是测试页地址，改成「再测一次」用
-  return rec.href || '../../index.html';
+  // 记录里的 href 是测试页地址，改成「再测一次」用；导入来的数据要挡掉 javascript: 之类的地址
+  var h = String(rec.href || '');
+  if (/^https?:\/\//i.test(h) || /^[\w.\-]+(\/[\w.\-%]+)*\.html?([?#].*)?$/i.test(h) || /^\.{0,2}\//.test(h)) return h;
+  return '../../index.html';
 }
+
+function toast(msg){
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toast._tm);
+  toast._tm = setTimeout(function(){ t.classList.remove('on'); }, 2600);
+}
+
+// 把对象按 key 排序后序列化：记录字段顺序不同也能认成同一条
+function stable(v){
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  return '{' + Object.keys(v).sort().map(function(k){
+    return JSON.stringify(k) + ':' + stable(v[k]);
+  }).join(',') + '}';
+}
+function fp(r){ try { return stable(r); } catch(e){ return ''; } }
 
 function render(){
   var cnt = document.getElementById('cnt');
@@ -196,11 +256,107 @@ function render(){
 
 document.getElementById('export').addEventListener('click', function(){
   if (!all.length) return alert('还没有记录可以导出');
-  var blob = new Blob([JSON.stringify(all, null, 2)], { type:'application/json' });
+  // 带上一点元信息，换个浏览器导入时也好确认文件来源；导入时数组和对象两种都认
+  var payload = {
+    app: 'web-page/tests/history',
+    ver: 1,
+    exported_at: new Date().toISOString(),
+    count: all.length,
+    records: all
+  };
+  var blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'my-test-history-' + dstr(Date.now()) + '.json';
   document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+});
+
+// ---------------- 导入备份 ----------------
+var pending = [];          // 能从文件里认出来的记录
+var mask = document.getElementById('mask');
+var fileInput = document.getElementById('file');
+
+function closeSheet(){ mask.classList.remove('on'); pending = []; }
+
+document.getElementById('import').addEventListener('click', function(){
+  fileInput.value = '';
+  fileInput.click();
+});
+
+fileInput.addEventListener('change', function(){
+  var f = this.files && this.files[0];
+  if (!f) return;
+  if (f.size > 8 * 1024 * 1024) return toast('文件超过 8MB，先拆分再导入');
+  var fr = new FileReader();
+  fr.onload = function(){ parseBackup(String(fr.result || '')); };
+  fr.onerror = function(){ toast('这个文件读不出来'); };
+  fr.readAsText(f, 'utf-8');
+});
+
+function parseBackup(text){
+  var data;
+  try { data = JSON.parse(text); } catch(e){ return toast('不是有效的 JSON 备份文件'); }
+  var arr = Array.isArray(data) ? data
+    : (data && Array.isArray(data.records) ? data.records
+    : (data && Array.isArray(data.items) ? data.items : null));
+  if (!arr) return toast('备份格式不对：里面应该是记录列表');
+
+  var good = [], bad = 0;
+  arr.forEach(function(r){
+    if (r && typeof r === 'object' && !Array.isArray(r) && (typeof r.at === 'number' || r.name)) good.push(r);
+    else bad++;
+  });
+  if (!good.length) return toast('文件里没有能导入的记录');
+
+  var have = {};
+  all.forEach(function(r){ have[fp(r)] = 1; });
+  var fresh = 0;
+  good.forEach(function(r){ if (!have[fp(r)]) fresh++; });
+  var dup = good.length - fresh;
+
+  pending = good;
+  document.getElementById('s-desc').textContent =
+    '文件里有 ' + good.length + ' 条记录' + (bad ? '，另有 ' + bad + ' 条格式不对已忽略' : '') + '。';
+  document.getElementById('s-stat').innerHTML =
+    '和本机对比：<b>' + fresh + '</b> 条是新的，<b>' + dup + '</b> 条本机已有。';
+  var m = document.getElementById('do-merge');
+  m.textContent = fresh ? '合并导入（新增 ' + fresh + ' 条）' : '合并导入（没有新内容）';
+  m.disabled = !fresh;
+  document.getElementById('do-replace').textContent =
+    '覆盖导入（清空本机 ' + all.length + ' 条，只留文件里的 ' + good.length + ' 条）';
+  mask.classList.add('on');
+}
+
+document.getElementById('do-merge').addEventListener('click', function(){
+  if (!pending.length) return closeSheet();
+  var have = {};
+  all.forEach(function(r){ have[fp(r)] = 1; });
+  var added = 0;
+  pending.forEach(function(r){
+    var k = fp(r);
+    if (!have[k]) { have[k] = 1; all.push(r); added++; }
+  });
+  all.sort(function(a, b){ return (b.at || 0) - (a.at || 0); });
+  localStorage.setItem(KEY, JSON.stringify(all));
+  closeSheet(); render();
+  toast(added ? '已合并导入 ' + added + ' 条' : '没有新的记录，未改动');
+});
+
+document.getElementById('do-replace').addEventListener('click', function(){
+  if (!pending.length) return closeSheet();
+  var n = pending.length;
+  all = pending.slice().sort(function(a, b){ return (b.at || 0) - (a.at || 0); });
+  localStorage.setItem(KEY, JSON.stringify(all));
+  closeSheet();
+  cur = 'all'; render();
+  toast('已覆盖导入，共 ' + n + ' 条');
+});
+
+document.getElementById('do-cancel').addEventListener('click', closeSheet);
+mask.addEventListener('click', function(e){ if (e.target === mask) closeSheet(); });
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' && mask.classList.contains('on')) closeSheet();
 });
 
 document.getElementById('clear').addEventListener('click', function(){
