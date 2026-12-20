@@ -68,11 +68,20 @@
   function play(){
     if (!cur) return;
     var c = ctx();
-    if (!c) return LP.toast('这个浏览器不支持音频');
+    var st = document.getElementById('st');
+    if (!c){
+      LP.toast('这个浏览器不支持音频');
+      if (st) st.textContent = '这个浏览器不支持音频，换个浏览器试';
+      return;
+    }
+    // 浏览器要求先有用户交互才能出声，进页面那次自动播放多半是静音的
+    if (c.state === 'suspended'){
+      if (st) st.textContent = '先点一下播放按钮（浏览器要求先有一次点击）';
+    } else if (st){
+      st.textContent = '正在播放：先根音，再上方音';
+    }
     tone(cur.f1, 0, 0.62);
     tone(cur.f2, 0.72, 0.62);
-    var st = document.getElementById('st');
-    if (st) st.textContent = '正在播放：先根音，再上方音';
   }
 
   function newRound(){
@@ -98,7 +107,7 @@
       '</div>' +
       '<div class="ear">' +
         '<div class="big">🎹</div>' +
-        '<div class="st" id="st">点下面按钮重听一次</div>' +
+        '<div class="st" id="st">点下面按钮听这一题</div>' +
       '</div>' +
       '<div class="playbtn"><button class="lp-btn" id="btn-play">🔊 再听一次</button></div>' +
       '<div class="lp-opts" id="opts"></div>' +
