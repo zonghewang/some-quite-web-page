@@ -472,7 +472,7 @@
     {
       "title": "我的测试记录",
       "desc": "所有测试结果都自动存在这台设备上，这里能按测试筛选、看详情、删单条、导出备份，换设备时把备份导入就能接上。",
-      "href": "tests/history/index.html?v=1220e",
+      "href": "tests/history/index.html?v=1220f",
       "category": "tool",
       "icon": "🗂️",
       "color": [
@@ -481,7 +481,8 @@
       ],
       "meta": [
         "本地存储",
-        "可导出导入"
+        "可导出导入",
+        "支持加密备份"
       ],
       "keywords": "记录 历史 测试结果 存档 导出 导入 备份 本机"
     },
