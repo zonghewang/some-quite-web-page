@@ -67,6 +67,8 @@
   .b-merge{background:#7c5cff;color:#fff}
   .b-replace{background:#fdf0f4;color:#d9426b}
   .b-cancel{background:#f5f2fb;color:#6b5f86}
+  .b-neutral{background:#f2effc;color:#5c4fa0}
+  .b-plain{background:transparent;color:#a99fc0}
   .toast{position:fixed;left:50%;bottom:26px;z-index:30;max-width:86vw;text-align:center;
     transform:translate(-50%,14px);opacity:0;pointer-events:none;
     background:rgba(44,35,64,.92);color:#fff;font-size:13px;padding:10px 16px;
@@ -110,6 +112,19 @@
       <button class="b-merge" id="do-merge">合并导入</button>
       <button class="b-replace" id="do-replace">覆盖导入</button>
       <button class="b-cancel" id="do-cancel">取消</button>
+    </div>
+  </div>
+</div>
+<div class="sheet-mask" id="mask2">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="e-title">
+    <h3 id="e-title">备份已准备好</h3>
+    <p id="e-desc"></p>
+    <p class="hint">「保存为文件」没反应，多半是 App 内置浏览器不允许下载：点「复制备份内容」，整段存进备忘录或文件传输助手也一样能当备份，以后导入时把它存成 .json 文件再选进来。</p>
+    <div class="btns">
+      <button class="b-merge" id="e-save">保存为文件</button>
+      <button class="b-neutral" id="e-share" hidden>分享 / 存到文件…</button>
+      <button class="b-neutral" id="e-copy">复制备份内容</button>
+      <button class="b-plain" id="e-close">关闭</button>
     </div>
   </div>
 </div>
@@ -254,9 +269,29 @@ function render(){
   });
 }
 
+// ---------------- 导出备份 ----------------
+// 下载在 App 内置浏览器里经常被静默拦掉，所以点一下就先把内容备好并弹层，
+// 用户能看到「保存为文件 / 复制备份内容 / 分享」三条路，不会点了没反应。
+var exp = { text:'', name:'', blob:null };
+
+function copyText(text, okMsg){
+  function fallback(){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast(okMsg); }
+    catch(e){ toast('复制失败，长按选中手抄一份吧'); }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(text).then(function(){ toast(okMsg); }, fallback);
+  } else { fallback(); }
+}
+
 document.getElementById('export').addEventListener('click', function(){
-  if (!all.length) return alert('还没有记录可以导出');
-  // 带上一点元信息，换个浏览器导入时也好确认文件来源；导入时数组和对象两种都认
+  if (!all.length) return toast('还没有记录可以导出');
+
   var payload = {
     app: 'web-page/tests/history',
     ver: 1,
@@ -264,12 +299,53 @@ document.getElementById('export').addEventListener('click', function(){
     count: all.length,
     records: all
   };
-  var blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+  var text = JSON.stringify(payload, null, 2);
+  exp.text = text;
+  exp.name = 'my-test-history-' + dstr(Date.now()) + '.json';
+  exp.blob = new Blob([text], { type:'application/json' });
+
+  document.getElementById('e-desc').textContent =
+    '共 ' + all.length + ' 条记录，文件名 ' + exp.name + '。';
+  document.getElementById('e-share').hidden = !(navigator.canShare && window.File);
+  document.getElementById('mask2').classList.add('on');
+});
+
+document.getElementById('e-save').addEventListener('click', function(){
+  if (!exp.blob) return;
   var a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'my-test-history-' + dstr(Date.now()) + '.json';
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+  var url = URL.createObjectURL(exp.blob);
+  a.href = url;
+  a.download = exp.name;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+  toast('已开始下载，没看到就去「下载」里找');
+});
+
+document.getElementById('e-copy').addEventListener('click', function(){
+  if (!exp.text) return;
+  copyText(exp.text, '备份内容已复制，粘到备忘录里存着就行');
+});
+
+document.getElementById('e-share').addEventListener('click', function(){
+  if (!exp.blob) return;
+  try {
+    var f = new File([exp.blob], exp.name, { type:'application/json' });
+    if (navigator.canShare && navigator.canShare({ files:[f] })){
+      navigator.share({ files:[f], title:'我的测试记录备份' }).catch(function(){});
+    } else {
+      toast('这个浏览器不支持直接分享，用「复制备份内容」吧');
+    }
+  } catch(e){ toast('分享失败，用「复制备份内容」吧'); }
+});
+
+document.getElementById('e-close').addEventListener('click', function(){
+  document.getElementById('mask2').classList.remove('on');
+});
+document.getElementById('mask2').addEventListener('click', function(e){
+  if (e.target === this) this.classList.remove('on');
 });
 
 // ---------------- 导入备份 ----------------
@@ -356,7 +432,10 @@ document.getElementById('do-replace').addEventListener('click', function(){
 document.getElementById('do-cancel').addEventListener('click', closeSheet);
 mask.addEventListener('click', function(e){ if (e.target === mask) closeSheet(); });
 document.addEventListener('keydown', function(e){
-  if (e.key === 'Escape' && mask.classList.contains('on')) closeSheet();
+  if (e.key !== 'Escape') return;
+  if (mask.classList.contains('on')) closeSheet();
+  var m2 = document.getElementById('mask2');
+  if (m2 && m2.classList.contains('on')) m2.classList.remove('on');
 });
 
 document.getElementById('clear').addEventListener('click', function(){
