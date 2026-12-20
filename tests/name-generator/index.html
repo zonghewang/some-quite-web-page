@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>网名签名生成器</title>
+<meta name="description" content="按风格随机生成网名和个性签名，可加入关键词，复制即可使用。生成记录自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script>
+var STYLES = {
+  literary:{
+    label:'清冷文艺',
+    prefix:['晚风','雾屿','松间','月影','星澜','云渡','枕雪','浅川'],
+    suffix:['来信','切片','手记','漫游','叙事','回声','留白','长夜'],
+    signs:['保持松弛，在自己的节奏里慢慢走。','把心事写进风里，不必急着解释。','喜欢安静、具体和有温度的事物。','日子淡一点，也能看见光落下来。']
+  },
+  cute:{
+    label:'可爱软萌',
+    prefix:['团子','奶盖','布丁','糯米','桃汽','芋圆','草莓','云朵'],
+    suffix:['崽','日记','泡泡','软软','星团子','小甜筒','抱抱铺','软糖罐'],
+    signs:['今天也要甜一点，烦恼先放小一半。','收集日常里软软的小快乐。','慢慢长大，保持可爱和真诚。','心情软软，日子甜甜。']
+  },
+  cool:{
+    label:'酷感随性',
+    prefix:['零度','匿名','离线','旷野','反重力','断点','漫游者','禁区'],
+    suffix:['玩家','讯号','航线','备忘录','频率','幸存者','观察员','副本'],
+    signs:['按自己的规则运行，不跟着别人节奏。','情绪离线一会儿，回来时继续出发。','保持距离感，也保留自己的选择。','只对值得的人和事投入热情。']
+  },
+  gentle:{
+    label:'温柔治愈',
+    prefix:['暖流','晚棠','安宁','微光','知夏','书禾','晴野','拾光'],
+    suffix:['小屋','时光','信笺','日常','小站','甜柚','晚风集','暖记'],
+    signs:['把情绪放轻，把日子慢慢过暖。','普通生活里，也有值得收藏的温柔。','不急不赶，靠近喜欢的一切。','愿意相信真诚，也愿意善待自己。']
+  }
+};
+
+function pick(arr, seed){
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+QE.mount({
+  id:'name-generator',
+  name:'网名签名生成器',
+  pageTitle:'网名签名生成器',
+  badge:'随机生成 · 复制即用',
+  title:'生成你的<em>网名与签名</em>',
+  sub:'选一种风格，可加入专属关键词；每次生成都会得到一组新组合',
+  intro:[
+    ['怎么用','选择风格并填写关键词（可留空），点击生成即可'],
+    ['怎么复制','结果展示后，可使用页面分享或手动复制网名、签名'],
+    ['会保存','生成记录自动存进「我的记录」，方便回看之前的组合']
+  ],
+  hint:'名字只是第一印象，真正让人记住的还是你的表达',
+  fields:[
+    {key:'style', label:'风格', type:'select', def:'literary', options:[
+      {value:'literary', label:'清冷文艺'},
+      {value:'cute', label:'可爱软萌'},
+      {value:'cool', label:'酷感随性'},
+      {value:'gentle', label:'温柔治愈'}
+    ]},
+    {key:'keyword', label:'专属关键词（可留空）', type:'text', def:'', required:false, hint:'例如：月亮、猫、山海、晚风'}
+  ],
+  startLabel:'生成一组',
+  mode:'custom',
+  compute:function(v){
+    var style = STYLES[v.style] || STYLES.literary;
+    var kw = (v.keyword || '').trim().slice(0, 8);
+    var name = kw ? pick(style.prefix) + kw : pick(style.prefix) + pick(style.suffix);
+    var secondName = kw ? kw + pick(style.suffix) : pick(style.prefix) + pick(style.suffix);
+    var sign = kw ? '把「' + kw + '」放进日常，慢慢靠近喜欢的生活。' : pick(style.signs);
+    return {
+      icon:'✍️',
+      badge:'网名签名 · ' + style.label,
+      name:name,
+      sub:'备选网名：' + secondName,
+      tags:[style.label, kw ? '关键词：' + kw : '随机组合'],
+      extra:'<div style="margin:16px 0 4px;font-size:21px;font-weight:900;line-height:1.5;' +
+        'background:linear-gradient(96deg,#7c5cff,#f4628c 70%);-webkit-background-clip:text;background-clip:text;color:transparent">' +
+        QE.esc(name) + '</div>' +
+        '<div style="font-size:14px;color:#6d6786;margin-bottom:8px">个性签名：' + QE.esc(sign) + '</div>' +
+        '<div style="display:inline-block;margin-top:6px;padding:7px 14px;border-radius:999px;background:#f4f0ff;' +
+        'font-size:13px;color:#7a6a99">备选：' + QE.esc(secondName) + '</div>',
+      sections:[
+        {t:'这组名字的感觉', cls:'', body:style.label + '风格偏向清爽、好记；如果关键词合适，名字会更有个人辨识度。'},
+        {t:'签名怎么用', cls:'p', body:sign + ' 可放在个人主页简介、社交账号签名或备忘录里。'},
+        {t:'不满意怎么办', cls:'g', body:'返回首页重新点击生成，会随机抽取新的前缀、后缀和签名组合；也可以更换关键词再试。'}
+      ],
+      share:'我的新网名是「' + name + '」，签名：' + sign
+    };
+  },
+  foot:'结果已自动保存在本机浏览器 · 生成内容为随机组合，可按喜好继续修改'
+});
+</script>
+</body>
+</html>

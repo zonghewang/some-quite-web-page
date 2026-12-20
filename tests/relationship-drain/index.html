@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>关系消耗度测试</title>
+<meta name="description" content="16 道题，从委屈积累、边界透支、情绪内耗和期待落差四个维度，识别一段相处最容易消耗你的地方。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script>
+var DIMS = [
+  {k:'grievance', name:'委屈积累', icon:'🫧', note:'未说出口的失望、忍让和情绪积压'},
+  {k:'boundary', name:'边界透支', icon:'🚧', note:'个人时间、精力、底线被反复占用'},
+  {k:'emotion', name:'情绪内耗', icon:'🌫️', note:'反复猜测、自责、担心关系变化'},
+  {k:'gap', name:'期待落差', icon:'📏', note:'想要的回应、承诺或相处方式与现实不符'}
+];
+
+function computeResult(d){
+  var pct = d.pct;
+  var list = DIMS.map(function(x){ return {x:x, p:pct[x.k] || 0}; })
+    .sort(function(a,b){ return b.p - a.p; });
+  var top = list[0], second = list[1];
+  var avg = Math.round(list.reduce(function(s,x){ return s + x.p; }, 0) / list.length);
+  var band = avg >= 68 ? '消耗偏高' : avg >= 42 ? '消耗中等' : '消耗较低';
+  var bandText = avg >= 68 ? '这段相处已经占用了你较多情绪能量，需要优先梳理边界和沟通方式。'
+    : avg >= 42 ? '有一些消耗点存在，但整体还在可调整范围，关键是及时处理最突出的一项。'
+    : '目前关系对你的消耗不大，你保留了比较完整的自我节奏和情绪空间。';
+
+  var advice = top.x.k === 'grievance' ? '先把没说出口的委屈列出来：哪些事可以沟通，哪些底线需要明确；长期忍让不会自动换来理解。'
+    : top.x.k === 'boundary' ? '把时间、精力和拒绝权收回到自己手里。边界不是疏远，而是让关系可持续。'
+    : top.x.k === 'emotion' ? '减少反复猜测和自我归因，把注意力放回可观察的行为、约定和实际回应上。'
+    : '先分清期待是合理需求还是想象落差；能沟通的部分说清楚，达不到的部分要重新评估匹配度。';
+
+  return {
+    badge:'关系消耗 · 四维对比',
+    icon:top.x.icon,
+    name:band + '：最耗你的是「' + top.x.name + '」',
+    sub:'消耗指数 ' + avg + '%，突出项 ' + top.p + '%',
+    tags:['消耗指数 ' + avg + '%','最强 ' + top.x.name,'次强 ' + second.x.name],
+    bars:list.map(function(x,i){ return {n:x.x.icon+' '+x.x.name, v:x.p, note:i===0?'最突出':(i===1?'次突出':'')}; }),
+    sections:[
+      {t:'最容易消耗你的部分', cls:'', body:top.x.note + '。这一项越高，说明你在关系里越容易把能量留在反复处理这件事上。'},
+      {t:'次突出部分', cls:'p', body:'第二项是「' + second.x.name + '」（' + second.p + '%）。两项叠加时，消耗感会比单项更明显。'},
+      {t:'调整建议', cls:'g', body:advice},
+      {t:'整体判断', cls:'', body:bandText}
+    ],
+    share:'我的关系消耗指数 ' + avg + '%，最消耗我的是「' + top.x.name + '」'
+  };
+}
+
+QE.mount({
+  id:'relationship-drain',
+  name:'关系消耗度',
+  pageTitle:'关系消耗度测试',
+  badge:'16 题 · 约 2 分钟',
+  computeResult:computeResult,
+  title:'这段关系<em>消耗你多少</em>',
+  sub:'看清委屈、边界、内耗和期待落差，别把疲惫当成关系常态',
+  intro:[
+    ['测什么','委屈积累、边界透支、情绪内耗、期待落差四个维度'],
+    ['怎么答','按最近一段让你在意的相处经历选，不必替对方解释'],
+    ['会保存','结果自动存进「我的记录」，随时能翻回来看']
+  ],
+  hint:'测试只帮助识别消耗来源，不替你判断是否结束关系',
+  questions:[
+    {tag:'委屈',q:'有不满时，你更常怎么处理？',o:[
+      {t:'先忍着，等对方自己意识到',s:{grievance:3}},
+      {t:'为了不冲突，主动让步',s:{grievance:2,boundary:1}},
+      {t:'反复想自己是不是要求太多',s:{emotion:3}},
+      {t:'直接说明想法和底线'}
+    ]},
+    {tag:'时间',q:'你的休息时间常被关系占用吗？',o:[
+      {t:'经常，自己的安排一再让路',s:{boundary:3}},
+      {t:'偶尔，但已经觉得累',s:{boundary:2,grievance:1}},
+      {t:'会因为担心对方不高兴而妥协',s:{emotion:2,boundary:1}},
+      {t:'很少，个人节奏保留得比较完整'}
+    ]},
+    {tag:'猜测',q:'相处中你是否反复琢磨对方的态度？',o:[
+      {t:'经常，一句话能想很久',s:{emotion:3}},
+      {t:'有分歧时会先怀疑自己哪里不好',s:{emotion:2,grievance:1}},
+      {t:'主要看对方实际做了什么'},
+      {t:'期待对方给明确回应，否则容易失落',s:{gap:2,emotion:1}}
+    ]},
+    {tag:'期待',q:'你想要的陪伴或回应，现实里经常达不到吗？',o:[
+      {t:'经常，落差感很明显',s:{gap:3}},
+      {t:'偶尔，会因此觉得失望',s:{gap:2,grievance:1}},
+      {t:'我会先确认自己的需求是否说清楚了'},
+      {t:'达不到时容易变成情绪内耗',s:{emotion:2,gap:1}}
+    ]},
+    {tag:'忍让',q:'过去一段时间，你为关系让步的次数……',o:[
+      {t:'很多，委屈已经积累下来',s:{grievance:3}},
+      {t:'不少，但边界被挤得很紧',s:{boundary:2,grievance:1}},
+      {t:'让步后会反复后悔或自责',s:{emotion:2,grievance:1}},
+      {t:'基本平等，没有单方面持续退让'}
+    ]},
+    {tag:'精力',q:'相处结束后，你的状态通常是……',o:[
+      {t:'疲惫，需要很久恢复',s:{boundary:2,emotion:1}},
+      {t:'心里堵着事，放不下',s:{grievance:2,emotion:1}},
+      {t:'期待没被满足，有些失落',s:{gap:2}},
+      {t:'轻松充实，能量没有被抽走'}
+    ]},
+    {tag:'沟通',q:'重要需求提出来后，结果更接近……',o:[
+      {t:'说了也没改变，只能继续忍',s:{grievance:3,gap:1}},
+      {t:'对方答应但边界仍被占用',s:{boundary:2,gap:1}},
+      {t:'说完还要担心自己是不是太计较',s:{emotion:2}},
+      {t:'能沟通清楚，安排得到调整'}
+    ]},
+    {tag:'情绪',q:'关系里最常占据你注意力的是……',o:[
+      {t:'没被回应的委屈和失望',s:{grievance:3}},
+      {t:'自己还能为这段关系付出多少',s:{boundary:2,emotion:1}},
+      {t:'对方是不是冷淡、是不是不在乎',s:{emotion:3}},
+      {t:'现实相处和理想状态的差距',s:{gap:3}}
+    ]},
+    {tag:'拒绝',q:'需要拒绝对方时，你会……',o:[
+      {t:'很难开口，最后还是答应',s:{boundary:3}},
+      {t:'拒绝后觉得愧疚，反复回想',s:{emotion:2,boundary:1}},
+      {t:'担心拒绝会让对方疏远',s:{gap:2,emotion:1}},
+      {t:'可以说明理由，守住自己的安排'}
+    ]},
+    {tag:'落差',q:'关于承诺、未来或重视程度，你是否常觉得……',o:[
+      {t:'说过的话没有落到行动上',s:{gap:3,grievance:1}},
+      {t:'自己期待的比对方愿意给的多',s:{gap:2,emotion:1}},
+      {t:'不确定对方到底怎么想',s:{emotion:2,gap:1}},
+      {t:'双方预期比较一致'}
+    ]},
+    {tag:'自我',q:'在这段关系里，你还能保留原来的爱好和社交吗？',o:[
+      {t:'很难，很多事都要让位',s:{boundary:3}},
+      {t:'能保留一部分，但常被打断',s:{boundary:2,grievance:1}},
+      {t:'会因为对方情绪调整自己的安排',s:{emotion:2,boundary:1}},
+      {t:'基本没有影响，生活节奏稳定'}
+    ]},
+    {tag:'疲惫',q:'想到这段关系时，第一感受更接近……',o:[
+      {t:'心里有压着的委屈',s:{grievance:3}},
+      {t:'精力被掏空，没有余力',s:{boundary:3}},
+      {t:'混乱焦虑，不知道哪里出了问题',s:{emotion:3}},
+      {t:'期待落空后的失望',s:{gap:3}}
+    ]},
+    {tag:'表达',q:'不舒服的感受，对方通常知道吗？',o:[
+      {t:'不知道，我大多藏起来了',s:{grievance:3}},
+      {t:'知道一些，但我的底线没被尊重',s:{boundary:2,grievance:1}},
+      {t:'我自己也说不清到底哪里难受',s:{emotion:2}},
+      {t:'能说清楚，也会一起调整'}
+    ]},
+    {tag:'反复',q:'同一件让你不舒服的事，出现过几次？',o:[
+      {t:'反复出现，每次都要重新消化',s:{grievance:2,emotion:1}},
+      {t:'边界问题反复发生，拒绝也没用',s:{boundary:3}},
+      {t:'我一直在猜测背后的原因',s:{emotion:3}},
+      {t:'说开后基本不再重复'}
+    ]},
+    {tag:'恢复',q:'分开一段时间后，你更容易……',o:[
+      {t:'想起没被照顾到的委屈',s:{grievance:3}},
+      {t:'觉得时间和精力被占用得太多',s:{boundary:3}},
+      {t:'反复复盘自己哪里做得不好',s:{emotion:3}},
+      {t:'发现现实和期待对不上',s:{gap:3}}
+    ]},
+    {tag:'总结',q:'如果给这段关系的消耗感打分，最符合你的是……',o:[
+      {t:'委屈积压，说不出来最累',s:{grievance:3}},
+      {t:'边界被挤破，自己没有余地',s:{boundary:3}},
+      {t:'情绪一直悬着，停不下来',s:{emotion:3}},
+      {t:'期待和现实差距大，失望反复出现',s:{gap:3}}
+    ]}
+  ],
+  foot:'结果已自动保存在本机浏览器 · 高消耗提示优先沟通边界，必要时寻求现实支持'
+});
+</script>
+</body>
+</html>

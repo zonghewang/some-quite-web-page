@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>理想伴侣画像测试</title>
+<meta name="description" content="12 道题，从相处节奏、表达方式和安全感来源，画出你更容易被吸引的伴侣类型。结果自动保存在本机。">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="shell" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="../assets/engine.js"></script>
+<script>
+var TYPES = {
+  guardian:{name:'温暖守护型',icon:'🧸',sub:'稳定、体贴，用行动把你照顾好。',
+    desc:'你更容易被情绪稳定、愿意承担细节的人吸引。对方不一定擅长说漂亮话，但会记得你的习惯，在你需要时把事情接住。',
+    love:'这类伴侣给你的是踏实感：安排、陪伴、兜底都比较明确，关系不容易忽冷忽热。',
+    pit:'如果对方习惯独自扛事，你可能会错过他的压力；相处时要主动留出表达感受的空间。',
+    pair:'慢热陪伴型',clash:'独立知己型',tags:['稳定','体贴','行动派']},
+  pursuer:{name:'直球猎手型',icon:'⚡',sub:'喜欢就推进，节奏清楚不绕弯。',
+    desc:'你容易被主动、直接、有目标感的人吸引。对方会把好感表现出来，也希望关系尽快进入明确状态。',
+    love:'这种相处少很多猜谜，对方的在意比较外露，你能较快确认自己在对方心里的位置。',
+    pit:'节奏过快时可能忽略磨合；热情退去后，需要看对方是否还愿意稳定沟通。',
+    pair:'活泼玩伴型',clash:'慢热陪伴型',tags:['主动','直接','推进力']},
+  partner:{name:'理性搭档型',icon:'🧩',sub:'先讲清楚边界，再谈亲密。',
+    desc:'你更欣赏能沟通、讲道理、尊重彼此节奏的人。关系里的分歧会被当成问题处理，而不是靠情绪压过去。',
+    love:'这类伴侣会把需求和底线说明白，相处里的误会较少，也不容易让你长期猜心思。',
+    pit:'理性过多时，温柔感可能不足；你需要主动表达情绪，对方才知道什么时候该安慰而不是分析。',
+    pair:'独立知己型',clash:'黏人依赖型',tags:['清晰','尊重','沟通']},
+  companion:{name:'慢热陪伴型',icon:'🌙',sub:'细水长流，熟悉之后才交付真心。',
+    desc:'你会被温和、耐心、不催促你的人吸引。关系慢慢升温，安全感来自长时间相处留下的细节和默契。',
+    love:'这类伴侣变化慢、承诺谨慎，一旦认定就比较稳定；陪伴感藏在日常小事里。',
+    pit:'前期表达偏收，容易被误认为冷淡；如果你的节奏偏快，需要彼此多说明进度。',
+    pair:'温暖守护型',clash:'直球猎手型',tags:['耐心','细水长流','默契']},
+  playmate:{name:'活泼玩伴型',icon:'🎈',sub:'先玩到一起，再聊到心里。',
+    desc:'你容易被开朗、有趣、情绪同频的人吸引。轻松的气氛和共同体验，比一上来的深情告白更能打动你。',
+    love:'这类伴侣能把日常过得新鲜，愿意陪你尝试新事物，相处里的快乐感比较足。',
+    pit:'热闹之外需要面对现实问题；若只停留在玩笑和活动，深度沟通可能不足。',
+    pair:'直球猎手型',clash:'理性搭档型',tags:['有趣','同频','轻松']},
+  confidant:{name:'独立知己型',icon:'🌿',sub:'各自完整，精神上彼此懂得。',
+    desc:'你偏好保留独立空间、又能理解你的人。两个人不需要时刻黏在一起，但交流时能接住想法和情绪。',
+    love:'这类伴侣尊重你的边界，也愿意分享自己的世界；亲密来自理解，而不是占有。',
+    pit:'距离感偏强时，容易显得不够主动；需要用定期沟通确认彼此都还在关系里。',
+    pair:'理性搭档型',clash:'温暖守护型',tags:['边界','共鸣','留白']}
+};
+
+QE.mount({
+  id:'ideal-partner',
+  name:'理想伴侣画像',
+  pageTitle:'理想伴侣画像测试',
+  badge:'12 题 · 约 2 分钟',
+  title:'你的理想<em>伴侣画像</em>',
+  sub:'不是列条件清单，而是看你更容易被哪种相处方式吸引',
+  intro:[
+    ['测什么','伴侣的行动风格、表达节奏、安全感来源与相处距离'],
+    ['怎么答','按第一反应选，想一个让你有好感的人或相处场景'],
+    ['会保存','结果自动存进「我的记录」，随时能翻回来看']
+  ],
+  hint:'画像只是偏好倾向，不代表某个人一定适合你',
+  questions:[
+    {tag:'开场',q:'有好感的人接近你，哪种方式更容易让你放松？',o:[
+      {t:'踏实帮我处理一些实际小事',s:{guardian:2,companion:1}},
+      {t:'直接表达好感，把节奏说明白',s:{pursuer:2,playmate:1}},
+      {t:'先聊观念和边界，慢慢熟悉',s:{partner:2,confidant:1}},
+      {t:'一起做有意思的事，气氛轻松',s:{playmate:2,companion:1}}
+    ]},
+    {tag:'表达',q:'你更看重对方怎么表达喜欢？',o:[
+      {t:'记得我的习惯并照顾到细节',s:{guardian:2,companion:1}},
+      {t:'主动找我、推进关系，不含糊',s:{pursuer:2,playmate:1}},
+      {t:'把想法和需求讲清楚',s:{partner:2,confidant:1}},
+      {t:'用陪伴和默契让我安心',s:{companion:2,guardian:1}}
+    ]},
+    {tag:'安全感',q:'关系里最让你安心的是……',o:[
+      {t:'遇到事情有人一起兜底',s:{guardian:2,partner:1}},
+      {t:'态度明确，不会忽冷忽热',s:{pursuer:2,companion:1}},
+      {t:'彼此尊重各自的节奏',s:{confidant:2,partner:1}},
+      {t:'能聊到一起，也能一起玩',s:{playmate:2,confidant:1}}
+    ]},
+    {tag:'分歧',q:'两个人意见不同时，你希望对方……',o:[
+      {t:'先安抚情绪，再商量办法',s:{guardian:2,companion:1}},
+      {t:'把诉求摆出来，尽快对齐',s:{pursuer:2,partner:1}},
+      {t:'冷静分析，找可行方案',s:{partner:2,confidant:1}},
+      {t:'别把气氛搞僵，先缓和再说',s:{playmate:2,companion:1}}
+    ]},
+    {tag:'距离',q:'你理想中的联系频率更接近……',o:[
+      {t:'日常照顾到，有事随时能找到',s:{guardian:2,playmate:1}},
+      {t:'明确追求期就该频繁互动',s:{pursuer:2,playmate:1}},
+      {t:'各自忙，但重要事情会同步',s:{confidant:2,partner:1}},
+      {t:'慢慢熟悉，不急于每天黏着',s:{companion:2,guardian:1}}
+    ]},
+    {tag:'心动',q:'哪种细节最容易让你动心？',o:[
+      {t:'默默把麻烦替我处理掉',s:{guardian:2,companion:1}},
+      {t:'喜欢就主动靠近，不拐弯',s:{pursuer:2,playmate:1}},
+      {t:'理解我的边界，不强迫',s:{confidant:2,partner:1}},
+      {t:'和我一起尝试新鲜事物',s:{playmate:2,companion:1}}
+    ]},
+    {tag:'陪伴',q:'周末相处，你更期待……',o:[
+      {t:'有人安排好舒服的陪伴计划',s:{guardian:2,playmate:1}},
+      {t:'一起出门，节奏轻快热闹',s:{playmate:2,pursuer:1}},
+      {t:'安静待着，保留各自空间',s:{confidant:2,partner:1}},
+      {t:'慢慢了解彼此，不急着推进',s:{companion:2,guardian:1}}
+    ]},
+    {tag:'脆弱',q:'你状态不好时，希望对方……',o:[
+      {t:'先照顾我的生活和情绪',s:{guardian:2,companion:1}},
+      {t:'直接问需要怎么帮忙',s:{pursuer:2,partner:1}},
+      {t:'听我说完，再一起梳理',s:{partner:2,confidant:1}},
+      {t:'用轻松方式陪我缓过来',s:{playmate:2,guardian:1}}
+    ]},
+    {tag:'边界',q:'关于个人空间，你认同……',o:[
+      {t:'可以亲密，但各自保留生活',s:{confidant:2,partner:1}},
+      {t:'靠近时多照顾对方感受',s:{guardian:2,companion:1}},
+      {t:'想推进就主动表达',s:{pursuer:2,playmate:1}},
+      {t:'关系慢慢来，空间先留足',s:{companion:2,confidant:1}}
+    ]},
+    {tag:'期待',q:'你希望关系给你的主要是……',o:[
+      {t:'稳定可靠的依靠感',s:{guardian:2,companion:1}},
+      {t:'被追求和被重视的明确感',s:{pursuer:2,playmate:1}},
+      {t:'互相理解、平等沟通',s:{partner:2,confidant:1}},
+      {t:'轻松开心的共同体验',s:{playmate:2,companion:1}}
+    ]},
+    {tag:'顾虑',q:'你不太容易接受哪种相处？',o:[
+      {t:'什么都要自己扛，对方不参与',s:{companion:2,guardian:1}},
+      {t:'长期猜对方到底什么意思',s:{pursuer:2,partner:1}},
+      {t:'关系里完全没有个人空间',s:{confidant:2,partner:1}},
+      {t:'只剩玩笑，聊不到深处',s:{playmate:2,guardian:1}}
+    ]},
+    {tag:'总结',q:'如果用一句话描述你想要的人……',o:[
+      {t:'可靠温柔，一直在身边',s:{guardian:2,companion:1}},
+      {t:'主动明朗，喜欢就往前',s:{pursuer:2,playmate:1}},
+      {t:'懂得尊重，也懂得倾听',s:{confidant:2,partner:1}},
+      {t:'节奏合拍，日子过得有趣',s:{playmate:2,companion:1}}
+    ]}
+  ],
+  types:TYPES,
+  foot:'结果已自动保存在本机浏览器 · 画像反映偏好，不替代现实相处判断'
+});
+</script>
+</body>
+</html>
