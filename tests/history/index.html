@@ -114,7 +114,7 @@
   <input type="file" id="file" accept=".json,application/json" hidden>
 
   <div id="list"></div>
-  <div class="foot">数据来自本机 localStorage · 不限条数 · 不会自动过期 · 版本 1220f</div>
+  <div class="foot">数据来自本机 localStorage · 不限条数 · 不会自动过期 · 版本 1220g</div>
 </div>
 
 <div class="sheet-mask" id="mask3">
@@ -546,8 +546,27 @@ document.getElementById('e-sharetext').addEventListener('click', function(){
   } catch(e){ toast('分享被拦了，用「复制备份码」吧'); }
 });
 
+// App 壳（Android WebView）里 blob 下载会被静默丢掉，壳暴露了 AndroidBridge.saveBase64
+// 就走系统「保存到」，让用户自己挑目录；浏览器里仍然走普通下载
+function stdB64(bytes){
+  var s = '', CH = 0x8000;
+  for (var i = 0; i < bytes.length; i += CH){
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  }
+  return btoa(s);
+}
+
 document.getElementById('e-save').addEventListener('click', function(){
   if (!exp.blob) return;
+  if (window.AndroidBridge && window.AndroidBridge.saveBase64){
+    try {
+      exp.blob.arrayBuffer().then(function (buf) {
+        window.AndroidBridge.saveBase64(exp.name, 'application/json', stdB64(new Uint8Array(buf)));
+        toast('已交给系统保存，选个位置就行');
+      });
+    } catch(e){ toast('保存失败：' + e.message); }
+    return;
+  }
   var a = document.createElement('a');
   var url = URL.createObjectURL(exp.blob);
   a.href = url;
