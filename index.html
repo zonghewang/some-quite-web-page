@@ -7,6 +7,7 @@
 <meta name="description" content="一些纯前端的小网页：测试、礼物、整蛊和小工具，打开就能玩。">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%231b1917'/%3E%3Ccircle cx='50' cy='50' r='17' fill='%23fbf8f3'/%3E%3C/svg%3E">
+<link rel="preload" as="fetch" href="sites.min.json?v=36f3e110" crossorigin="anonymous">
 <style>
   /* ===== 变量与基础 ===== */
   :root{
@@ -448,7 +449,11 @@
     });
   };
   var COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M6.5 15H5.5A1.5 1.5 0 0 1 4 13.5v-9A1.5 1.5 0 0 1 5.5 3h9A1.5 1.5 0 0 1 16 4.5v1"></path></svg>';
-  var CFG_URL = 'sites.json';
+  // 配置加载：优先 21KB 的紧凑版（gzip 后 ~7KB），拿不到再退回完整 sites.json
+  var CFG_URL = 'sites.min.json';
+  var CFG_FALLBACK = 'sites.json';
+  var CFG_VERSION = '36f3e110';       // 由 build-sites.py 按内容哈希改写
+  var CFG_CACHE = 'sqwp.sites.';  // 本机缓存前缀，key = 前缀 + 版本号
 
   /* ===== 主题（先跑，避免闪白） ===== */
   var root = document.documentElement;
@@ -714,31 +719,73 @@
     $('#grid').innerHTML = '';
   }
 
+  var booted = false;
+  function initConfig(config) {
+    renderMeta(config);
+    renderChips(config);
+    renderCards(config);
+    bindCardActions();
+    if (booted) return;
+    booted = true;
+    input.addEventListener('input', applyFilter);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === '/' && document.activeElement !== input) {
+        e.preventDefault();
+        input.focus();
+      }
+      if (e.key === 'Escape' && document.activeElement === input) {
+        input.value = '';
+        applyFilter();
+        input.blur();
+      }
+    });
+  }
+
+  function fetchJson(url) {
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    });
+  }
+
+  // 紧凑版优先；它 404 / 解析失败就退回完整 sites.json（原文件始终保留）
+  function loadConfig() {
+    return fetchJson(CFG_URL + '?v=' + CFG_VERSION).catch(function () {
+      return fetchJson(CFG_FALLBACK + '?v=' + CFG_VERSION);
+    });
+  }
+
+  function cacheGet() {
+    try {
+      var raw = localStorage.getItem(CFG_CACHE + CFG_VERSION);
+      var obj = raw ? JSON.parse(raw) : null;
+      return obj && obj.sites && obj.sites.length ? obj : null;
+    } catch (e) { return null; }
+  }
+  function cacheSet(cfg) {
+    try {
+      // 先清掉旧版本的缓存，别让几份配置一直占着存储
+      var keep = CFG_CACHE + CFG_VERSION;
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(CFG_CACHE) === 0 && k !== keep) localStorage.removeItem(k);
+      }
+      localStorage.setItem(keep, JSON.stringify(cfg));
+    } catch (e) {}
+  }
+
   function boot() {
-    fetch(CFG_URL + '?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (config) {
-        renderMeta(config);
-        renderChips(config);
-        renderCards(config);
-        bindCardActions();
-        input.addEventListener('input', applyFilter);
-        document.addEventListener('keydown', function (e) {
-          if (e.key === '/' && document.activeElement !== input) {
-            e.preventDefault();
-            input.focus();
-          }
-          if (e.key === 'Escape' && document.activeElement === input) {
-            input.value = '';
-            applyFilter();
-            input.blur();
-          }
-        });
-      })
-      .catch(fail);
+    var cached = cacheGet();
+    if (cached) {
+      // 本机有缓存：立刻渲染，零等待；网络请求只用来刷新缓存，不重绘（版本号变了才会换 key）
+      initConfig(cached);
+      loadConfig().then(cacheSet, function () {});
+      return;
+    }
+    loadConfig().then(function (config) {
+      initConfig(config);
+      cacheSet(config);
+    }, fail);
   }
 
   boot();
