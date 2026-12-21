@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>工具箱 · 小网页集</title>
+<meta name="description" content="一堆顺手的小工具：单位换算、编码解码、哈希、JSON、时间戳、IP 计算……纯前端，打开就能用。">
+<meta name="theme-color" content="#fbf8f3">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/pwa/icon-32.png?v=smile1">
+<link rel="icon" type="image/png" sizes="16x16" href="../assets/pwa/icon-16.png?v=smile1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <button class="btn ghost menu-btn" id="menuBtn" type="button">☰ 工具</button>
+  <a class="brand" href="../index.html">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="51.5" r="43.5" fill="#d0664f"/>
+      <circle cx="38.2" cy="45.4" r="4.8" fill="#fbf8f3"/>
+      <path d="M55.4 44.2q6.2 7.4 12.6 0" stroke="#fbf8f3" stroke-width="4.4" fill="none" stroke-linecap="round"/>
+      <path d="M33.2 53.4q16.8 16.2 33.6 0" stroke="#fbf8f3" stroke-width="5" fill="none" stroke-linecap="round"/>
+    </svg>
+    工具箱 <small>小网页集</small>
+  </a>
+  <span class="spacer"></span>
+  <a class="back" href="../index.html">← 回到首页</a>
+</header>
+
+<div class="shell">
+  <aside class="side" id="side">
+    <input id="q" type="search" placeholder="搜工具，如 JSON、哈希、IP" autocomplete="off">
+    <nav id="list"></nav>
+  </aside>
+  <main class="main">
+    <section class="pane" id="pane"></section>
+  </main>
+</div>
+
+<footer class="foot">
+  工具箱 · 53 个工具 · 版本 1221a · 全部在本地浏览器里跑，不上传任何内容
+</footer>
+
+<script src="core.js"></script>
+<script src="tools-num.js"></script>
+<script src="tools-text.js"></script>
+<script src="tools-code.js"></script>
+<script src="tools-data.js"></script>
+<script src="tools-web.js"></script>
+<script>TT.start();</script>
+</body>
+</html>

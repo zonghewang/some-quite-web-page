@@ -8,34 +8,82 @@
   "start_url": "./?src=pwa",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "any",
   "background_color": "#fbf8f3",
   "theme_color": "#fbf8f3",
-  "categories": ["entertainment", "lifestyle", "utilities"],
+  "categories": [
+    "entertainment",
+    "lifestyle",
+    "utilities"
+  ],
   "icons": [
-    { "src": "assets/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "assets/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "assets/pwa/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "assets/pwa/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/pwa/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/pwa/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
+    {
+      "name": "工具箱 · 五十多个小工具",
+      "short_name": "工具箱",
+      "url": "./tools/index.html",
+      "icons": [
+        {
+          "src": "assets/pwa/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
     {
       "name": "每日塔罗",
       "short_name": "日签",
       "url": "./tests/daily-tarot/index.html",
-      "icons": [{ "src": "assets/pwa/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "assets/pwa/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "我的历史记录",
       "short_name": "历史",
       "url": "./tests/history/index.html",
-      "icons": [{ "src": "assets/pwa/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "assets/pwa/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "随便开一个",
       "short_name": "随机",
       "url": "./?random=1",
-      "icons": [{ "src": "assets/pwa/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "assets/pwa/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

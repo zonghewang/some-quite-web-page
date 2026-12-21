@@ -5,14 +5,22 @@
    - 配置 sites(.min).json：网络优先，失败回缓存（配置在页面里本身还有 localStorage 兜底）。
    - 其它同源静态资源（css/js/png/字体）：缓存优先，后台更新。 */
 
-const VER = 'sqwp-pwa-v3';
+const VER = 'sqwp-pwa-v4';
 const CORE = [
   './',
   './index.html',
   './sites.min.json',
   './manifest.webmanifest',
   './assets/pwa/icon-192.png',
-  './assets/pwa/icon-512.png'
+  './assets/pwa/icon-512.png',
+  './tools/index.html',
+  './tools/style.css',
+  './tools/core.js',
+  './tools/tools-num.js',
+  './tools/tools-text.js',
+  './tools/tools-code.js',
+  './tools/tools-data.js',
+  './tools/tools-web.js'
 ];
 
 self.addEventListener('install', e => {
