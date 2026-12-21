@@ -3608,13 +3608,119 @@
     const segIn = textField('圆 / 弧每圈分几段', '48', '48', 'number');
     const labOf = (cb, txt) => { const l = el('label', 'lab'); l.append(cb, document.createTextNode(' ' + txt)); return l; };
 
-    const crsSel = selectField('输出坐标系（写进 .prj）', [
-      { value: 'cgcs2000-gk', label: 'CGCS2000 高斯 3 度带（填中央子午线）' },
-      { value: 'cgcs2000', label: 'CGCS2000 经纬度' },
-      { value: 'wgs84', label: 'WGS84 经纬度' },
-      { value: 'none', label: '不写 .prj' }
-    ], 'cgcs2000-gk');
-    const cmIn = textField('中央子午线（度）', '117', '117', 'number');
+    /* 坐标系设置：大地基准 × 投影 × 带号 / 中央子午线，外加单位与带号前缀的处理 */
+    const DATUM = {
+      cgcs2000: { nm: 'CGCS2000', short: 'CGCS2000', geo: WKT_GEOG.cgcs2000, epsg: 4490 },
+      xian80: { nm: '西安 80', short: 'Xian1980', geo: WKT_GEOG.xian80, epsg: 4610 },
+      bj54: { nm: '北京 54', short: 'Beijing1954', geo: WKT_GEOG.bj54, epsg: 4214 },
+      wgs84: { nm: 'WGS84', short: 'WGS84', geo: WKT_GEOG.wgs84, epsg: 4326 }
+    };
+    const datumSel = selectField('大地基准', [
+      { value: 'cgcs2000', label: 'CGCS2000（2000 国家大地坐标）' },
+      { value: 'xian80', label: '西安 80' },
+      { value: 'bj54', label: '北京 54' },
+      { value: 'wgs84', label: 'WGS84' },
+      { value: 'custom', label: '自定义（粘贴 WKT）' }
+    ], 'cgcs2000');
+    const projSel = selectField('投影', [
+      { value: 'gk3', label: '高斯-克吕格 3 度带' },
+      { value: 'gk6', label: '高斯-克吕格 6 度带' },
+      { value: 'utm', label: 'UTM（北半球）' },
+      { value: 'geo', label: '经纬度（不投影）' }
+    ], 'gk3');
+    const zoneIn = textField('带号', '39', '39', 'number');
+    const cmIn = textField('中央子午线（°E）', '117', '117', 'number');
+    const yzSel = selectField('东坐标里的带号', [
+      { value: 'auto', label: '自动判断（看数据里有没有 8 位前缀）' },
+      { value: 'keep', label: '确实带带号，原样导出，prj 写带号前缀' },
+      { value: 'strip', label: '带带号，导出时去掉（X − 带号×10⁶）' },
+      { value: 'plain', label: '不带带号，prj 假东写 500000' }
+    ], 'auto');
+    const unitSel = selectField('图纸长度单位', [
+      { value: '1', label: '按图纸原值（当作米）' },
+      { value: '0.001', label: '毫米 → 米' },
+      { value: '0.01', label: '厘米 → 米' },
+      { value: '0.0254', label: '英寸 → 米' }
+    ], '1');
+    const customWkt = area('自定义 WKT（QGIS / epsg.io 复制来的 .prj 原文，会原样写进 .prj）', 'PROJCS["…"]', 4);
+    const prjChk = el('input');
+    prjChk.type = 'checkbox';
+    prjChk.checked = true;
+    const crsInfo = note('');
+    const prjPrev = outArea('将写进 .prj 的内容（可复制，QGIS / ArcGIS 都能直接认）', 5);
+
+    function cmOfZone(z, pr) {
+      if (!isFinite(z)) return NaN;
+      if (pr === 'gk3') return z * 3;
+      if (pr === 'gk6') return z * 6 - 3;
+      return z * 6 - 183;
+    }
+    function zoneOfCm(cm, pr) {
+      if (!isFinite(cm)) return NaN;
+      if (pr === 'gk3') return Math.round(cm / 3);
+      if (pr === 'gk6') return Math.round((cm + 3) / 6);
+      return Math.round((cm + 183) / 6);
+    }
+    function unitK() { return parseFloat(unitSel.sel.value) || 1; }
+
+    /* 东坐标是不是 8 位（带号前缀）：抽前 400 个点看中位数 */
+    function hasZonePrefix() {
+      const k = unitK(), sw = xchk.checked, vals = [];
+      activeFeats().forEach(f => f.parts.forEach(pp => pp.forEach(p => {
+        if (vals.length < 400) vals.push(Math.abs((sw ? p.y : p.x) * k));
+      })));
+      if (!vals.length) return false;
+      vals.sort((a, b) => a - b);
+      return vals[Math.floor(vals.length / 2)] > 1e6;
+    }
+
+    function crsPlan() {
+      const dk = datumSel.sel.value, pr = projSel.sel.value;
+      const unit = unitK();
+      const zone = parseInt(zoneIn.input.value, 10);
+      const cm = parseFloat(cmIn.input.value);
+      if (dk === 'custom') {
+        const wkt = customWkt.ta.value.trim();
+        return {
+          wkt: wkt, label: wkt ? '自定义 WKT' : '自定义', epsg: '', unit: unit,
+          strip: false, zone: NaN, plane: pr !== 'geo',
+          note: wkt ? '按你粘的 WKT 写，坐标不做任何换算（除单位）' : '还没粘 WKT'
+        };
+      }
+      const D = DATUM[dk];
+      if (pr === 'geo') {
+        return {
+          wkt: D.geo, label: D.nm + ' · 经纬度', epsg: String(D.epsg), unit: unit,
+          strip: false, zone: NaN, plane: false, note: '经纬度不用带号，也不用中央子午线'
+        };
+      }
+      const mode = yzSel.sel.value;
+      const pref = mode === 'auto' ? hasZonePrefix() : (mode === 'keep' || mode === 'strip');
+      const strip = mode === 'strip';
+      const fe = (pr !== 'utm' && pref && !strip) ? 500000 + zone * 1e6 : 500000;
+      const band = pr === 'utm' ? 'UTM 第 ' + zone + ' 带（北半球）'
+        : (pr === 'gk3' ? '高斯 3 度带 第 ' + zone + ' 带' : '高斯 6 度带 第 ' + zone + ' 带');
+      const nm = D.short + (pr === 'utm' ? '_UTM_Zone_' + zone + 'N'
+        : (pr === 'gk3' ? '_3_Degree_GK' : '_6_Degree_GK') + (fe > 1e6 ? '_Zone_' + zone : '_CM_' + cm + 'E'));
+      const wkt = 'PROJCS["' + nm + '",' + D.geo + ',PROJECTION["'
+        + (pr === 'utm' ? 'Transverse_Mercator' : 'Gauss_Kruger') + '"],PARAMETER["False_Easting",' + fe + '.0],'
+        + 'PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",' + cm + '],'
+        + 'PARAMETER["Scale_Factor",' + (pr === 'utm' ? '0.9996' : '1.0') + '],'
+        + 'PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
+      const epsg = (pr === 'utm' && dk === 'wgs84') ? String(32600 + zone) : '';
+      let note = pref
+        ? (strip ? '东坐标保留带号，导出时减 ' + zone + '000000（假东 500000）' : '东坐标保留带号前缀，假东写 ' + fe)
+        : '东坐标没有带号，假东写 500000';
+      if (!isFinite(cm) || Math.abs(cm) > 180) {
+        note += '；中央子午线超出 ±180°，带号多半填错了';
+      } else if (pr === 'gk3' && Math.abs(cm / 3 - Math.round(cm / 3)) > 1e-9) {
+        note += '；注意 ' + cm + '°E 不是 3 度带整带中央子午线（' + (Math.floor(cm / 3) * 3) + ' / ' + (Math.ceil(cm / 3) * 3) + '），按自定义子午线写';
+      }
+      return {
+        wkt: wkt, label: D.nm + ' · ' + band + ' · 中央子午线 ' + cm + '°E', epsg: epsg, unit: unit,
+        strip: strip, zone: zone, plane: true, note: note
+      };
+    }
 
     let parsed = null, picked = new Set(), fileName = '';
 
@@ -3673,6 +3779,7 @@
         (f.name && f.name !== '0') ? f.name : '未命名',
         (f.parts[0] || []).length + ' 点' + (f.parts.length > 1 ? ' / ' + f.parts.length + ' 段' : '')]);
       if (sample.length) preview.append(table(['类型', '图层', '名称', '顶点'], sample, [2]));
+      syncCrs();
       const skipped = Object.keys(parsed.skipped || {}).filter(k => tchk.checked || (k !== 'TEXT' && k !== 'MTEXT'));
       if (skipped.length) {
         log.append(note('这些实体暂不转换（' + skipped.map(k => k + ' × ' + parsed.skipped[k]).join('、') + '）：HATCH 填充、DIMENSION 标注、LEADER 引线这类需要另做解析，需要的话我可以再加。'));
@@ -3755,30 +3862,26 @@
       parseText(lastText, '粘贴内容.dxf');
     }, 'ghost');
 
-    function crsWkt() {
-      const k = crsSel.sel.value;
-      if (k === 'none') return '';
-      if (k === 'cgcs2000-gk') {
-        const cm = parseFloat(cmIn.input.value);
-        return wktOf('cgcs2000', true, isFinite(cm) ? cm : 117);
-      }
-      return wktOf(k === 'cgcs2000' ? 'cgcs2000' : 'wgs84', false);
-    }
-
     const expBtn = btn('导出 SHP（zip）', () => {
       if (!parsed) { headerInfo('先选一个 DXF 文件', 'bad'); return; }
       const feats = activeFeats();
       if (!feats.length) { headerInfo('勾选的图层里没有可导出的要素', 'bad'); return; }
-      const prj = crsWkt();
+      const plan = crsPlan();
+      if (prjChk.checked && !plan.wkt) { headerInfo('坐标系还没设好：自定义模式要先粘一段 WKT', 'bad'); return; }
+      const prj = prjChk.checked ? plan.wkt : '';
       const enc = new TextEncoder();
       const files = [];
       const summary = [];
       const swap = xchk.checked;
+      const k = plan.unit, shift = plan.strip ? plan.zone * 1e6 : 0;
       const prep = kind => {
         let n = 0;
         const list = feats.filter(f => f.kind === kind).map(f => ({
           name: (f.name && f.name !== '0') ? f.name : '未命名' + (++n),
-          parts: f.parts.map(pp => pp.map(p => (swap ? { x: p.y, y: p.x } : p)))
+          parts: f.parts.map(pp => pp.map(p => {
+            const x0 = (swap ? p.y : p.x) * k, y0 = (swap ? p.x : p.y) * k;
+            return { x: x0 - shift, y: y0 };
+          }))
         }));
         return list;
       };
@@ -3805,14 +3908,69 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       headerInfo('已导出 <strong>' + summary.join('、') + '</strong>'
-        + (prj ? '，带 .prj' : '，没写 .prj（在 GIS 里记得手动指定坐标系）')
-        + '。zip 里每个图层是标准四件套：.shp 几何、.shx 索引、.dbf 属性（NAME = 图层里的名称/文字）、.prj 坐标系。');
+        + (prj ? '，坐标系 <b>' + plan.label + '</b>' + (plan.epsg ? '（EPSG ' + plan.epsg + '）' : '') : '，没写 .prj（在 GIS 里记得手动指定坐标系）')
+        + (shift ? '，东坐标已减 ' + shift : '')
+        + (k !== 1 ? '，坐标已按 ' + unitSel.sel.selectedOptions[0].textContent + ' 换算' : '')
+        + '。zip 里每个图层是标准四件套：.shp 几何、.shx 索引、.dbf 属性（NAME = 图层里的名称/文字）、.prj 坐标系，外加 .cpg 说明中文编码。');
     }, 'primary');
 
-    function sync() {
-      cmIn.style.display = crsSel.sel.value === 'cgcs2000-gk' ? '' : 'none';
+    let lastProj = projSel.sel.value;
+    function syncCrs() {
+      const dk = datumSel.sel.value, pr = projSel.sel.value;
+      if (pr !== lastProj) {
+        lastProj = pr;
+        const z = zoneOfCm(parseFloat(cmIn.input.value), pr);
+        if (isFinite(z) && z >= 1 && z <= 60) zoneIn.input.value = String(z);
+        const cm = cmOfZone(parseInt(zoneIn.input.value, 10), pr);
+        if (isFinite(cm)) cmIn.input.value = String(cm);
+      }
+      const isCustom = dk === 'custom', isGeo = pr === 'geo';
+      customWkt.style.display = isCustom ? '' : 'none';
+      const showZone = !isCustom && !isGeo;
+      zoneIn.style.display = showZone ? '' : 'none';
+      cmIn.style.display = showZone ? '' : 'none';
+      yzSel.style.display = (isCustom || isGeo || pr === 'utm') ? 'none' : '';
+      const plan = crsPlan();
+      if (!plan.wkt) {
+        crsInfo.innerHTML = '<b>坐标系还没设好</b>：自定义模式要么粘一段 WKT，要么换回内置的大地基准。';
+      } else {
+        crsInfo.innerHTML = '<b>' + plan.label + '</b>' + (plan.epsg ? '（EPSG ' + plan.epsg + '）' : '')
+          + '<br>' + (plan.plane ? '投影坐标，单位米' : '地理坐标，单位度') + '；' + plan.note
+          + (prjChk.checked ? '' : '；<b>已关掉 .prj</b>，只出几何');
+      }
+      prjPrev.ta.value = prjChk.checked ? (plan.wkt || '') : '';
+      prjPrev.style.display = prjChk.checked ? '' : 'none';
     }
-    crsSel.sel.addEventListener('change', sync);
+    /* 两个框互推：改带号算子午线，改子午线算带号，顺便夹到合法范围，粘错了也不会算出离谱的值 */
+    zoneIn.input.addEventListener('change', () => {
+      const pr = projSel.sel.value;
+      let z = parseInt(zoneIn.input.value, 10);
+      if (isFinite(z)) {
+        z = Math.min(60, Math.max(1, z));
+        zoneIn.input.value = String(z);
+        cmIn.input.value = String(cmOfZone(z, pr));
+      } else {
+        zoneIn.input.value = String(zoneOfCm(parseFloat(cmIn.input.value), pr) || 1);
+      }
+      syncCrs();
+    });
+    cmIn.input.addEventListener('change', () => {
+      const pr = projSel.sel.value;
+      let cm = parseFloat(cmIn.input.value);
+      if (isFinite(cm)) {
+        while (cm > 180) cm -= 360;
+        while (cm < -180) cm += 360;
+        cm = Math.round(cm * 1e6) / 1e6;
+        cmIn.input.value = String(cm);
+        const z = zoneOfCm(cm, pr);
+        if (isFinite(z) && z >= 1 && z <= 60) zoneIn.input.value = String(z);
+      }
+      syncCrs();
+    });
+    [datumSel.sel, projSel.sel, yzSel.sel, unitSel.sel].forEach(s => s.addEventListener('change', syncCrs));
+    customWkt.ta.addEventListener('input', syncCrs);
+    prjChk.addEventListener('change', syncCrs);
+    xchk.addEventListener('change', syncCrs);
 
     pick.style.display = 'none';
     const pickBtn = btn('选择 DXF / DWG 文件', () => pick.click(), 'primary');
@@ -3822,19 +3980,23 @@
     root.append(row(pickBtn, fn), pick, dz, paste, btns(pasteBtn), info, layerBox, preview, log,
       el('div', 'sep'), TT.lab('导出设置'),
       row(labOf(xchk, 'X / Y 互换（有些图纸把北坐标写在 X）'), labOf(tchk, 'TEXT / MTEXT 文字转成点（NAME 存文字）')),
-      row(segIn), row(crsSel, cmIn), btns(expBtn),
+      row(segIn), el('div', 'sep'), TT.lab('坐标系设置（写进 .prj，也决定要不要换算坐标）'),
+      row(datumSel, projSel), row(zoneIn, cmIn), row(yzSel, unitSel),
+      row(labOf(prjChk, '写 .prj（关掉就只出几何，坐标系由 GIS 里手动指定）')),
+      customWkt, crsInfo, prjPrev, btns(expBtn),
       note('本工具读的是 <strong>ASCII DXF</strong>（R12 – 2018）。支持的点：POINT、TEXT、MTEXT；线：LINE、LWPOLYLINE、POLYLINE、ARC、SPLINE；'
         + '面：闭合多段线、CIRCLE、ELLIPSE、SOLID、3DFACE；块参照（INSERT）会自动按插入点、比例、旋转展开，多层嵌套也行。<br>'
         + '闭合多段线按「面」出，开口的按「线」出，所以一份图纸可能同时导出 points / lines / polygons 三个图层。<br>'
-        + '导出坐标就是图纸里的原始坐标，不做事先投影换算；要换带号或做四参数，先在「坐标系互转」里算好。'));
-    sync();
+        + '导出坐标只做上面两项处理（单位换算、去带号），<strong>不做投影换算</strong>——需要换带、四参数 / 七参数，先在「坐标系互转」里算好再贴回来。<br>'
+        + '.prj 只写投影参数，不会改动坐标本身；关掉 .prj 就只出几何，坐标原样。'));
+    syncCrs();
   }
 
   TT.add([
     {
       id: 'dxf-shp', cat: '数据与格式', icon: '📐', title: 'DWG / DXF 转 SHP',
-      desc: '把 CAD 图纸转成 Shapefile：点、线、面自动分成三套图层，块参照按插入点展开，图层可勾选过滤，DXF 里带的 .prj 可填中央子午线。',
-      kw: 'dwg dxf shp shapefile cad 转换 图纸 图层 arcgis qgis 导出 cad转shp dxf转shp 多段线 块 参照 点线面',
+      desc: '把 CAD 图纸转成 Shapefile：点、线、面自动分成三套图层，块参照按插入点展开，坐标系可设（CGCS2000/西安80/北京54/WGS84 × 3度带/6度带/UTM/经纬度），带号与中央子午线互推，Y 的 8 位带号可保留或去掉。',
+      kw: 'dwg dxf shp shapefile cad 转换 图纸 图层 arcgis qgis 导出 cad转shp dxf转shp 多段线 块 参照 点线面 坐标系 prj 投影 带号 中央子午线 3度带 6度带 utm 西安80 北京54 cgcs2000 wgs84 epsg',
       ui: dxfSHPUI
     },
     {
