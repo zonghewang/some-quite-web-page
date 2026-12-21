@@ -611,6 +611,132 @@
     return kind === '6' ? zone * 6 - 3 : zone * 3;
   }
 
+  /* ---- 极简 ZIP（仅存储不压缩）+ Shapefile 写出，给「导出 SHP」用 ---- */
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(u8) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(files) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    files.forEach(f => {
+      const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+      const lh = new Uint8Array(30 + name.length), dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+      dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+      dv.setUint16(26, name.length, true);
+      lh.set(name, 30);
+      parts.push(lh, data);
+      const ch = new Uint8Array(46 + name.length), cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+      cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true);
+      ch.set(name, 46);
+      central.push(ch);
+      offset += lh.length + data.length;
+    });
+    const cdSize = central.reduce((a, c) => a + c.length, 0);
+    const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, eocd], { type: 'application/zip' });
+  }
+
+  /* Shapefile 点图层：返回 {shp, shx, dbf} */
+  function buildShape(pts) {
+    const n = pts.length;
+    const bbox = {
+      xmin: Math.min(...pts.map(p => p.x)), xmax: Math.max(...pts.map(p => p.x)),
+      ymin: Math.min(...pts.map(p => p.y)), ymax: Math.max(...pts.map(p => p.y))
+    };
+    const recBytes = 20;
+    const shpLen = 100 + n * (8 + recBytes), shxLen = 100 + n * 8;
+    const shp = new Uint8Array(shpLen), shx = new Uint8Array(shxLen);
+    const sd = new DataView(shp.buffer), xd = new DataView(shx.buffer);
+    [sd, xd].forEach(dv => {
+      dv.setInt32(0, 9994, false);
+      dv.setInt32(28, 1000, true);
+      dv.setInt32(32, 1, true);
+      dv.setFloat64(36, bbox.xmin, true); dv.setFloat64(44, bbox.ymin, true);
+      dv.setFloat64(52, bbox.xmax, true); dv.setFloat64(60, bbox.ymax, true);
+      dv.setFloat64(68, 0, true); dv.setFloat64(76, 0, true);
+      dv.setFloat64(84, 0, true); dv.setFloat64(92, 0, true);
+    });
+    sd.setInt32(24, shpLen / 2, false);
+    xd.setInt32(24, shxLen / 2, false);
+    pts.forEach((p, i) => {
+      const o = 100 + i * (8 + recBytes);
+      sd.setInt32(o, i + 1, false);
+      sd.setInt32(o + 4, recBytes / 2, false);
+      sd.setInt32(o + 8, 1, true);
+      sd.setFloat64(o + 12, p.x, true);
+      sd.setFloat64(o + 20, p.y, true);
+      xd.setInt32(100 + i * 8, o / 2, false);
+      xd.setInt32(100 + i * 8 + 4, recBytes / 2, false);
+    });
+
+    /* DBF：dBASE III，一个 NAME 字段（UTF-8，宽 40 字节） */
+    const enc = new TextEncoder();
+    const nameLen = 40, recLen = 1 + nameLen, headLen = 32 + 32 + 1;
+    const dbf = new Uint8Array(headLen + recLen * n + 1);
+    const dd = new DataView(dbf.buffer);
+    const now = new Date();
+    dbf[0] = 0x03;
+    dbf[1] = now.getFullYear() - 1900; dbf[2] = now.getMonth() + 1; dbf[3] = now.getDate();
+    dd.setUint32(4, n, true); dd.setUint16(8, headLen, true); dd.setUint16(10, recLen, true);
+    const fld = enc.encode('NAME');
+    dbf.set(fld, 32);
+    dbf[32 + 11] = 0x43; /* 'C' */
+    dbf[32 + 16] = nameLen;
+    dbf[headLen - 1] = 0x0D;
+    pts.forEach((p, i) => {
+      const o = headLen + i * recLen;
+      dbf[o] = 0x20;
+      let bytes = enc.encode(p.name || ('P' + (i + 1)));
+      if (bytes.length > nameLen) {
+        bytes = bytes.slice(0, nameLen);
+        while (bytes.length && (bytes[bytes.length - 1] & 0xC0) === 0x80) bytes = bytes.slice(0, -1);
+      }
+      dbf.set(bytes, o + 1);
+      for (let k = bytes.length; k < nameLen; k++) dbf[o + 1 + k] = 0x20;
+    });
+    dbf[dbf.length - 1] = 0x1A;
+    return { shp, shx, dbf };
+  }
+
+  const WKT_GEOG = {
+    wgs84: 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]',
+    cgcs2000: 'GEOGCS["GCS_China_Geodetic_Coordinate_System_2000",DATUM["D_China_2000",SPHEROID["CGCS2000",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]',
+    xian80: 'GEOGCS["GCS_Xian_1980",DATUM["D_Xian_1980",SPHEROID["Xian_1980",6378140.0,298.257]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]',
+    bj54: 'GEOGCS["GCS_Beijing_1954",DATUM["D_Beijing_1954",SPHEROID["Krasovsky_1940",6378245.0,298.3]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]',
+    gcj02: 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]',
+    bd09: 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]'
+  };
+
+  const PRJ_SHORT = { wgs84: 'WGS1984', cgcs2000: 'CGCS2000', xian80: 'Xian1980', bj54: 'Beijing1954', gcj02: 'GCJ02', bd09: 'BD09' };
+
+  function wktOf(key, isPlane, cm) {
+    const g = WKT_GEOG[key] || WKT_GEOG.wgs84;
+    if (!isPlane) return g;
+    const nm = (PRJ_SHORT[key] || 'PRJ') + '_GK_CM_' + cm + 'E';
+    return 'PROJCS["' + nm + '",' + g + ',PROJECTION["Gauss_Kruger"],PARAMETER["False_Easting",500000.0],'
+      + 'PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",' + cm + '],'
+      + 'PARAMETER["Scale_Factor",1.0],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
+  }
+
   function coordUI(root) {
     const srcSel = selectField('源坐标系', Object.keys(SYS).map(k => ({ value: k, label: SYS[k].label })), 'wgs84');
     const dstSel = selectField('目标坐标系', Object.keys(SYS).map(k => ({ value: k, label: SYS[k].label })), 'gcj02');
@@ -662,6 +788,8 @@
     inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3, 116.391 39.907';
     const out = outArea('转换结果', 8);
     const info = el('div');
+    let lastPts = [], lastPlane = false, lastCM = 117;
+    const dstKey = () => dstSel.sel.value;
 
     function params() {
       const mode = datumSel.sel.value;
@@ -704,6 +832,8 @@
       const lines = inp.ta.value.split(/\r?\n/);
       const res = [];
       let ok = 0, bad = 0;
+      const pts = [];
+      let usedCM = null, planeOut = false;
       lines.forEach((line, idx) => {
         if (!line.trim()) return;
         try {
@@ -764,10 +894,15 @@
             let yy = f.y;
             if (zoneOut.sel.value === '1') yy = zoneOf(g2.lon, bandSel.sel.value === '6' ? '6' : '3') * 1e6 + yy;
             text = f.x.toFixed(3) + '\t' + yy.toFixed(3);
+            usedCM = L0;
+            planeOut = true;
+            pts.push({ name: rec.name, x: f.y, y: f.x });
           } else if (outKind.sel.value === 'dms') {
             text = toDMS(g2.lon) + 'E\t' + toDMS(g2.lat) + 'N';
+            pts.push({ name: rec.name, x: g2.lon, y: g2.lat });
           } else {
             text = fmtAngle(g2.lon) + '\t' + fmtAngle(g2.lat);
+            pts.push({ name: rec.name, x: g2.lon, y: g2.lat });
           }
           res.push(rec.name + '\t' + text);
           ok++;
@@ -777,11 +912,29 @@
         }
       });
       out.ta.value = res.join('\n');
+      lastPts = pts; lastPlane = planeOut; lastCM = usedCM || parseFloat(cmIn.input.value) || 117;
       info.textContent = '';
       info.append(note('共 ' + (ok + bad) + ' 行：成功 ' + ok + '，失败 ' + bad + '。'
         + (prm.mode === 'none' && srcSel.sel.value !== dstSel.sel.value
           ? '<br>当前<b>没做基准转换</b>：只按各自椭球换投影/经纬度，54、80 的点位不会真正搬到 84/2000 上（差几十到一百多米）。要真实互转，请填当地的七参数。'
           : '')));
+    }
+
+    /* 导出 Shapefile（点图层，打包成 zip） */
+    function exportSHP(b) {
+      if (!lastPts.length) { TT.flash(b, '先转出点再导出'); return; }
+      const { shp, shx, dbf } = buildShape(lastPts);
+      const prj = new TextEncoder().encode(wktOf(dstKey(), lastPlane, lastCM));
+      const blob = zipStore([
+        { name: 'points.shp', data: shp }, { name: 'points.shx', data: shx },
+        { name: 'points.dbf', data: dbf }, { name: 'points.prj', data: prj }
+      ]);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '坐标点-shp.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      TT.flash(b, '已导出 ' + lastPts.length + ' 点');
     }
 
     /* 中央子午线：手填优先；否则按带号（或输入点的经度）自动推 */
@@ -829,13 +982,16 @@
       row(zoneIn, zoneOut, datumSel), pRow1, pRow2,
       btns(btn('批量转换', run, 'primary'), btn('填示例', fillSample, 'ghost'),
         copyBtn(() => out.ta.value),
-        btn('下载 CSV', () => TT.download('坐标转换.csv', out.ta.value.replace(/\t/g, ','), 'text/csv;charset=utf-8'), 'ghost')),
+        btn('下载 CSV', () => TT.download('坐标转换.csv', out.ta.value.replace(/\t/g, ','), 'text/csv;charset=utf-8'), 'ghost'),
+        btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
       row(inp), out, info,
       note('说明：<b>84 与 2000</b> 只差厘米级，可当同一套用；<b>54、80</b> 是不同椭球（克拉索夫斯基 / IAG75），要真正和 84/2000 对齐必须用当地七参数（向测绘部门要，一般一个市县一套），'
         + '本工具默认不编参数、也不假装能算。<br>旋转符号按 EPSG 位置矢量法（Position Vector），跟大多数测绘软件一致；若你的参数是坐标框架法，把 rx ry rz 三个符号反过来填。'
         + '<br>高斯投影按 k=1、Y 含 500 km 假东；3 度带中央子午线 = 3×带号，6 度带 = 6×带号−3。'
         + '<br><b>火星 GCJ-02</b>（高德、腾讯、谷歌中国）和 <b>百度 BD-09</b> 是在 WGS84 上加偏的国标算法，只认经纬度；'
-        + '反算（火星/百度 → WGS84）用迭代逼近，误差 1e-10 度以内。它们不能和 54/80 直接互转，请经 WGS84 分两步。')
+        + '反算（火星/百度 → WGS84）用迭代逼近，误差 1e-10 度以内。它们不能和 54/80 直接互转，请经 WGS84 分两步。'
+        + '<br><b>导出 SHP</b>：点图层，压缩包里是 points.shp / .shx / .dbf / .prj，属性表只有一个 NAME 字段（点名，UTF-8 编码，QGIS/ArcGIS 里若中文乱码把字段编码改为 UTF-8 即可）；'
+        + '坐标按 Shapefile 规范写成 X=东、Y=北，和上面结果里「X 北 / Y 东」的显示顺序是相反的，不需要你自己换。')
     );
     sync();
     run();
@@ -1144,8 +1300,8 @@
     },
     {
       id: 'coord', cat: '数值与单位', icon: '🌐', title: '坐标系互转',
-      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面坐标双向，支持三参数、七参数。',
-      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线',
+      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面坐标双向，支持三参数、七参数，可导出 SHP（zip 含 shp/shx/dbf/prj）。',
+      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线 shp shapefile 矢量 导出 图层 arcgis qgis',
       ui: coordUI
     },
     {
