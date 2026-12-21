@@ -632,16 +632,20 @@
   function show() {
     if (leaveHook) { try { leaveHook(); } catch (e) {} leaveHook = null; }
     let raw = location.hash.replace('#', '');
-    if (!raw) {
-      /* 没带锚点：自动跳回上次用的工具 */
-      const last = lsGet(LK.last, '') || ckGet('ttlast');
-      if (last && tools.some(x => x.id === last)) {
-        raw = last;
-        history.replaceState(null, '', '#' + raw);
+    /* 从桌面图标启动时地址是 index.html?src=pwa，没有锚点；
+       这种「应用启动」优先回上次的工具，其他带锚点的分享链接照旧尊重链接。 */
+    const appLaunch = /(^|[?&])src=pwa(&|$)/.test(location.search);
+    let lastId = lsGet(LK.last, '') || ckGet('ttlast');
+    if (lastId && !tools.some(x => x.id === lastId)) lastId = '';
+    if (!raw || (appLaunch && lastId)) {
+      if (lastId && (!raw || raw !== lastId)) {
+        raw = lastId;
+        history.replaceState(null, '', location.pathname + location.search + '#' + raw);
       }
     }
     const id = ALIAS[raw] || raw;
     if (ALIAS[raw]) history.replaceState(null, '', '#' + id);
+    if (id === 'diag') { renderDiag(); return; }
     const t = tools.find(x => x.id === id) || tools[0];
     if (!t) return;
     const pane = $('#pane');
@@ -658,9 +662,51 @@
     lsSet(LK.last, t.id);
     ckSet('ttlast', t.id);
     try { memHook(t.id, pane, body); } catch (e) {}
+    if (lastId && lastId !== t.id) {
+      const lt = tools.find(x => x.id === lastId);
+      if (lt) {
+        const jump = el('a', 'backlast', '上次看的是「' + lt.title + '」→ 回去');
+        jump.href = '#' + lastId;
+        body.prepend(jump);
+      }
+    }
     mark();
     document.title = t.title + ' · 小网页集工具箱';
     $('#side').classList.remove('open');
+  }
+
+  function renderDiag() {
+    const pane = $('#pane');
+    pane.textContent = '';
+    pane.append(el('h2', 'h2', '还原自检'));
+    pane.append(el('p', 'desc', '「打开时跳回上次的工具」靠这几项，出问题时把这张表截图发我。'));
+    let swTxt = '未注册';
+    try {
+      if (navigator.serviceWorker) {
+        swTxt = navigator.serviceWorker.controller ? '已接管（controller 在）' : '已注册，但当前页还没被接管';
+      }
+    } catch (e) { swTxt = '拿不到：' + e.message; }
+    const mode = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ? '独立 App 窗口' : '浏览器标签页';
+    const rows = [
+      ['页面版本', (document.querySelector('.foot') && document.querySelector('.foot').textContent.match(/版本\s*(\S+)/) || [])[1] || '未知'],
+      ['Service Worker', swTxt],
+      ['显示模式', mode],
+      ['本地存储可用', storageOK() ? '可以' : '被禁用 / 写不进去'],
+      ['localStorage 里的上次工具', lsGet(LK.last, '（空）')],
+      ['cookie 里的上次工具', ckGet('ttlast') || '（空）'],
+      ['有记录的工具数', String(tools.filter(x => lsGet(LK.hs(x.id), []).length).length)],
+      ['当前地址', location.href.replace(/^https?:\/\/[^/]+/, '')]
+    ];
+    const box = el('div', 'body');
+    box.append(table(['项', '值'], rows, [0, 1]));
+    const again = btn('刷新这个页面', () => location.reload(), 'primary');
+    const back = btn('回上次的工具', () => {
+      const last = lsGet(LK.last, '') || ckGet('ttlast');
+      location.hash = '#' + (last || tools[0].id);
+    }, 'ghost');
+    box.append(btns(again, back), note('判断标准：能跳回 = 「localStorage 里的上次工具」有值。若这项是空的，多半是浏览器清过存储（iOS 长期不用会清），这时 cookie 兜底也一起被清是正常的，用「导出全部工具」留备份。'));
+    pane.append(box);
+    document.title = '还原自检 · 小网页集工具箱';
   }
 
   function start() {
