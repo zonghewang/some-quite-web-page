@@ -1267,6 +1267,48 @@
           + '。度.分秒是「度.分分秒秒」：<code>116.232760</code> ＝ 116°23′27.60″。'));
       }
 
+      /* 把批量角度换算的结果送进上方坐标批量框：一行两个角度（经度,纬度）直接成点；
+         全是单值时按行序两两配对（前一个经度、后一个纬度） */
+      function toCoord(btnEl) {
+        if (inKind.sel.value === 'xy') {
+          TT.flash(btnEl, '上面是平面坐标输入，角度填不进去');
+          return;
+        }
+        const groups = [];
+        bIn.ta.value.split(/\r?\n/).forEach((line, i) => {
+          const t = line.trim();
+          if (!t) return;
+          const cells = t.split(/[,，;\t]+/).map(c => c.trim()).filter(c => c !== '');
+          if (!cells.length) return;
+          let name = 'P' + (i + 1);
+          if (/[A-Za-z_\u4e00-\u9fa5]/.test(cells[0])) name = cells.shift();
+          const vs = [];
+          cells.forEach(c => { const v = one(c); if (isFinite(v)) vs.push(v); });
+          groups.push({ name, vs });
+        });
+
+        const pts = [], singles = [];
+        groups.forEach(g => {
+          if (g.vs.length >= 2) pts.push([g.name, g.vs[0], g.vs[1]]);
+          else if (g.vs.length === 1) singles.push(g);
+        });
+        for (let i = 0; i + 1 < singles.length; i += 2) {
+          pts.push([singles[i].name, singles[i].vs[0], singles[i + 1].vs[0]]);
+        }
+        if (!pts.length) { TT.flash(btnEl, '没有可用的角度，先点「换算」'); return; }
+
+        const useDms = inKind.sel.value === 'dms';
+        const f = v => (useDms ? partsToDms(ddToParts(v)) : fmtAngle(v));
+        const add = pts.map(p => p[0] + ',' + f(p[1]) + ',' + f(p[2])).join('\n');
+        inp.ta.value = (inp.ta.value.replace(/\s+$/, '') + '\n' + add).trim();
+        run();
+        const odd = singles.length % 2 === 1;
+        TT.flash(btnEl, '已添加 ' + pts.length + ' 个点' + (odd ? '（最后一行没配对，已跳过）' : ''));
+        info.append(note('已从批量角度送 ' + pts.length + ' 个点到上面的坐标框'
+          + (odd ? '；最后一行是单个角度，配不成点，已跳过' : '')
+          + (useDms ? '（按度分秒写法写入）' : '（按十进制度写入）') + '，直接点「批量转换」即可。'));
+      }
+
       async function importDegCSV(file) {
         const text = await file.text();
         const lines = text.split(/\r?\n/).filter(l => l.trim() && !/^\s*#/.test(l));
@@ -1300,9 +1342,10 @@
       bKindSel.sel.addEventListener('change', runBatch);
 
       const batchWrap = el('div');
-      batchWrap.append(TT.lab('批量角度换算（一行一个角度；支持导入 CSV、导出 CSV）'),
+      batchWrap.append(TT.lab('批量角度换算（一行一个角度，也可一行「点名,经度,纬度」；算完可一键加到上方坐标框）'),
         bKindSel, row(bIn), btns(btn('换算', runBatch, 'primary'),
-          btn('导入 CSV', () => bFile.click(), 'ghost'),
+          btn('→ 加到上方坐标框', function () { toCoord(this); }, 'ghost'),
+          btn('导入角度 CSV', () => bFile.click(), 'ghost'),
           btn('导出 CSV', () => {
             if (!bOut.ta.value.trim()) { bInfo.append(note('还没有结果，先点「换算」。')); return; }
             TT.download('度分秒换算.csv',
