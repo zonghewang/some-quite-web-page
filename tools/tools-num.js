@@ -593,6 +593,35 @@
   function fmtAngle(v) {
     return v.toFixed(9).replace(/0+$/, '').replace(/\.$/, '');
   }
+  /** 宽松解析：十进制度、度分秒（116°23′27.6″ / 116 23 27.6 / 116:23:27.6）、带半球字母都认 */
+  function parseAngleToDeg(str) {
+    const t = String(str).trim();
+    if (!t) return NaN;
+    let sign = 1;
+    const h = t.match(/[NSEWnsew南北东西]/);
+    if (h && /[SWsw西南]/.test(h[0])) sign = -1;
+    const dmsy = /[°′″'"度分秒]/.test(t) || /[:：]/.test(t) || /^\s*-?\d+(\.\d+)?\s+\d/.test(t);
+    if (dmsy) {
+      const body = t.replace(/[NSEWnsew南北东西]/g, '')
+        .replace(/[°度]/g, ' ').replace(/[′'分]/g, ' ').replace(/[″"秒]/g, ' ')
+        .replace(/[:：]/g, ' ').trim();
+      const p = body.split(/\s+/).filter(Boolean).map(Number);
+      if (!p.length || p.some(n => !isFinite(n))) return NaN;
+      const v = Math.abs(p[0] || 0) + (p[1] || 0) / 60 + (p[2] || 0) / 3600;
+      return sign * ((p[0] || 0) < 0 ? -v : v);
+    }
+    const v = parseFloat(t);
+    if (!isFinite(v)) return NaN;
+    return h ? sign * Math.abs(v) : v;
+  }
+
+  /** 度分：116°23.4600′ */
+  function toDM(v) {
+    const sg = v < 0 ? '-' : '';
+    const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60;
+    return sg + d + '°' + m.toFixed(4) + '′';
+  }
+
   function toDMS(v) {
     const sign = v < 0 ? '-' : '';
     let a = Math.abs(v);
@@ -920,6 +949,100 @@
           : '')));
     }
 
+    /* 度分秒 / 度.分秒 ↔ 十进制度 小面板：给批量输入配套，三种写法互转 */
+    function dmsPanel() {
+      const fmtSel = selectField('这两个角度的写法', [
+        { value: 'auto', label: '自动识别（带 ° ′ ″ 就是度分秒，否则当十进制度）' },
+        { value: 'dd', label: '十进制度（116.391）' },
+        { value: 'dms', label: '度分秒（116°23′27.6″）' },
+        { value: 'dmss', label: '度.分秒（116.232760，测量/CAD 写法）' }
+      ], 'auto');
+      const lonIn = textField('经度', '116°23′27.6″ 或 116.391 或 116.232760', '116°23′27.6″');
+      const latIn = textField('纬度', '39°54′25.2″ 或 39.907 或 39.542520', '39°54′25.2″');
+      const box = el('div');
+
+      /* 按选定写法解析；解析不动时再按其余写法兜底，不抛错 */
+      function one(text) {
+        const t = String(text).trim();
+        if (!t) return NaN;
+        const looksDms = /[°′″'"度分秒:：]/.test(t);
+        const kind = fmtSel.sel.value;
+        const tries = kind === 'auto' ? [looksDms ? 'dms' : 'dd', looksDms ? 'dd' : 'dms', 'dmss']
+          : [kind, looksDms ? 'dms' : 'dd', 'dmss'];
+        for (const k of tries) {
+          try {
+            const v = parseDeg(t, k);
+            if (isFinite(v)) return v;
+          } catch (e) { /* 换一种写法再试 */ }
+        }
+        return NaN;
+      }
+
+      function triple(v) {
+        if (!isFinite(v)) return ['读不出', '—', '—'];
+        const parts = ddToParts(v);
+        return [fmtAngle(v), partsToDms(parts), partsToDmss(parts)];
+      }
+
+      function runPanel() {
+        const lon = one(lonIn.input.value), lat = one(latIn.input.value);
+        const a = triple(lon), b = triple(lat);
+        box.textContent = '';
+        box.append(table(['', '十进制度', '度分秒', '度.分秒'],
+          [['经度', a[0], a[1], a[2]], ['纬度', b[0], b[1], b[2]]], [1, 2, 3]));
+        if (isFinite(lon) && isFinite(lat)) {
+          box.append(note('弧度：经 ' + (lon * Math.PI / 180).toFixed(9) + '，纬 ' + (lat * Math.PI / 180).toFixed(9)
+            + '　·　批量行：<code>' + fmtAngle(lon) + ',' + fmtAngle(lat) + '</code>'));
+        } else {
+          box.append(note('有值读不出来：带 ° ′ ″ 的写成 <code>116°23′27.6″</code>；'
+            + '度.分秒是「度.分分秒秒」，<code>116.232760</code> = 116°23′27.60″；'
+            + '写成十进制度就直接填 <code>116.391</code>。'));
+        }
+      }
+
+      function toBatch(btnEl) {
+        const lon = one(lonIn.input.value), lat = one(latIn.input.value);
+        if (!isFinite(lon) || !isFinite(lat)) { TT.flash(btnEl, '先填两个角度'); return; }
+        const line = 'P' + (inp.ta.value.trim() ? (inp.ta.value.trim().split(/\r?\n/).length + 1) : 1)
+          + ',' + fmtAngle(lon) + ',' + fmtAngle(lat);
+        inp.ta.value = (inp.ta.value.replace(/\s+$/, '') + '\n' + line).trim();
+        runPanel();
+        run();
+        TT.flash(btnEl, '已填入');
+      }
+
+      function norm(kind, btnEl) {
+        const lon = one(lonIn.input.value), lat = one(latIn.input.value);
+        if (!isFinite(lon) || !isFinite(lat)) { TT.flash(btnEl, '先填两个角度'); return; }
+        const f = kind === 'dd' ? (v => fmtAngle(v))
+          : kind === 'dmss' ? (v => partsToDmss(ddToParts(v)))
+            : (v => partsToDms(ddToParts(v)));
+        lonIn.input.value = f(lon);
+        latIn.input.value = f(lat);
+        runPanel();
+      }
+
+      [lonIn.input, latIn.input].forEach(i => i.addEventListener('input', runPanel));
+      fmtSel.sel.addEventListener('change', runPanel);
+
+      const wrap = el('div');
+      wrap.append(fmtSel, row(lonIn, latIn),
+        btns(btn('整成度分秒', function () { norm('dms', this); }, 'ghost'),
+          btn('整成度.分秒', function () { norm('dmss', this); }, 'ghost'),
+          btn('整成十进制度', function () { norm('dd', this); }, 'ghost'),
+          btn('填入批量框', function () { toBatch(this); }, 'ghost'),
+          copyBtn(() => {
+            const lon = one(lonIn.input.value), lat = one(latIn.input.value);
+            if (!isFinite(lon) || !isFinite(lat)) return '';
+            return fmtAngle(lon) + ',' + fmtAngle(lat) + '\n'
+              + partsToDms(ddToParts(lon)) + ',' + partsToDms(ddToParts(lat)) + '\n'
+              + partsToDmss(ddToParts(lon)) + ',' + partsToDmss(ddToParts(lat));
+          })),
+        box);
+      runPanel();
+      return wrap;
+    }
+
     /* 导出 Shapefile（点图层，打包成 zip） */
     function exportSHP(b) {
       if (!lastPts.length) { TT.flash(b, '先转出点再导出'); return; }
@@ -985,6 +1108,9 @@
         btn('下载 CSV', () => TT.download('坐标转换.csv', out.ta.value.replace(/\t/g, ','), 'text/csv;charset=utf-8'), 'ghost'),
         btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
       row(inp), out, info,
+      el('div', 'sep'),
+      TT.lab('度分秒 / 度.分秒 ↔ 十进制度（三种写法互转，也能一键填进上面的批量框）'),
+      dmsPanel(),
       note('说明：<b>84 与 2000</b> 只差厘米级，可当同一套用；<b>54、80</b> 是不同椭球（克拉索夫斯基 / IAG75），要真正和 84/2000 对齐必须用当地七参数（向测绘部门要，一般一个市县一套），'
         + '本工具默认不编参数、也不假装能算。<br>旋转符号按 EPSG 位置矢量法（Position Vector），跟大多数测绘软件一致；若你的参数是坐标框架法，把 rx ry rz 三个符号反过来填。'
         + '<br>高斯投影按 k=1、Y 含 500 km 假东；3 度带中央子午线 = 3×带号，6 度带 = 6×带号−3。'
@@ -994,6 +1120,142 @@
         + '坐标按 Shapefile 规范写成 X=东、Y=北，和上面结果里「X 北 / Y 东」的显示顺序是相反的，不需要你自己换。')
     );
     sync();
+    run();
+  }
+
+  /* ---------- 度分秒换算 ---------- */
+  /* 三种写法互转：十进制度 / 度分秒 / 度.分秒（d.mmss，测量与 CAD 常用） */
+  const DMS_PAD = (n, w) => String(n).padStart(w, '0');
+
+  function ddToParts(deg) {
+    const sign = deg < 0 ? -1 : 1;
+    let a = Math.abs(deg);
+    let d = Math.floor(a);
+    let m = Math.floor((a - d) * 60 + 1e-12);
+    let s = ((a - d) * 60 - m) * 60;
+    /* 秒进位修正 */
+    s = Math.round(s * 100) / 100;
+    if (s >= 60) { s -= 60; m += 1; }
+    if (m >= 60) { m -= 60; d += 1; }
+    return { sign, d, m, s };
+  }
+
+  function partsToDd(p) {
+    return p.sign * (p.d + p.m / 60 + p.s / 3600);
+  }
+
+  function partsToDms(p) {
+    const ss = (Math.round(p.s * 100) / 100);
+    const ssStr = String(ss).replace(/\.?0+$/, '');
+    return (p.sign < 0 ? '-' : '') + p.d + '°' + DMS_PAD(p.m, 2) + '′' + DMS_PAD(ssStr.split('.')[0], 2)
+      + (ssStr.indexOf('.') >= 0 ? '.' + ssStr.split('.')[1] : '') + '″';
+  }
+
+  function partsToDmss(p) {
+    const ss = Math.round(p.s * 100) / 100;
+    const si = Math.floor(ss), sf = Math.round((ss - si) * 100);
+    return (p.sign < 0 ? '-' : '') + p.d + '.' + DMS_PAD(p.m, 2) + DMS_PAD(si, 2) + DMS_PAD(sf, 2);
+  }
+
+  /* 度.分秒（d.mmss）→ 度分秒：整数是度，后面每两位依次是分、秒，再往后是秒的小数 */
+  function dmssToParts(str) {
+    const t = String(str).trim();
+    const m = t.match(/^([NSEWnsew])?\s*([+-]?)(\d+)(?:\.(\d*))?\s*([NSEWnsew])?$/);
+    if (!m) throw new Error('读不出度.分秒：' + str);
+    const sign = (m[2] === '-' || /[SswWw]/.test(m[1] || '') || /[SswWw]/.test(m[5] || '')) ? -1 : 1;
+    const d = parseInt(m[3], 10);
+    let frac = (m[4] || '').padEnd(4, '0');
+    const mm = parseInt(frac.slice(0, 2), 10) || 0;
+    const ss = parseFloat(frac.slice(2, 4) + (frac.length > 4 ? '.' + frac.slice(4) : '')) || 0;
+    if (mm > 59) throw new Error('度数后面的「分」超了 60：' + mm + '（检查是不是写成了十进制度）');
+    if (ss >= 60) throw new Error('秒数超了 60：' + ss);
+    return { sign, d, m: mm, s: ss };
+  }
+
+  /* 度分秒文本 → 度分秒 */
+  function dmsTextToParts(str) {
+    const t = String(str);
+    const hemi = t.match(/[NSEWnsew]/);
+    const re = /([+-]?\d+(?:\.\d+)?)\s*[°度dD:：]\s*(\d+(?:\.\d+)?)?\s*[′'分mM]?\s*(\d+(?:\.\d+)?)?\s*[″"秒sS]?/;
+    const m = t.replace(/[NSEWnsew]/g, '').match(re);
+    if (!m) throw new Error('读不出度分秒：' + str);
+    let sign = 1;
+    if (/[SswWw]/.test(hemi ? hemi[0] : '') || parseFloat(m[1]) < 0) sign = -1;
+    const d = Math.abs(parseFloat(m[1]));
+    const mm = parseFloat(m[2]) || 0, ss = parseFloat(m[3]) || 0;
+    if (mm >= 60 || ss >= 60) throw new Error('分或秒超过 60，检查一下：' + str);
+    return { sign, d: Math.floor(d), m: Math.floor(mm), s: ss + (mm - Math.floor(mm)) * 60 };
+  }
+
+  function parseDeg(str, kind) {
+    if (kind === 'dd') {
+      const v = parseFloat(String(str).replace(/[NSEWnsew°度]/g, ''));
+      if (!isFinite(v)) throw new Error('读不出十进制度：' + str);
+      const neg = /[SswWw]/.test(String(str));
+      return neg ? -Math.abs(v) : v;
+    }
+    const parts = kind === 'dmss' ? dmssToParts(str) : dmsTextToParts(str);
+    return partsToDd(parts);
+  }
+
+  function dmsUI(root) {
+    const kindSel = selectField('输入格式', [
+      { value: 'dd', label: '十进制度（116.391）' },
+      { value: 'dms', label: '度分秒（116°23′27.6″）' },
+      { value: 'dmss', label: '度.分秒（116.232760，测量/CAD 写法）' }
+    ], 'dms');
+    const inp = area('批量输入（一行一个角度，可带点名）', '116°23′27.6″', 8);
+    inp.ta.value = 'P1,116°23′27.6″\nP2,39°54′25.2″\nP3,116.391';
+    const out = outArea('换算结果', 8);
+    const info = el('div');
+    const demo = el('div');
+
+    function run() {
+      const kind = kindSel.sel.value;
+      const rows = [];
+      const errs = [];
+      inp.ta.value.split(/\r?\n/).forEach((line, i) => {
+        const t = line.trim();
+        if (!t) return;
+        let name = 'P' + (i + 1), body = t;
+        const m = t.match(/^([A-Za-z\u4e00-\u9fa5_][\w\-\u4e00-\u9fa5]*)\s*[,，;\t]\s*(.+)$/);
+        if (m) { name = m[1]; body = m[2]; }
+        try {
+          const deg = parseDeg(body, kind);
+          const p = ddToParts(deg);
+          rows.push([name, partsToDms(p), fmt(deg), partsToDmss(p)]);
+        } catch (err) {
+          rows.push([name, '! ' + (err && err.message ? err.message : err), '', '']);
+          errs.push(name);
+        }
+      });
+      out.ta.value = rows.map(r => r[0] + '\t' + r[1] + '\t' + r[2] + '\t' + r[3]).join('\n');
+      info.textContent = '';
+      info.append(note('共 ' + rows.length + ' 行' + (errs.length ? '，' + errs.length + ' 行有问题（结果里带叹号）' : '') + '。'
+        + '度.分秒的写法是「度.分分秒秒」：116.232760 就是 116°23′27.60″，不是 116.23276 度。'));
+      /* 首行做示范 */
+      demo.textContent = '';
+      if (rows.length && rows[0][1].charAt(0) !== '!') {
+        demo.append(el('div', 'field').appendChild(el('label', 'lab', '第一行')),
+          (() => {
+            const box = el('div', 'field');
+            box.append(el('div', 'big', rows[0][1]), el('span', 'pill', '十进制度 ' + rows[0][2] + '　·　度.分秒 ' + rows[0][3]));
+            return box;
+          })());
+      }
+    }
+
+    [kindSel.sel].forEach(s2 => s2.addEventListener('change', run));
+    inp.ta.addEventListener('input', run);
+
+    root.append(
+      kindSel, row(inp), btns(btn('换算', run, 'primary'),
+        copyBtn(() => out.ta.value),
+        btn('下载 CSV', () => TT.download('度分秒换算.csv', out.ta.value.replace(/\t/g, ','), 'text/csv;charset=utf-8'), 'ghost')),
+      out, info, demo,
+      note('三种写法对照：<code>116°23′27.6″</code> ＝ <code>116.3909999</code> ＝ <code>116.232760</code>。<br>'
+        + '批量结果按「点名 / 度分秒 / 十进制度 / 度.分秒」四列输出，复制或下载 CSV 后可以直接贴进 Excel。')
+    );
     run();
   }
 
@@ -1281,6 +1543,12 @@
       ui: unitConvertUI
     },
     {
+      id: 'dms', cat: '数值与单位', icon: '🧭', title: '度分秒换算',
+      desc: '十进制度、度分秒、度.分秒（d.mmss）三种写法批量互转，带点名，可导出 CSV。',
+      kw: 'dms 度分秒 角度 度数 十进制度 度.分秒 dmss 测量 cad 经纬度 换算 经纬 度分秒转度 度转度分秒 批量',
+      ui: dmsUI
+    },
+    {
       id: 'capacity', cat: '数值与单位', icon: '🏭', title: '规模核算',
       desc: '填一个设计规模（每天的 / 每月的 / 每年的），直接出日、月、年三档总量，吨与千吨/万吨、方与千立/万立一并列出。',
       kw: 'capacity 规模 核算 产能 产量 设计规模 日规模 总量 每日 每月 每年 万吨 万立 千吨 千立 倒推 报表',
@@ -1300,8 +1568,8 @@
     },
     {
       id: 'coord', cat: '数值与单位', icon: '🌐', title: '坐标系互转',
-      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面坐标双向，支持三参数、七参数，可导出 SHP（zip 含 shp/shx/dbf/prj）。',
-      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线 shp shapefile 矢量 导出 图层 arcgis qgis',
+      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面双向；内置度分秒、度.分秒 ↔ 十进制度互转，可导出 SHP。',
+      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线 shp shapefile 矢量 导出 图层 arcgis qgis 度分秒 dms 十进制度 度 分 秒 角度 换算',
       ui: coordUI
     },
     {
