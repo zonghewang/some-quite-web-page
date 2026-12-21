@@ -830,7 +830,444 @@
     draw();
   }
 
+
+  /* ---------- 节假日与工作日 ---------- */
+  /* 内置表只放已由国务院办公厅公布的 2025 年，其余年份请自己粘到编辑框里核对 */
+  const HOLI_2025 = [
+    ['2025-01-01~2025-01-01', '元旦'],
+    ['2025-01-28~2025-02-04', '春节'],
+    ['!2025-01-26', '春节前补班'],
+    ['!2025-02-08', '春节后补班'],
+    ['2025-04-04~2025-04-06', '清明'],
+    ['2025-05-01~2025-05-05', '劳动节'],
+    ['!2025-04-27', '劳动节补班'],
+    ['2025-05-31~2025-06-02', '端午'],
+    ['2025-10-01~2025-10-08', '国庆 + 中秋'],
+    ['!2025-09-28', '国庆前补班'],
+    ['!2025-10-11', '国庆后补班']
+  ].map(x => x[0] + ' ' + x[1]).join('\n');
+
+  function holidayUI(root) {
+    const tbl = area('节假日表（一行一条；! 开头表示调休上班；日期用 2025-01-28~2025-02-04）', '', 8);
+    tbl.ta.value = HOLI_2025;
+    const useTbl = selectField('怎么算', [
+      { value: 'tbl', label: '按下面这张表（含调休）' },
+      { value: 'weekend', label: '只算周末（不管法定节假日）' }
+    ], 'tbl');
+    const dIn = textField('基准日期', '', '');
+    const nIn = textField('往后几个工作日（负数=往前）', '10', '10', 'number');
+    const aIn = textField('区间开始', '', '');
+    const bIn = textField('区间结束', '', '');
+    const out = el('div');
+    const info = el('p', 'note');
+
+    const pad = n => String(n).padStart(2, '0');
+    const fmt = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    const parseD = s => {
+      const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(String(s).trim());
+      return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+    };
+    const today = new Date();
+    dIn.input.value = fmt(today);
+    aIn.input.value = fmt(today);
+    bIn.input.value = fmt(new Date(today.getFullYear(), today.getMonth() + 1, today.getDate()));
+
+    function parseTable() {
+      const off = new Set(), work = new Set(), names = new Map();
+      tbl.ta.value.split(/\n/).forEach(line => {
+        const s = line.trim();
+        if (!s) return;
+        const forced = s.startsWith('!');
+        const body = forced ? s.slice(1).trim() : s;
+        const name = (body.split(/\s+/)[1] || '');
+        const seg = body.split(/\s+/)[0];
+        const m = seg.split(/[~～]/);
+        const a = parseD(m[0]);
+        if (!a) return;
+        const b = m[1] ? parseD(m[1]) : a;
+        if (!b) return;
+        for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) {
+          const key = fmt(d);
+          if (forced) work.add(key);
+          else { off.add(key); if (name) names.set(key, name); }
+        }
+      });
+      return { off, work, names };
+    }
+
+    function isWorkday(d, T) {
+      const key = fmt(d);
+      if (useTbl.sel.value === 'weekend') {
+        const w = d.getDay();
+        return w !== 0 && w !== 6;
+      }
+      if (T.work.has(key)) return true;
+      if (T.off.has(key)) return false;
+      const w = d.getDay();
+      return w !== 0 && w !== 6;
+    }
+
+    function addWorkdays(from, n, T) {
+      const d = new Date(from);
+      let step = n >= 0 ? 1 : -1;
+      let left = Math.abs(n), guard = 0;
+      while (left > 0 && guard++ < 20000) {
+        d.setDate(d.getDate() + step);
+        if (isWorkday(d, T)) left--;
+      }
+      return d;
+    }
+
+    function countBetween(a, b, T) {
+      let n = 0, guard = 0;
+      const d = new Date(a);
+      while (d <= b && guard++ < 20000) {
+        if (isWorkday(d, T)) n++;
+        d.setDate(d.getDate() + 1);
+      }
+      return n;
+    }
+
+    function run() {
+      const T = parseTable();
+      const d0 = parseD(dIn.input.value) || new Date();
+      const n = parseInt(nIn.input.value, 10) || 0;
+      const res = addWorkdays(d0, n, T);
+      const a = parseD(aIn.input.value), b = parseD(bIn.input.value);
+      const rows = [
+        ['基准日', fmt(d0) + '（' + '日一二三四五六'[d0.getDay()] + '）' + (isWorkday(d0, T) ? '　工作日' : '　休息日')],
+        [n >= 0 ? '往后 ' + n + ' 个工作日' : '往前 ' + (-n) + ' 个工作日', fmt(res) + '（' + '日一二三四五六'[res.getDay()] + '）'],
+        ['自然日差', Math.round((res - d0) / 86400000) + ' 天'],
+        ['今天', fmt(new Date()) + '（' + '日一二三四五六'[new Date().getDay()] + '）' + (isWorkday(new Date(), T) ? '　上班' : '　休息')]
+      ];
+      if (a && b && a <= b) {
+        rows.push(['区间 [' + fmt(a) + ' ~ ' + fmt(b) + ']', countBetween(a, b, T) + ' 个工作日 / 共 ' + (Math.round((b - a) / 86400000) + 1) + ' 天']);
+      }
+      /* 下一个节假日 */
+      let nextName = '', nextDay = null;
+      if (useTbl.sel.value === 'tbl') {
+        for (let i = 0; i < 400 && !nextDay; i++) {
+          const d = new Date();
+          d.setDate(d.getDate() + i);
+          const key = fmt(d);
+          if (T.off.has(key)) { nextDay = d; nextName = T.names.get(key) || '节假日'; }
+        }
+      }
+      if (nextDay) rows.push(['下一个节假日', nextName + '　' + fmt(nextDay) + '（还有 ' + Math.round((nextDay - new Date(new Date().toDateString())) / 86400000) + ' 天）']);
+      out.textContent = '';
+      out.append(table(['项目', '结果'], rows, [0, 1]));
+      info.textContent = useTbl.sel.value === 'tbl'
+        ? '按表里有 ' + T.off.size + ' 天放假、' + T.work.size + ' 天补班在算'
+        : '只用周末规则，调休和法定节假日都没算进去';
+    }
+
+    [dIn.input, nIn.input, aIn.input, bIn.input].forEach(x => x.addEventListener('input', run));
+    [useTbl.sel].forEach(x => x.addEventListener('change', run));
+    tbl.ta.addEventListener('input', () => { clearTimeout(run._t); run._t = setTimeout(run, 300); });
+
+    const btnLoad = btn('载入 2025 年表', () => { tbl.ta.value = HOLI_2025; run(); }, 'ghost');
+
+    root.append(row(dIn, nIn), row(aIn, bIn), row(useTbl), out, info,
+      el('div', 'sep'), TT.lab('节假日表（可直接改 / 粘新的年份进来）'), tbl, btns(btnLoad),
+      note('内置的只有 <b>2025 年</b>（国务院办公厅公布的那份），2026 及以后请照官方通知粘进来——我不替未来编日期。<br>'
+        + '格式很松：<code>2026-02-15~2026-02-22 春节</code> 表示这段放假；<code>!2026-02-14 补班</code> 表示这天要上班（调休）。行尾的中文名会用在「下一个节假日」里。<br>'
+        + '常见用法：算出「今天起 20 个工作日后的到期日」、算工期跨了几个工作日、判断某个日期是不是上班日。'));
+    run();
+  }
+
+  /* ---------- 身份证 / 银行卡校验 ---------- */
+  const ID_PROV = {
+    11: '北京', 12: '天津', 13: '河北', 14: '山西', 15: '内蒙古', 21: '辽宁', 22: '吉林', 23: '黑龙江',
+    31: '上海', 32: '江苏', 33: '浙江', 34: '安徽', 35: '福建', 36: '江西', 37: '山东', 41: '河南',
+    42: '湖北', 43: '湖南', 44: '广东', 45: '广西', 46: '海南', 50: '重庆', 51: '四川', 52: '贵州',
+    53: '云南', 54: '西藏', 61: '陕西', 62: '甘肃', 63: '青海', 64: '宁夏', 65: '新疆', 71: '台湾',
+    81: '香港', 82: '澳门', 91: '国外'
+  };
+  const CARD_ORG = [
+    [/^4/, 'Visa 维萨'], [/^5[1-5]/, 'MasterCard 万事达'], [/^2(2[2-9]|[3-6]\d|7[01]|720)/, 'MasterCard（新号段 2221–2720）'],
+    [/^62|^60/, '银联 UnionPay'], [/^3[47]/, 'American Express 运通'], [/^35(2[89]|[3-8]\d)/, 'JCB'],
+    [/^6011|^65|^64[4-9]/, 'Discover'], [/^3(0[0-5]|[68]\d)/, 'Diners Club 大来']
+  ];
+
+  function idcardUI(root) {
+    const one = textField('单个号码（身份证 15/18 位，或银行卡号）', '11010519491231002X', '11010519491231002X');
+    const batch = area('批量校验（每行一个，混着身份证和银行卡也行）', '11010519491231002X\n6222020200012345678', 6);
+    const out = el('div');
+    const info = el('p', 'note');
+
+    function luhn(num) {
+      let sum = 0, alt = false;
+      for (let i = num.length - 1; i >= 0; i--) {
+        let d = +num[i];
+        if (alt) { d *= 2; if (d > 9) d -= 9; }
+        sum += d;
+        alt = !alt;
+      }
+      return sum % 10 === 0;
+    }
+    const W = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+    const CHK = '10X98765432';
+
+    function checkId(raw) {
+      let s = String(raw).trim().toUpperCase().replace(/\s/g, '');
+      const rows = [];
+      let ok = true;
+      if (s.length === 15) {
+        if (!/^\d{15}$/.test(s)) return { ok: false, rows: [['格式', '15 位身份证必须是纯数字']] };
+        const y = '19' + s.slice(6, 8), m = s.slice(8, 10), d = s.slice(10, 12);
+        let sum = 0;
+        const base = s.slice(0, 6) + y + m + d + s.slice(12);
+        for (let i = 0; i < 17; i++) sum += (+base[i]) * W[i];
+        const up = base + CHK[sum % 11];
+        rows.push(['类型', '15 位旧号 → 已升级为 18 位：' + up]);
+        s = up;
+      }
+      if (s.length !== 18) return { ok: false, rows: [['长度', '身份证应为 18 位（15 位旧号也能识别），当前 ' + s.length + ' 位']] };
+      if (!/^\d{17}[\dX]$/.test(s)) return { ok: false, rows: [['格式', '前 17 位数字 + 末位数字或 X']] };
+      let sum = 0;
+      for (let i = 0; i < 17; i++) sum += (+s[i]) * W[i];
+      const chk = CHK[sum % 11];
+      ok = chk === s[17];
+      const prov = ID_PROV[s.slice(0, 2)] || '未知';
+      const y = +s.slice(6, 10), m = +s.slice(10, 12), d = +s.slice(12, 14);
+      const dt = new Date(y, m - 1, d);
+      const dateOk = dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+      let age = '';
+      if (dateOk) {
+        const now = new Date();
+        age = now.getFullYear() - y - ((now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) ? 1 : 0);
+      }
+      rows.push(['校验位', ok ? '✓ 正确（第 18 位应为 ' + chk + '）' : '✗ 错误（按前 17 位算应是 ' + chk + '，实际 ' + s[17] + '）']);
+      rows.push(['省级归属', prov + '（' + s.slice(0, 2) + '）']);
+      rows.push(['出生日期', dateOk ? (y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') + '，' + age + ' 岁') : '✗ 日期不合法']);
+      rows.push(['性别', (+s[16] % 2 ? '男' : '女')]);
+      rows.push(['顺序码', s.slice(14, 17)]);
+      return { ok, rows };
+    }
+
+    function checkCard(raw) {
+      const s = String(raw).replace(/[\s-]/g, '');
+      const rows = [];
+      if (!/^\d{12,19}$/.test(s)) return { ok: false, rows: [['格式', '银行卡应为 12–19 位数字']] };
+      const pas = luhn(s);
+      const org = (CARD_ORG.find(x => x[0].test(s)) || [null, '未识别的卡组织（可能是地方行或虚拟号段）'])[1];
+      rows.push(['类型', '银行卡　' + org]);
+      rows.push(['Luhn 校验', pas ? '✓ 通过（校验位算法正确）' : '✗ 不通过（多半是抄错了某一位）']);
+      rows.push(['长度', s.length + ' 位']);
+      rows.push(['BIN（前 6 位）', s.slice(0, 6)]);
+      return { ok: pas, rows };
+    }
+
+    function kind(raw) {
+      const s = String(raw).replace(/[\s-]/g, '');
+      if (s.length === 18 || s.length === 15) return 'id';
+      if (/^\d{12,19}$/.test(s)) return 'card';
+      return 'unknown';
+    }
+
+    function oneRun() {
+      const v = one.input.value.trim();
+      out.textContent = '';
+      if (!v) { info.textContent = '填一个号码，自动判断是身份证还是银行卡'; return; }
+      const k = kind(v);
+      const r = k === 'id' ? checkId(v) : k === 'card' ? checkCard(v) : { ok: false, rows: [['格式', '既不像身份证（15/18 位）也不像银行卡（12–19 位数字）']] };
+      out.append(table(['项目', '结果'], r.rows, [0, 1]));
+      info.textContent = (k === 'id' ? '身份证' : k === 'card' ? '银行卡' : '未知类型') + '　校验' + (r.ok ? '通过' : '未通过');
+    }
+
+    function batchRun() {
+      const lines = batch.ta.value.split(/\n/).map(s => s.trim()).filter(Boolean);
+      out.textContent = '';
+      if (!lines.length) return;
+      const rows = lines.map((l, i) => {
+        const k = kind(l);
+        const r = k === 'id' ? checkId(l) : k === 'card' ? checkCard(l) : { ok: false, rows: [] };
+        const provRow = r.rows.find(x => x[0] === '省级归属');
+        return [String(i + 1), l, k === 'id' ? '身份证' : k === 'card' ? '银行卡' : '未知', r.ok ? '✓' : '✗', provRow ? provRow[1] : ''];
+      });
+      out.append(table(['#', '号码', '类型', '校验', '归属'], rows, [0, 1, 2, 3]));
+      const bad = rows.filter(r => r[3] === '✗').length;
+      info.textContent = lines.length + ' 条，通过 ' + (lines.length - bad) + ' 条' + (bad ? '，不通过 ' + bad + ' 条（列表里 ✗ 那些）' : '');
+    }
+
+    one.input.addEventListener('input', () => { clearTimeout(oneRun._t); oneRun._t = setTimeout(oneRun, 200); });
+    batch.ta.addEventListener('input', () => { clearTimeout(batchRun._t); batchRun._t = setTimeout(batchRun, 300); });
+
+    root.append(row(one), out, info, el('div', 'sep'), TT.lab('批量校验'),
+      batch, btns(btn('开始批量校验', batchRun, 'primary')),
+      note('身份证只做<b>格式与校验位</b>的数学校验：能验出「抄错一位」，但验不出这个号在公安库里是否真实存在。'
+        + '归属只到省级（精确到县区需要完整的行政区划代码表，几十万条，不适合塞进单文件）。<br>'
+        + '15 位旧号会自动升级成 18 位并给出结果；末位 X 大小写都认。<br>'
+        + '银行卡用 Luhn 模 10 校验 + 卡组织 BIN 前缀识别，同样只能证明「号段和校验位像真的」，不能证明卡有效——验卡要连银行。<br>'
+        + '所有计算都在本地，不联网、不上传，放心粘。'));
+    oneRun();
+  }
+
+  /* ---------- JSON 转实体类 ---------- */
+  function json2codeUI(root) {
+    const src = area('JSON（对象或数组都行）', '{"id":1,"name":"张工","tags":["a","b"],"addr":{"city":"北京","zip":100000}}', 10);
+    src.ta.value = JSON.stringify({
+      id: 1, name: '张工', active: true, score: 98.5, tags: ['a', 'b'],
+      addr: { city: '北京', zip: 100000, geo: { lat: 39.9, lng: 116.4 } },
+      orders: [{ no: 'A1', amount: 12.5 }]
+    }, null, 2);
+    const lang = selectField('生成目标', [
+      { value: 'ts', label: 'TypeScript interface' },
+      { value: 'go', label: 'Go struct' },
+      { value: 'java', label: 'Java POJO' },
+      { value: 'py', label: 'Python dataclass' }
+    ], 'ts');
+    const nameIn = textField('根类型名', 'Root', 'Root');
+    const optChk = el('input');
+    optChk.type = 'checkbox';
+    const out = outArea('生成结果', 16);
+    const info = el('p', 'note');
+
+    function typeOf(v, key) {
+      if (v === null) return 'null';
+      if (Array.isArray(v)) {
+        const inner = [...new Set(v.map(x => typeOf(x, key)))];
+        return { arr: inner.length === 1 ? inner[0] : { union: inner } };
+      }
+      if (typeof v === 'object') return { obj: v };
+      if (typeof v === 'number') return Number.isInteger(v) ? 'number' : 'number';
+      if (typeof v === 'string') return 'string';
+      if (typeof v === 'boolean') return 'boolean';
+      return 'any';
+    }
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const isIdent = s => /^[A-Za-z_$][\w$]*$/.test(s);
+
+    function build(obj, rootName, acc, pathKey) {
+      const iface = { name: rootName, fields: [] };
+      Object.keys(obj).forEach(k => {
+        const t = typeOf(obj[k], k);
+        if (t && t.obj) {
+          const childName = rootName + cap(isIdent(k) ? k.replace(/[^\w]/g, '_') : 'Item');
+          build(t.obj, childName, acc, k);
+          iface.fields.push({ name: k, type: { ref: childName } });
+        } else if (t && t.arr) {
+          let inner = t.arr;
+          if (inner && inner.obj) {
+            const childName = rootName + cap(isIdent(k) ? k.replace(/[^\w]/g, '_') : 'Item') + 'Item';
+            build(inner.obj, childName, acc, k);
+            inner = { ref: childName };
+          } else if (inner && inner.union) {
+            inner = { union: inner.union.map(u => (u && u.obj) ? 'object' : u) };
+          }
+          iface.fields.push({ name: k, type: { arr: inner } });
+        } else iface.fields.push({ name: k, type: t });
+      });
+      acc.unshift(iface);
+      return acc;
+    }
+
+    function tsType(t) {
+      if (typeof t === 'string') return t === 'null' ? 'null' : t;
+      if (t.ref) return t.ref;
+      if (t.arr) return tsType(t.arr) + '[]';
+      if (t.union) return t.union.map(tsType).join(' | ');
+      return 'any';
+    }
+
+    function genTS(obj, rootName) {
+      const ifaces = build(obj, rootName, [], '');
+      return ifaces.map(it => {
+        const body = it.fields.map(f => {
+          const t = tsType(f.type);
+          const opt = optChk.checked && t.includes('null') ? '?' : '';
+          return '  ' + (isIdent(f.name) ? f.name : JSON.stringify(f.name)) + opt + ': ' + t.replace(' | null', opt ? '' : ' | null') + ';';
+        }).join('\n');
+        return 'export interface ' + it.name + ' {\n' + body + '\n}';
+      }).join('\n\n');
+    }
+
+    function genGo(obj, rootName) {
+      const ifaces = build(obj, rootName, [], '');
+      const goType = t => {
+        if (typeof t === 'string') return { number: 'float64', string: 'string', boolean: 'bool', null: 'interface{}', any: 'interface{}' }[t] || 'interface{}';
+        if (t.ref) return t.ref;
+        if (t.arr) return '[]' + goType(t.arr);
+        if (t.union) return 'interface{}';
+        return 'interface{}';
+      };
+      return ifaces.map(it => {
+        const body = it.fields.map(f => {
+          const nm = cap(f.name.replace(/[^\w]/g, '_'));
+          const tag = f.name.toLowerCase();
+          return '\t' + nm + ' ' + goType(f.type) + ' `json:"' + tag + '"`';
+        }).join('\n');
+        return 'type ' + it.name + ' struct {\n' + body + '\n}';
+      }).join('\n\n');
+    }
+
+    function genJava(obj, rootName) {
+      const ifaces = build(obj, rootName, [], '');
+      const jType = t => {
+        if (typeof t === 'string') return { number: 'Double', string: 'String', boolean: 'Boolean', null: 'Object', any: 'Object' }[t] || 'Object';
+        if (t.ref) return t.ref;
+        if (t.arr) return 'List<' + jType(t.arr).replace('Double', 'Double').replace('String', 'String') + '>';
+        return 'Object';
+      };
+      return ifaces.map(it => {
+        const fields = it.fields.map(f => '    private ' + jType(f.type) + ' ' + f.name.replace(/[^\w]/g, '_') + ';').join('\n');
+        const getters = it.fields.map(f => {
+          const n = f.name.replace(/[^\w]/g, '_');
+          return '    public ' + jType(f.type) + ' get' + cap(n) + '() { return ' + n + '; }\n'
+            + '    public void set' + cap(n) + '(' + jType(f.type) + ' ' + n + ') { this.' + n + ' = ' + n + '; }';
+        }).join('\n');
+        return 'public class ' + it.name + ' {\n' + fields + '\n\n' + getters + '\n}';
+      }).join('\n\n');
+    }
+
+    function genPy(obj, rootName) {
+      const ifaces = build(obj, rootName, [], '');
+      const pType = t => {
+        if (typeof t === 'string') return { number: 'float', string: 'str', boolean: 'bool', null: 'Optional[Any]', any: 'Any' }[t] || 'Any';
+        if (t.ref) return '"' + t.ref + '"';
+        if (t.arr) { const inner = pType(t.arr); return 'List[' + (inner === '"' + (t.arr.ref || '') + '"' ? 'Any' : inner) + ']'; }
+        return 'Any';
+      };
+      return 'from dataclasses import dataclass\nfrom typing import Any, List, Optional\n\n'
+        + ifaces.map(it => '@dataclass\nclass ' + it.name + ':\n'
+          + it.fields.map(f => '    ' + f.name.replace(/[^\w]/g, '_') + ': ' + pType(f.type)).join('\n')).join('\n\n\n');
+    }
+
+    function run() {
+      out.ta.value = '';
+      let obj;
+      try { obj = JSON.parse(src.ta.value); }
+      catch (e) { info.textContent = '⚠ JSON 解析失败：' + e.message; return; }
+      if (Array.isArray(obj)) obj = { items: obj };
+      if (!obj || typeof obj !== 'object') { info.textContent = '顶层得是对象或数组'; return; }
+      const name = (nameIn.input.value || 'Root').replace(/[^\w]/g, '') || 'Root';
+      const code = lang.sel.value === 'ts' ? genTS(obj, name)
+        : lang.sel.value === 'go' ? genGo(obj, name)
+          : lang.sel.value === 'java' ? genJava(obj, name) : genPy(obj, name);
+      out.ta.value = code;
+      const ifs = (code.match(/interface |struct \{|public class |^class /gm) || []).length;
+      info.textContent = '生成完成：' + ifs + ' 个类型，' + code.length + ' 字符';
+    }
+
+    src.ta.addEventListener('input', () => { clearTimeout(run._t); run._t = setTimeout(run, 300); });
+    [lang.sel].forEach(s => s.addEventListener('change', run));
+    [nameIn.input].forEach(i => i.addEventListener('input', run));
+    optChk.addEventListener('change', run);
+
+    root.append(src, row(lang, nameIn,
+      (() => { const l = el('label', 'lab'); l.append(optChk, document.createTextNode(' 可空字段用 ?')); return l; })()),
+      btns(btn('生成', run, 'primary'), copyBtn(() => out.ta.value)), out, info,
+      note('类型推导规则：数组按元素类型合并成 <code>T[]</code>（元素类型不一致就退成联合类型 / any），嵌套对象自动提成独立类型并以父名做前缀（<code>RootAddr</code>），'
+        + '数字统一给 number / float64 / Double（JSON 分不出 int 和 double）。<br>'
+        + 'Go 的 <code>json</code> tag 用的是小写原名；Java 生成的是带 getter/setter 的普通 POJO（不引 Lombok，粘进哪个项目都能编译）。<br>'
+        + '字段名里带空格或中文时，TS 会用引号包住键名，Go/Java 会把非法字符换成下划线。'));
+    run();
+  }
+
   TT.add([
+    { id: 'holiday', cat: '文本', icon: '📅', title: '节假日与工作日', desc: '内置 2025 年国务院放假与调休表，算 N 个工作日后的日期、区间工作日数；可粘新一年的表。', kw: '节假日 工作日 调休 放假 日历 到期日 工期 排期 2025 2026 补班', ui: holidayUI },
+    { id: 'idcard', cat: '文本', icon: '🆔', title: '身份证 / 银行卡校验', desc: '18 位校验位、生日性别归属，15 位自动升级；银行卡 Luhn + 卡组织识别，支持批量。', kw: '身份证 校验 银行卡 luhn 号码 验证 归属 性别 生日 批处理', ui: idcardUI },
+    { id: 'json2code', cat: '数据与格式', icon: '⌗', title: 'JSON 转实体类', desc: '一份 JSON 生成 TypeScript 接口、Go struct、Java POJO 或 Python dataclass。', kw: 'json 转 typescript go struct java pojo 实体类 代码生成 接口 类型', ui: json2codeUI },
     { id: 'sensitive', cat: '文本', icon: '🚩', title: '敏感词 / 违规词检测', desc: '广告法极限词、站外导流、医疗功效、金融承诺等八类词库，标红命中并一键打码、导出清单。', kw: '敏感词 违禁词 违规 极限词 广告法 审核 检测 文案 打码 小红书 抖音', ui: sensitiveUI },
     { id: 'xlsx-formula', cat: '数据与格式', icon: 'ƒ', title: 'Excel 公式速查', desc: '一百多条常用公式与操作，按中文需求搜，点一下复制。', kw: 'excel 公式 函数 vlookup sumifs 表格 速查 wps 拆分 查找 月供', ui: formulaUI },
     { id: 'srt', cat: '文本', icon: '🎬', title: '字幕 SRT / VTT', desc: '字幕时间轴整体平移、缩放，SRT / VTT / 纯文本 / CSV 互转，顺手体检重叠。', kw: 'srt vtt 字幕 时间轴 平移 校准 剪映 pr 转换 纯文本 导出', ui: srtUI },

@@ -4164,7 +4164,252 @@
     calcTax();
   }
 
+
+  /* ---------- CRC / 校验和 ---------- */
+  function crcUI(root) {
+    const data = area('数据', '粘文本，或切到 HEX 模式填 01 03 00 00 00 01', 5);
+    data.ta.value = '01 03 00 00 00 01';
+    const modeSel = selectField('输入格式', [
+      { value: 'hex', label: 'HEX 字节（空格可省略）' },
+      { value: 'text', label: '文本（按 UTF-8 取字节）' }
+    ], 'hex');
+    const swapChk = el('input');
+    swapChk.type = 'checkbox';
+    const out = el('div');
+    const info = el('p', 'note');
+
+    function bytesOf() {
+      const s = data.ta.value;
+      if (modeSel.sel.value === 'text') return new TextEncoder().encode(s);
+      const clean = s.replace(/0x/gi, '').replace(/[^0-9a-fA-F]/g, '');
+      const u8 = new Uint8Array(Math.floor(clean.length / 2));
+      for (let i = 0; i < u8.length; i++) u8[i] = parseInt(clean.substr(i * 2, 2), 16);
+      return u8;
+    }
+
+    function crc16Ref(u8, poly, init) {
+      let crc = init;
+      for (const b of u8) {
+        crc ^= b;
+        for (let i = 0; i < 8; i++) crc = (crc & 1) ? ((crc >> 1) ^ poly) : (crc >> 1);
+      }
+      return crc & 0xFFFF;
+    }
+    function crc16Msb(u8, poly, init) {
+      let crc = init;
+      for (const b of u8) {
+        crc ^= b << 8;
+        for (let i = 0; i < 8; i++) crc = (crc & 0x8000) ? ((crc << 1) ^ poly) : (crc << 1);
+        crc &= 0xFFFF;
+      }
+      return crc & 0xFFFF;
+    }
+    function crc32(u8) {
+      let c = 0xFFFFFFFF;
+      for (const b of u8) {
+        c ^= b;
+        for (let i = 0; i < 8; i++) c = (c & 1) ? ((c >>> 1) ^ 0xEDB88320) : (c >>> 1);
+      }
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+    function crc8(u8, poly, init) {
+      let c = init;
+      for (const b of u8) {
+        c ^= b;
+        for (let i = 0; i < 8; i++) c = (c & 0x80) ? (((c << 1) ^ poly) & 0xFF) : ((c << 1) & 0xFF);
+      }
+      return c;
+    }
+
+    const hex2 = v => v.toString(16).toUpperCase().padStart(2, '0');
+    const le = v => [hex2(v & 0xFF), hex2((v >> 8) & 0xFF)].join(' ');
+    const be = v => [hex2((v >> 8) & 0xFF), hex2(v & 0xFF)].join(' ');
+
+    function run() {
+      const u8 = bytesOf();
+      if (!u8.length) { out.textContent = ''; info.textContent = '填点数据'; return; }
+      const sw = swapChk.checked;
+      const m = crc16Ref(u8, 0xA001, 0xFFFF);
+      const f = crc16Msb(u8, 0x1021, 0xFFFF);
+      const x = crc16Msb(u8, 0x1021, 0x0000);
+      const a = crc16Ref(u8, 0xA001, 0x0000);
+      const c32 = crc32(u8);
+      let lrc = 0;
+      for (const b of u8) lrc = (lrc + b) & 0xFF;
+      lrc = ((~lrc) + 1) & 0xFF;
+      let xor = 0, sum8 = 0, sum16 = 0;
+      for (const b of u8) { xor ^= b; sum8 = (sum8 + b) & 0xFF; sum16 = (sum16 + b) & 0xFFFF; }
+      const rows = [
+        ['CRC16/MODBUS', '0x' + m.toString(16).toUpperCase().padStart(4, '0'), sw ? be(m) : le(m), 'Modbus RTU、电表水表；低字节先发'],
+        ['CRC16/CCITT-FALSE', '0x' + f.toString(16).toUpperCase().padStart(4, '0'), sw ? le(f) : be(f), 'init 0xFFFF，常见于蓝牙、DL/T 645'],
+        ['CRC16/XMODEM', '0x' + x.toString(16).toUpperCase().padStart(4, '0'), sw ? le(x) : be(x), 'init 0x0000，XMODEM 协议'],
+        ['CRC16/ARC(IBM)', '0x' + a.toString(16).toUpperCase().padStart(4, '0'), sw ? be(a) : le(a), 'init 0x0000 反射版'],
+        ['CRC8/ATM', '0x' + hex2(crc8(u8, 0x07, 0x00)), '—', 'poly 0x07，部分传感器'],
+        ['CRC32', '0x' + c32.toString(16).toUpperCase().padStart(8, '0'), '—', 'ZIP / PNG 用的标准 CRC32'],
+        ['LRC（Modbus ASCII）', '0x' + hex2(lrc), '—', '求和取反加一'],
+        ['SUM8（累加和取低 8 位）', '0x' + hex2(sum8), '—', '国内很多规约的「校验和」'],
+        ['SUM16（累加和取低 16 位）', '0x' + sum16.toString(16).toUpperCase().padStart(4, '0'), '—', ''],
+        ['BCC（逐字节异或）', '0x' + hex2(xor), '—', '同步通信、部分卡机协议']
+      ];
+      out.textContent = '';
+      out.append(table(['算法', '值', '发送顺序（字节）', '用在哪'], rows, [1, 2]));
+      info.textContent = u8.length + ' 字节' + (modeSel.sel.value === 'text' ? '（UTF-8，中文一个字 3 字节）' : '');
+    }
+
+    [data.ta, swapChk].forEach(x => x.addEventListener(x.type === 'checkbox' ? 'change' : 'input', () => { clearTimeout(run._t); run._t = setTimeout(run, 200); }));
+    [modeSel.sel].forEach(s => s.addEventListener('change', run));
+    const exBtn = btn('填个 Modbus 读寄存器例子', () => {
+      data.ta.value = '01 03 00 00 00 01';
+      modeSel.sel.value = 'hex';
+      run();
+    }, 'ghost');
+
+    root.append(data, row(modeSel,
+      (() => { const l = el('label', 'lab'); l.append(swapChk, document.createTextNode(' 发送顺序反转（高字节先发）')); return l; })()),
+      btns(exBtn), out, info,
+      note('Modbus RTU 的顺序容易搞错：算出来的 CRC16/MODBUS 是 <code>0xXXXX</code>，但发到线上是<b>低字节在前</b>——'
+        + '比如算出 0x0A84，实际发 <code>84 0A</code>。表里的「发送顺序」一列就是直接能抄进代码的那两个字节。<br>'
+        + '例子那组 <code>01 03 00 00 00 01</code> 的 CRC 是 0x0A84，发送时是 <code>84 0A</code>（低字节在前），'
+        + '对不上说明你抄错了十六进制。<br>'
+        + '文本模式按 UTF-8 取字节，所以中文一个字符算 3 字节；只有 ASCII 时 UTF-8 和 GBK 结果一样。'));
+    run();
+  }
+
+  /* ---------- 跨时区会议时间 ---------- */
+  const TZ_CITIES = [
+    ['北京', 'Asia/Shanghai'], ['香港', 'Asia/Hong_Kong'], ['台北', 'Asia/Taipei'], ['东京', 'Asia/Tokyo'],
+    ['首尔', 'Asia/Seoul'], ['新加坡', 'Asia/Singapore'], ['曼谷', 'Asia/Bangkok'], ['孟买', 'Asia/Kolkata'],
+    ['迪拜', 'Asia/Dubai'], ['莫斯科', 'Europe/Moscow'], ['柏林', 'Europe/Berlin'], ['巴黎', 'Europe/Paris'],
+    ['伦敦', 'Europe/London'], ['纽约', 'America/New_York'], ['芝加哥', 'America/Chicago'],
+    ['丹佛', 'America/Denver'], ['洛杉矶', 'America/Los_Angeles'], ['圣保罗', 'America/Sao_Paulo'],
+    ['悉尼', 'Australia/Sydney'], ['奥克兰', 'Pacific/Auckland']
+  ];
+
+  function timezoneUI(root) {
+    const baseSel = selectField('基准城市', TZ_CITIES.map(c => ({ value: c[1], label: c[0] })), 'Asia/Shanghai');
+    const dtIn = el('input');
+    dtIn.type = 'datetime-local';
+    dtIn.className = 'in';
+    dtIn.style.cssText = 'padding:9px 12px;border:1.5px solid var(--line);border-radius:11px;background:#fff;font:inherit';
+    const citeBox = el('div');
+    const out = el('div');
+    const info = el('p', 'note');
+    const picked = new Set(['Asia/Shanghai', 'Europe/London', 'America/New_York', 'America/Los_Angeles']);
+
+    TZ_CITIES.forEach(c => {
+      const chip = el('label');
+      chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin:0 12px 8px 0;font-size:13px;cursor:pointer';
+      const cb = el('input');
+      cb.type = 'checkbox';
+      cb.checked = picked.has(c[1]);
+      cb.addEventListener('change', () => { cb.checked ? picked.add(c[1]) : picked.delete(c[1]); render(); });
+      chip.append(cb, document.createTextNode(c[0]));
+      citeBox.append(chip);
+    });
+
+    function nowLocalInput() {
+      const d = new Date();
+      const p = n => String(n).padStart(2, '0');
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    dtIn.value = nowLocalInput();
+
+    /* 把「基准城市的地方时」换算成一个绝对时刻 */
+    function baseInstant() {
+      const v = dtIn.value;
+      if (!v) return new Date();
+      const [dpart, tpart] = v.split('T');
+      const [Y, M, D] = dpart.split('-').map(Number);
+      const [h, mi] = (tpart || '00:00').split(':').map(Number);
+      /* 先在 UTC 上拼一个「假装是本地」的时刻，再减去该时区在这个日期的偏移 */
+      const guessUTC = Date.UTC(Y, M - 1, D, h, mi);
+      const off = tzOffsetMinutes(baseSel.sel.value, new Date(guessUTC));
+      return new Date(guessUTC - off * 60000);
+    }
+
+    function tzOffsetMinutes(tz, at) {
+      const dtf = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const parts = dtf.formatToParts(at).reduce((a, p) => { a[p.type] = p.value; return a; }, {});
+      const asUTC = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute, +parts.second);
+      return Math.round((asUTC - at.getTime()) / 60000);
+    }
+
+    function fmtIn(tz, at) {
+      return new Intl.DateTimeFormat('zh-CN', {
+        timeZone: tz, hour12: false, month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', weekday: 'short'
+      }).format(at);
+    }
+
+    function render() {
+      const at = baseInstant();
+      const baseOff = tzOffsetMinutes(baseSel.sel.value, at);
+      const rows = [];
+      let mutual = 0;
+      TZ_CITIES.filter(c => picked.has(c[1])).forEach(c => {
+        const off = tzOffsetMinutes(c[1], at);
+        const diff = (off - baseOff) / 60;
+        const local = fmtIn(c[1], at);
+        const hour = +new Intl.DateTimeFormat('en-GB', { timeZone: c[1], hour12: false, hour: '2-digit' }).format(at);
+        const work = hour >= 9 && hour < 18;
+        if (work) mutual++;
+        rows.push([c[0], local, (diff >= 0 ? '+' : '') + diff.toFixed(diff % 1 ? 1 : 0) + ' h', work ? '工作时段' : (hour >= 7 && hour < 22 ? '可接受' : '深夜')]);
+      });
+      out.textContent = '';
+      out.append(table(['城市', '当地时间', '与基准时差', '状态'], rows, [1, 2, 3]));
+      const total = picked.size || 1;
+      info.textContent = '基准 ' + (TZ_CITIES.find(c => c[1] === baseSel.sel.value) || ['', ''])[0]
+        + ' 的这个时刻里，勾选的 ' + total + ' 个城市中有 ' + mutual + ' 个在当地工作时段（9:00–18:00）'
+        + (mutual === total ? '，全部可开会' : mutual === 0 ? '，没有城市在上班时间——建议换个时段' : '');
+    }
+
+    baseSel.sel.addEventListener('change', render);
+    dtIn.addEventListener('input', render);
+    const nowBtn = btn('用现在这个时刻', () => { dtIn.value = nowLocalInput(); render(); }, 'ghost');
+    const hourScan = btn('找出今天几个整点,谁都在上班', () => {
+      /* 以基准城市当天 0–23 点各试一次，统计同时处于 9–18 的城市数 */
+      const base = baseSel.sel.value;
+      const v = dtIn.value || nowLocalInput();
+      const [dpart] = v.split('T');
+      const [Y, M, D] = dpart.split('-').map(Number);
+      const best = [];
+      for (let h = 0; h < 24; h++) {
+        const guessUTC = Date.UTC(Y, M - 1, D, h, 0);
+        const off = tzOffsetMinutes(base, new Date(guessUTC));
+        const at = new Date(guessUTC - off * 60000);
+        let ok = 0;
+        TZ_CITIES.filter(c => picked.has(c[1])).forEach(c => {
+          const hour = +new Intl.DateTimeFormat('en-GB', { timeZone: c[1], hour12: false, hour: '2-digit' }).format(at);
+          if (hour >= 9 && hour < 18) ok++;
+        });
+        best.push({ h: h, ok: ok });
+      }
+      const max = Math.max(...best.map(b => b.ok));
+      const hits = best.filter(b => b.ok === max).map(b => String(b.h).padStart(2, '0') + ':00');
+      info.textContent = max === 0 ? '这一天怎么排都凑不齐全部在工作时段，只能挑接受度最高的时段'
+        : '最多能凑齐 ' + max + ' 个城市同时上班，基准城市时间：' + hits.join('、') + '（共 ' + (picked.size || 1) + ' 个城市）';
+    }, 'ghost');
+
+    root.append(row(baseSel, dtIn), btns(nowBtn, hourScan), citeBox, out, info,
+      note('时差用浏览器内置的 IANA 时区数据库算，所以会自动处理夏令时——伦敦和纽约的「+8 小时」在三月和十一月会变一次，这里不会算错。<br>'
+        + '基准城市的时间是你按「那个城市的钟表」填的，不是你的系统时间，所以跨时区约会议直接按对方当地时间填更直观。<br>'
+        + '「找出谁都在上班」会拿同一小时的 24 个整点各试一遍，取同时处于 9:00–18:00 的城市最多的时段。'));
+    render();
+  }
+
   TT.add([
+    {
+      id: 'crc', cat: '数值与单位', icon: '⊕', title: 'CRC 与校验和',
+      desc: 'CRC16/MODBUS、CCITT、XMODEM、CRC32、LRC、BCC 一次算全，直接给出「该先发哪个字节」。',
+      kw: 'crc crc16 modbus crc32 lrc bcc 校验和 校验码 通讯 规约 串口 报文',
+      ui: crcUI
+    },
+    {
+      id: 'timezone', cat: '数值与单位', icon: '🌐', title: '跨时区会议时间',
+      desc: '选几个城市看同一时刻的当地时间，自动处理夏令时，还能找出谁都在上班的整点。',
+      kw: '时区 时差 会议 跨时区 世界时钟 夏令时 utc 时区转换 开会时间',
+      ui: timezoneUI
+    },
     {
       id: 'loan-tax', cat: '数值与单位', icon: '🏠', title: '房贷月供与个税',
       desc: '等额本息/等额本金月供与总利息、逐月明细导出；工资累计预扣逐月表和年终奖两种计税对比。',

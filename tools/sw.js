@@ -6,7 +6,7 @@
    - 静态资源：缓存优先（比较时忽略 ?v= 版本串），后台静默更新
    - 站外请求不管 */
 
-const VER = 'tools-pwa-1221af';
+const VER = 'tools-pwa-1221ag';
 const CORE = [
   './',
   './index.html',
