@@ -148,6 +148,23 @@ table.out td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; word-
 
 .sep { height: 1px; background: var(--line); margin: 22px 0 18px; }
 
+/* 拖拽放图的落区 */
+.drop {
+  border: 1.5px dashed var(--line); border-radius: 12px; padding: 26px 16px;
+  text-align: center; font-size: 13px; color: var(--ink-3);
+  transition: border-color .16s ease, background .16s ease;
+}
+.drop.on { border-color: var(--ink-2); background: rgba(27,25,23,.03); color: var(--ink-2); }
+
+/* 二维码结果网格 */
+.qrs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.qritem {
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; background: var(--card);
+}
+.qritem canvas { border-radius: 6px; image-rendering: pixelated; max-width: 100%; }
+.qritem .btns { justify-content: center; }
+
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
 
 ul.plain { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.85; color: var(--ink-2); }

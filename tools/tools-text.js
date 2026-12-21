@@ -370,7 +370,134 @@
     run();
   }
 
+  /* ---------- 字幕 SRT / VTT ---------- */
+  function srtTimeToMs(s) {
+    const m = /^(\d{1,3}):(\d{2}):(\d{2})[,.](\d{1,3})$/.exec(s.trim());
+    if (!m) return NaN;
+    return ((+m[1]) * 3600 + (+m[2]) * 60 + (+m[3])) * 1000 + +(m[4].padEnd(3, '0'));
+  }
+
+  function msToSrt(ms, sep) {
+    const t = Math.max(0, Math.round(ms));
+    const h = Math.floor(t / 3600000), m = Math.floor(t / 60000) % 60, s = Math.floor(t / 1000) % 60, x = t % 1000;
+    const p = (n, w) => String(n).padStart(w, '0');
+    return p(h, 2) + ':' + p(m, 2) + ':' + p(s, 2) + (sep || ',') + p(x, 3);
+  }
+
+  function parseSubs(text) {
+    const src = text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
+    const blocks = src.split(/\n{2,}/);
+    const cues = [];
+    const bad = [];
+    blocks.forEach((blk, bi) => {
+      const lines = blk.split('\n').filter(l => l.trim() !== '');
+      if (!lines.length) return;
+      if (/^WEBVTT/i.test(lines[0])) { lines.shift(); if (!lines.length) return; }
+      let i = 0;
+      /* 第一行是序号就跳过 */
+      if (/^\d+$/.test(lines[0].trim()) && lines[1] && lines[1].includes('-->')) i = 1;
+      const tl = lines[i];
+      if (!tl || !tl.includes('-->')) { bad.push('第 ' + (bi + 1) + ' 段没有时间轴行，已跳过'); return; }
+      const parts = tl.split('-->');
+      const a = srtTimeToMs(parts[0]);
+      const b = srtTimeToMs((parts[1] || '').trim().split(/\s+/)[0]);
+      if (!isFinite(a) || !isFinite(b)) { bad.push('第 ' + (bi + 1) + ' 段时间写法认不出：' + tl.trim()); return; }
+      const body = lines.slice(i + 1).join('\n');
+      cues.push({ a: a, b: b, text: body });
+    });
+    return { cues: cues, bad: bad };
+  }
+
+  function srtUI(root) {
+    const src = area('字幕内容（SRT 或 WebVTT 都行，从剪映 / PR / 剪映专业版里复制出来即可）',
+      '1\n00:00:01,000 --> 00:00:03,500\n第一句\n\n2\n00:00:04,000 --> 00:00:06,000\n第二句', 10);
+    const shift = textField('整体平移（秒，可为负）', '0', '0', 'number');
+    const scale = textField('时间缩放（倍，1 = 不变）', '1', '1', 'number');
+    const fmt = selectField('导出成', [
+      { value: 'srt', label: 'SRT（.srt）' },
+      { value: 'vtt', label: 'WebVTT（.vtt）' },
+      { value: 'txt', label: '纯文本（每句一行）' },
+      { value: 'csv', label: 'CSV（序号, 起, 止, 时长, 文本）' }
+    ], 'srt');
+    const out = outArea('结果', 12);
+    const info = el('div');
+    let last = null;
+
+    function build() {
+      info.textContent = '';
+      const { cues, bad } = parseSubs(src.ta.value);
+      last = { cues: cues, fmt: fmt.sel.value };
+      if (!cues.length) {
+        out.ta.value = '';
+        info.append(note(bad.length ? bad.join('<br>') : '把字幕粘进来'));
+        return;
+      }
+      const k = parseFloat(scale.input.value) || 1;
+      const sh = (parseFloat(shift.input.value) || 0) * 1000;
+      const list = cues.map(c => ({ a: c.a * k + sh, b: c.b * k + sh, text: c.text }));
+
+      /* 体检 */
+      const probs = [];
+      list.forEach((c, i) => {
+        if (c.a < 0 || c.b < 0) probs.push('第 ' + (i + 1) + ' 条平移后跑到 0 秒之前了（已按 0 输出）');
+        if (c.b < c.a) probs.push('第 ' + (i + 1) + ' 条结束早于开始');
+        if (i && c.a < list[i - 1].b - 1) probs.push('第 ' + i + ' 条和第 ' + (i + 1) + ' 条时间重叠');
+      });
+      bad.forEach(b => probs.push(b));
+
+      const f = fmt.sel.value;
+      if (f === 'txt') {
+        out.ta.value = list.map(c => c.text.replace(/\n/g, ' ')).join('\n');
+      } else if (f === 'csv') {
+        /* CSV 里的时间用点分隔，否则逗号会把一列拆成两列 */
+        const rows = ['序号,开始,结束,时长(秒),文本'];
+        list.forEach((c, i) => rows.push([i + 1, msToSrt(c.a, '.'), msToSrt(c.b, '.'), ((c.b - c.a) / 1000).toFixed(2),
+          '"' + c.text.replace(/"/g, '""').replace(/\n/g, ' ') + '"'].join(',')));
+        out.ta.value = rows.join('\n');
+      } else if (f === 'vtt') {
+        const rows = ['WEBVTT', ''];
+        list.forEach((c, i) => {
+          rows.push(String(i + 1));
+          rows.push(msToSrt(Math.max(0, c.a), '.') + ' --> ' + msToSrt(Math.max(0, c.b), '.'));
+          rows.push(c.text, '');
+        });
+        out.ta.value = rows.join('\n');
+      } else {
+        const rows = [];
+        list.forEach((c, i) => {
+          rows.push(String(i + 1));
+          rows.push(msToSrt(Math.max(0, c.a)) + ' --> ' + msToSrt(Math.max(0, c.b)));
+          rows.push(c.text, '');
+        });
+        out.ta.value = rows.join('\n');
+      }
+
+      const total = list.length ? list[list.length - 1].b / 1000 : 0;
+      info.append(table(['概况', '值'], [
+        ['条数', String(list.length) + (bad.length ? '（另有 ' + bad.length + ' 段没解析出来）' : '')],
+        ['首条开始', msToSrt(list[0].a)],
+        ['末条结束', msToSrt(list[list.length - 1].b) + '（约 ' + (total / 60).toFixed(1) + ' 分钟）'],
+        ['平均每条', ((list.reduce((a, c) => a + (c.b - c.a), 0) / list.length) / 1000).toFixed(2) + ' 秒']
+      ], [0, 1]));
+      if (probs.length) info.append(note('有 ' + probs.length + ' 处要留意：<br>' + probs.slice(0, 8).join('<br>') + (probs.length > 8 ? '<br>…' : '')));
+    }
+
+    const dl = btn('下载', () => {
+      if (!last || !last.cues.length) return;
+      const ext = { srt: 'srt', vtt: 'vtt', txt: 'txt', csv: 'csv' }[last.fmt];
+      TT.download('字幕.' + ext, out.ta.value, ext === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8');
+    }, 'primary');
+
+    [src.ta].forEach(t => t.addEventListener('input', build));
+    [shift.input, scale.input].forEach(i => i.addEventListener('input', build));
+    fmt.sel.addEventListener('change', build);
+    root.append(src, row(shift, scale, fmt), btns(btn('转换', build, 'primary'), dl, copyBtn(() => out.ta.value)), info, out,
+      note('平移和缩放直接在时间轴上算，序号会重排；WebVTT 的时间用逗号转成点。'));
+    build();
+  }
+
   TT.add([
+    { id: 'srt', cat: '文本', icon: '🎬', title: '字幕 SRT / VTT', desc: '字幕时间轴整体平移、缩放，SRT / VTT / 纯文本 / CSV 互转，顺手体检重叠。', kw: 'srt vtt 字幕 时间轴 平移 校准 剪映 pr 转换 纯文本 导出', ui: srtUI },
     { id: 'text-stats', cat: '文本', icon: '📊', title: '文本统计', desc: '字符、词、行、段落、字节、阅读时长大致估算。', kw: 'count 字数 统计', ui: statsUI },
     { id: 'case', cat: '文本', icon: 'Aa', title: '大小写与命名', desc: '十种大小写 / 命名风格互转：camel、snake、kebab、常量……', kw: 'case 大小写 命名 camel snake', ui: caseUI },
     { id: 'lines', cat: '文本', icon: '☰', title: '行排序与去重', desc: '按行排序、去重、倒序、打乱。', kw: 'sort uniq 去重 排序', ui: linesUI },

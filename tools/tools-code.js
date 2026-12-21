@@ -298,15 +298,56 @@
       if (/[^A-Za-z0-9]/.test(pw)) pool += 32;
       return Math.round(pw.length * Math.log2(pool || 1));
     }
+    /* 常见弱口令（大小写不敏感比对）——只列最常见的几十个，够用来提醒 */
+    const WEAK = ['123456', '12345678', '123456789', '1234567890', 'password', 'qwerty', 'qwerty123', '111111',
+      '123123', 'abc123', 'admin', 'admin123', 'root', 'iloveyou', '888888', '666666', '000000', '1qaz2wsx',
+      'qazwsx', '123qwe', 'zxcvbnm', 'asdfgh', 'asdf1234', 'passw0rd', 'p@ssw0rd', 'letmein', 'welcome',
+      'monkey', 'dragon', 'sunshine', 'princess', 'football', 'master', 'woaini', 'woaini1314', '5201314',
+      'a123456', 'a12345678', '123abc', '1q2w3e4r', 'q1w2e3r4', '147258', 'abc123456', 'test123', 'guest'];
+    const SEQ = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm', '1234567890', 'abcdefghijklmnopqrstuvwxyz'];
+
+    function weakAdvice(pw) {
+      const items = [];
+      const low = pw.toLowerCase();
+      if (WEAK.includes(low)) items.push(['常见弱口令表', '⚠️ 命中「' + low + '」，字典第一批就试它']);
+      if (/^\d+$/.test(pw)) items.push(['字符组成', '⚠️ 全是数字']);
+      else if (/^[a-z]+$/.test(pw)) items.push(['字符组成', '⚠️ 全是小写字母']);
+      else if (/^[a-zA-Z]+$/.test(pw)) items.push(['字符组成', '加点数字或符号会强很多']);
+      const seqHit = SEQ.find(q => q.includes(low) || low.includes(q.slice(0, 6)));
+      if (seqHit && low.length >= 4) items.push(['键盘 / 字母顺序', '⚠️ 「' + low + '」是连续序列，字典里排很前']);
+      if (new Set(pw).size <= 2 && pw.length >= 4) items.push(['字符种类', '⚠️ 只用到了 ' + new Set(pw).size + ' 种字符']);
+      if (/(.)\1{2,}/.test(pw)) items.push(['重复字符', '⚠️ 有三个以上相同字符连在一起']);
+      if (/(19|20)\d{2}/.test(pw)) items.push(['年份 / 日期', '⚠️ 含 19xx / 20xx，生日和年份是字典重点']);
+      if (/^[a-z]+\d{1,2}$/i.test(pw)) items.push(['常见结构', '⚠️ 「单词 + 一两位数字」，破解脚本的标配组合']);
+      if (pw.length < 8) items.push(['长度', '⚠️ 短于 8 位，离线爆破很快']);
+      else if (pw.length < 12) items.push(['长度', '8–11 位，勉强；12 位以上更稳']);
+      else items.push(['长度', '✓ ' + pw.length + ' 位，够长']);
+
+      const bits = entropy(pw);
+      /* 按离线爆破 1e10 次/秒估个量级，只当参考 */
+      const secs = Math.pow(2, bits) / 2 / 1e10;
+      const human = secs < 1 ? '不到 1 秒'
+        : secs < 60 ? Math.round(secs) + ' 秒'
+        : secs < 3600 ? Math.round(secs / 60) + ' 分钟'
+        : secs < 86400 ? Math.round(secs / 3600) + ' 小时'
+        : secs < 31557600 ? Math.round(secs / 86400) + ' 天'
+        : (secs / 31557600) < 1e6 ? Math.round(secs / 31557600) + ' 年'
+        : '远超宇宙年龄';
+      return { items: items, bits: bits, human: human };
+    }
+
     check.ta.addEventListener('input', () => {
       const pw = check.ta.value;
       strength.textContent = '';
       if (!pw) return;
-      const bits = entropy(pw);
+      const r = weakAdvice(pw);
       strength.append(table(['指标', '值'], [
-        ['长度', pw.length], ['信息熵', bits + ' bit'],
-        ['评级', bits < 40 ? '弱' : bits < 60 ? '中' : bits < 90 ? '强' : '很强']
+        ['长度', pw.length + ' 字符'],
+        ['信息熵', r.bits + ' bit'],
+        ['评级', r.bits < 40 ? '弱' : r.bits < 60 ? '中' : r.bits < 90 ? '强' : '很强'],
+        ['离线爆破耗时（1e10 次/秒）', r.human + '（估算，只作量级参考）']
       ], [1]));
+      strength.append(table(['检查项', '结果'], r.items, [1]));
     });
 
     [len.input].forEach(i => i.addEventListener('input', gen));
@@ -556,7 +597,7 @@
     { id: 'hmac', cat: '编码与加密', icon: '🔑', title: 'HMAC', desc: '用密钥对文本做 HMAC-SHA256 签名。', kw: 'hmac 签名', ui: hmacUI },
     { id: 'jwt', cat: '编码与加密', icon: '🎫', title: 'JWT 解析', desc: '解开 Header / Payload，顺便看签发与过期时间。', kw: 'jwt token 解析', ui: jwtUI },
     { id: 'id', cat: '编码与加密', icon: '🆔', title: 'ID 生成', desc: 'UUID v4、ULID、短 ID、数字串，批量生成。', kw: 'uuid ulid nanoid id', ui: idUI },
-    { id: 'password', cat: '编码与加密', icon: '🔒', title: '密码生成与强度', desc: '按字符集生成密码，也能给已有密码估个强度。', kw: 'password 密码 随机 强度', ui: passwordUI },
+    { id: 'password', cat: '编码与加密', icon: '🔒', title: '密码生成与强度', desc: '按字符集生成密码；也能给已有密码做体检——弱口令表、键盘序列、年份、重复字符逐项挑毛病。', kw: 'password 密码 随机 强度 弱口令 检测 安全 爆破', ui: passwordUI },
     { id: 'token', cat: '编码与加密', icon: '🎲', title: '随机 Token', desc: '生成 hex / Base64URL / 字母数字 Token。', kw: 'token 随机 密钥', ui: tokenUI },
     { id: 'aes', cat: '编码与加密', icon: '🛡', title: 'AES 文本加解密', desc: '一个密码加密一段文字，只能在本页解回来。', kw: 'aes 加密 解密 密码', ui: aesUI },
     { id: 'basic-auth', cat: '编码与加密', icon: '🔓', title: 'Basic Auth', desc: '用户名密码转成 Authorization 请求头。', kw: 'basic auth 请求头', ui: basicUI }

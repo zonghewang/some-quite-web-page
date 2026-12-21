@@ -56,12 +56,69 @@
     const n = textField('数量', '7', '7', 'number');
     const unit = selectField('单位', [
       { value: 'day', label: '天' }, { value: 'week', label: '周' },
-      { value: 'month', label: '月' }, { value: 'year', label: '年' }, { value: 'hour', label: '小时' }
+      { value: 'month', label: '月' }, { value: 'year', label: '年' }, { value: 'hour', label: '小时' },
+      { value: 'wd', label: '工作日（跳过周末与下面的节假日）' }
     ], 'day');
     const out = el('div');
 
+    /* 算工作日时跳过的节假日：2026-01-01 这种写法，逗号分隔，可留空 */
+    const hol = textField('节假日（逗号分隔，算工作日时跳过，可留空）', '2026-01-01, 2026-05-01', '');
+    const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    function holSet() {
+      const st = new Set();
+      hol.input.value.split(/[,，;；\s]+/).forEach(t => {
+        const v = t.trim();
+        if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(v)) st.add(v);
+      });
+      return st;
+    }
+    function isOff(d, hs) {
+      const w = d.getDay();
+      return w === 0 || w === 6 || hs.has(ymd(d));
+    }
+    function addWorkdays(d, n, hs) {
+      const r = new Date(d);
+      let left = Math.abs(n);
+      const step = n >= 0 ? 1 : -1;
+      while (left > 0) { r.setDate(r.getDate() + step); if (!isOff(r, hs)) left--; }
+      return r;
+    }
+
     const d2 = textField('另一个日期', '', '', 'date');
     const diffOut = el('div');
+
+    /* 工期倒推：给开工日和工期，出竣工日 */
+    const wdStart = textField('开工日期', new Date().toISOString().slice(0, 10), '', 'date');
+    const wdDays = textField('工期（工作日）', '20', '20', 'number');
+    const wdOut = el('div');
+    function wdRun() {
+      wdOut.textContent = '';
+      const start = new Date((wdStart.input.value || new Date().toISOString().slice(0, 10)) + 'T00:00:00');
+      const n = Math.max(1, parseInt(wdDays.input.value, 10) || 1);
+      const hs = holSet();
+      /* 含首日算法：开工当天算第 1 个工作日（当天是休息日就顺延到下一个工作日） */
+      let d = new Date(start);
+      while (isOff(d, hs)) d.setDate(d.getDate() + 1);
+      const first = new Date(d);
+      d = addWorkdays(d, n - 1, hs);
+      const calDays = Math.round((d - start) / 86400000) + 1;
+      let weekends = 0;
+      for (let t = new Date(start); t <= d; t.setDate(t.getDate() + 1)) {
+        if (t.getDay() === 0 || t.getDay() === 6) weekends++;
+      }
+      wdOut.append(table(['工期倒推', '值'], [
+        ['开工日期', ymd(start) + ' 周' + '日一二三四五六'[new Date(start).getDay()]],
+        ['实际第一个工作日', ymd(first) + (first - start ? '（开工日正好休息，顺延）' : '')],
+        ['工作日数', n + ' 天' + (hs.size ? '（已扣掉 ' + hs.size + ' 个指定节假日，用得上几个看范围）' : '')],
+        ['竣工日期', ymd(d) + ' 周' + '日一二三四五六'[d.getDay()]],
+        ['跨日历天数', String(calDays) + ' 天'],
+        ['其中周末', String(weekends) + ' 天'],
+        ['含首日口径', '开工当天计为第 1 个工作日，竣工日下班前完成']
+      ], [0, 1]));
+    }
+    wdStart.input.addEventListener('input', wdRun);
+    wdDays.input.addEventListener('input', wdRun);
+    hol.input.addEventListener('input', () => { wdRun(); diffRun(); run(); });
 
     function run() {
       out.textContent = '';
@@ -73,6 +130,7 @@
       else if (unit.sel.value === 'week') r.setDate(r.getDate() + k * 7);
       else if (unit.sel.value === 'month') r.setMonth(r.getMonth() + k);
       else if (unit.sel.value === 'year') r.setFullYear(r.getFullYear() + k);
+      else if (unit.sel.value === 'wd') { const w = addWorkdays(d, k, holSet()); r.setTime(w.getTime()); }
       else r.setHours(r.getHours() + k);
       const wk = '日一二三四五六'[r.getDay()];
       out.append(table(['结果', '值'], [
@@ -91,13 +149,11 @@
       diffOut.append(table(['两日期之差', '值'], [
         ['天数', String(days)],
         ['周数', (days / 7).toFixed(2)],
-        ['工作日（周一至周五）', String((() => {
+        ['工作日（跳过周末' + (holSet().size ? '与节假日' : '') + '）', String((() => {
+          const hs = holSet();
           let c = 0;
           const s = new Date(Math.min(a1, b1)), e = new Date(Math.max(a1, b1));
-          for (let t = new Date(s); t < e; t.setDate(t.getDate() + 1)) {
-            const w = t.getDay();
-            if (w !== 0 && w !== 6) c++;
-          }
+          for (let t = new Date(s); t < e; t.setDate(t.getDate() + 1)) if (!isOff(t, hs)) c++;
           return c;
         })())]
       ], [0, 1]));
@@ -105,11 +161,14 @@
     [base.input, n.input].forEach(i => i.addEventListener('input', run));
     [op.sel, unit.sel].forEach(s => s.addEventListener('change', run));
     d2.input.addEventListener('input', diffRun);
-    root.append(row(base, op, n, unit), btns(btn('计算', run, 'primary')), out,
+    root.append(row(base, op, n, unit), row(hol), btns(btn('计算', run, 'primary')), out,
       el('div', 'sep'), TT.lab('两个日期相差多久'),
-      d2, diffOut);
+      d2, diffOut,
+      el('div', 'sep'), TT.lab('工期倒推（开工日 + 工作日数 → 竣工日）'),
+      row(wdStart, wdDays), wdOut);
     run();
     diffRun();
+    wdRun();
   }
 
   /* ---------- 颜色 ---------- */

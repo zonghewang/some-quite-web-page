@@ -2751,7 +2751,435 @@
     return out;
   }
 
+  /* ---------- 坐标面积与周长 ---------- */
+  const R_EARTH = 6378137;
+  const M_PER_DEG = Math.PI * R_EARTH / 180;
+  const MU = 2000 / 3;                     /* 1 亩 = 666.6667 m² */
+
+  function parsePts(text) {
+    const pts = [];
+    text.split(/\r?\n/).forEach(line => {
+      const s = line.trim();
+      if (!s || s[0] === '#') return;
+      const tok = s.split(/[,\s\t;]+/).filter(Boolean);
+      let name = '', a = NaN, b = NaN;
+      if (tok.length >= 3) { name = tok[0]; a = parseFloat(tok[1]); b = parseFloat(tok[2]); }
+      else if (tok.length === 2) { a = parseFloat(tok[0]); b = parseFloat(tok[1]); }
+      if (!isFinite(a) || !isFinite(b)) return;
+      pts.push({ name: name || ('P' + (pts.length + 1)), a: a, b: b });
+    });
+    return pts;
+  }
+
+  function isGeoPts(pts) {
+    return pts.every(p => Math.abs(p.a) <= 180 && Math.abs(p.b) <= 90);
+  }
+
+  /* 平面鞋带公式：逆时针为正 */
+  function shoelace(xs, ys) {
+    let s = 0;
+    for (let i = 0, n = xs.length; i < n; i++) {
+      const j = (i + 1) % n;
+      s += xs[i] * ys[j] - xs[j] * ys[i];
+    }
+    return s / 2;
+  }
+
+  /* 球面多边形面积（Chamberlain & Duquette 近似），单位 m² */
+  function sphArea(lons, lats) {
+    let s = 0;
+    for (let i = 0, n = lons.length; i < n; i++) {
+      const j = (i + 1) % n;
+      s += (lons[j] - lons[i]) * D2R * (2 + Math.sin(lats[i] * D2R) + Math.sin(lats[j] * D2R));
+    }
+    return Math.abs(s * R_EARTH * R_EARTH / 2);
+  }
+
+  function havDist(lon1, lat1, lon2, lat2) {
+    const dLat = (lat2 - lat1) * D2R, dLon = (lon2 - lon1) * D2R;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * D2R) * Math.cos(lat2 * D2R) * Math.sin(dLon / 2) ** 2;
+    return 2 * R_EARTH * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  /* 相邻边之外的两条边是否相交（判断自相交多边形，面积会算错） */
+  function segCross(p1, p2, p3, p4) {
+    const d = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+    return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+  }
+
+  function hasSelfCross(xs, ys) {
+    const n = xs.length;
+    if (n < 4 || n > 400) return false;
+    const P = xs.map((x, i) => [x, ys[i]]);
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        if (segCross(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return true;
+      }
+    }
+    return false;
+  }
+
+  function coordAreaUI(root) {
+    const inp = area('多边形顶点（每行一个：点名, 东坐标E, 北坐标N；只写 E,N 也行；也支持 经度,纬度）',
+      'J1, 447838.214, 4419269.997\nJ2, 448265.773, 4419267.089\nJ3, 448269.534, 4419822.259\nJ4, 447842.007, 4419825.167', 9);
+    const out = el('div');
+    const rep = outArea('可复制的结论', 7);
+
+    const run = () => {
+      out.textContent = '';
+      rep.ta.value = '';
+      const pts = parsePts(inp.ta.value);
+      if (pts.length < 3) {
+        out.append(note(pts.length ? '至少要 3 个点才能围成面（现在 ' + pts.length + ' 个）' : '把顶点粘进来'));
+        return;
+      }
+      const geo = isGeoPts(pts);
+      let xs, ys, perim = 0, area;
+      if (geo) {
+        const lons = pts.map(p => p.a), lats = pts.map(p => p.b);
+        area = sphArea(lons, lats);
+        for (let i = 0; i < pts.length; i++) {
+          const j = (i + 1) % pts.length;
+          perim += havDist(lons[i], lats[i], lons[j], lats[j]);
+        }
+        const lat0 = lats.reduce((a, b) => a + b, 0) / lats.length;
+        xs = lons.map(v => v * M_PER_DEG * Math.cos(lat0 * D2R));
+        ys = lats.map(v => v * M_PER_DEG);
+      } else {
+        xs = pts.map(p => p.a);
+        ys = pts.map(p => p.b);
+        area = Math.abs(shoelace(xs, ys));
+        for (let i = 0; i < pts.length; i++) {
+          const j = (i + 1) % pts.length;
+          perim += Math.hypot(xs[j] - xs[i], ys[j] - ys[i]);
+        }
+      }
+
+      /* 质心：先按面积加权算，退化成一条线时用顶点平均值 */
+      let cx, cy;
+      if (area > 1e-9 && !geo) {
+        const s = shoelace(xs, ys);
+        let sx = 0, sy = 0;
+        for (let i = 0, n = xs.length; i < n; i++) {
+          const j = (i + 1) % n;
+          const cr = xs[i] * ys[j] - xs[j] * ys[i];
+          sx += (xs[i] + xs[j]) * cr;
+          sy += (ys[i] + ys[j]) * cr;
+        }
+        cx = sx / (6 * s); cy = sy / (6 * s);
+      } else {
+        cx = xs.reduce((a, b) => a + b, 0) / xs.length;
+        cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+      }
+
+      const w = Math.max.apply(null, xs) - Math.min.apply(null, xs);
+      const h = Math.max.apply(null, ys) - Math.min.apply(null, ys);
+
+      const r0 = pts[0], rl = pts[pts.length - 1];
+      const closed = Math.abs(r0.a - rl.a) < 1e-9 && Math.abs(r0.b - rl.b) < 1e-9;
+      const cross = hasSelfCross(xs, ys);
+
+      out.append(table(['项目', '值'], [
+        ['坐标类型', geo ? '经纬度（球面公式算面积）' : '平面直角坐标（鞋带公式）'],
+        ['顶点数', String(pts.length) + (closed ? '（首尾重复，已按闭合处理）' : '（自动首尾相连）')],
+        ['面积', fmt(area) + ' m²'],
+        ['换算', (area / MU).toFixed(4) + ' 亩 ｜ ' + (area / 1e4).toFixed(4) + ' 公顷 ｜ ' + (area / 1e6).toFixed(6) + ' km²'],
+        ['周长', fmt(perim) + ' m ｜ ' + (perim / 1000).toFixed(3) + ' km'],
+        ['平均边长', fmt(perim / pts.length) + ' m'],
+        ['外包框', fmt(w) + ' × ' + fmt(h) + ' m'],
+        ['顶点平均坐标', geo ? (cx / (M_PER_DEG * Math.cos((pts.reduce((a, p) => a + p.b, 0) / pts.length) * D2R))).toFixed(7) + ', ' + (cy / M_PER_DEG).toFixed(7)
+          : fmt(cx) + ', ' + fmt(cy)]
+      ], [0, 1]));
+
+      if (cross) out.append(note('⚠️ 这个多边形自相交（边和边交叉了），面积按鞋带公式算出来是「带正负抵消」的结果，实际地块要先把顶点顺序理顺。'));
+      if (geo) out.append(note('经纬度按球面公式算面积，几千平方公里以内都很准；平面坐标按你给的 X/E、Y/N 直接算，投影本身带来的变形这里不做改正（要改正就先在「坐标系互转」里转成经纬度再贴进来）。'));
+
+      rep.ta.value = (geo ? '经纬度' : '平面') + '多边形 ' + pts.length + ' 点\n'
+        + '面积 ' + area.toFixed(3) + ' m² = ' + (area / MU).toFixed(4) + ' 亩 = ' + (area / 1e4).toFixed(4) + ' 公顷\n'
+        + '周长 ' + perim.toFixed(3) + ' m = ' + (perim / 1000).toFixed(3) + ' km\n'
+        + '外包框 ' + w.toFixed(2) + ' × ' + h.toFixed(2) + ' m';
+    };
+
+    const csv = btn('导出 CSV', () => {
+      const pts = parsePts(inp.ta.value);
+      if (!pts.length) return;
+      const lines = ['序号,点名,东坐标E/经度,北坐标N/纬度'];
+      pts.forEach((p, i) => lines.push([i + 1, p.name, p.a, p.b].join(',')));
+      TT.download('顶点.csv', '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+    }, 'ghost');
+
+    inp.ta.addEventListener('input', run);
+    root.append(inp, btns(btn('计算', run, 'primary'), copyBtn(() => rep.ta.value), csv), out, rep);
+    run();
+  }
+
+  /* ---------- 坡度与高差 ---------- */
+  function slopeUI(root) {
+    const mode = selectField('输入方式', [
+      { value: 'dh', label: '水平距离 + 高差' },
+      { value: 'two', label: '两点坐标（含标高）' }
+    ], 'dh');
+    const dIn = textField('水平距离（米）', '120', '120', 'number');
+    const hIn = textField('高差（米，上坡为正）', '15', '15', 'number');
+    const p1 = textField('起点：X/E, Y/N, 标高', '447838.214, 4419269.997, 102.5', '447838.214, 4419269.997, 102.5');
+    const p2 = textField('终点：X/E, Y/N, 标高', '448265.773, 4419267.089, 117.5', '448265.773, 4419267.089, 117.5');
+    const geoChk = el('input'); geoChk.type = 'checkbox';
+    const geoLab = el('label', 'lab');
+    geoLab.append(geoChk, document.createTextNode(' 这点是经纬度（按球面算水平距离）'));
+    const out = el('div');
+    const batch = area('批量（每行：点名, 起点E, 起点N, 起点Z, 终点E, 终点N, 终点Z）', '', 5);
+    const bOut = el('div');
+
+    function how(v) {
+      if (v < 0.5) return '平地';
+      if (v < 2) return '微坡';
+      if (v < 5) return '缓坡';
+      if (v < 15) return '中坡';
+      if (v < 25) return '陡坡';
+      if (v < 45) return '急坡';
+      return '峭壁级';
+    }
+
+    function calc(D, dh) {
+      const deg = Math.atan2(dh, D) * R2D;
+      const pct = D === 0 ? Infinity : dh / D * 100;
+      const slopeDist = Math.hypot(D, dh);
+      const ratio = dh === 0 ? null : Math.abs(D / dh);
+      return { D, dh, deg, pct, slopeDist, ratio, cls: how(Math.abs(pct)) };
+    }
+
+    function run() {
+      out.textContent = '';
+      const isTwo = mode.sel.value === 'two';
+      let D, dh;
+      if (isTwo) {
+        const a = p1.input.value.split(/[,\s]+/).map(Number);
+        const b = p2.input.value.split(/[,\s]+/).map(Number);
+        if (a.length < 3 || b.length < 3 || a.some((v, i) => i < 3 && !isFinite(v)) || b.some((v, i) => i < 3 && !isFinite(v))) {
+          out.append(note('两点都按 E, N, 标高 填三个数'));
+          return;
+        }
+        D = geoChk.checked ? havDist(a[0], a[1], b[0], b[1]) : Math.hypot(b[0] - a[0], b[1] - a[1]);
+        dh = b[2] - a[2];
+      } else {
+        D = parseFloat(dIn.input.value);
+        dh = parseFloat(hIn.input.value);
+        if (!isFinite(D) || !isFinite(dh)) { out.append(note('距离和高差都要填数字')); return; }
+      }
+      const r = calc(D, dh);
+      out.append(table(['项目', '值'], [
+        ['水平距离', fmt(r.D) + ' m'],
+        ['高差', (r.dh >= 0 ? '+' : '') + fmt(r.dh) + ' m（' + (r.dh >= 0 ? '上坡' : '下坡') + '）'],
+        ['坡度（百分比）', r.pct.toFixed(3) + ' %'],
+        ['坡度（千分比）', (r.pct * 10).toFixed(2) + ' ‰'],
+        ['坡度（角度）', r.deg.toFixed(4) + '°'],
+        ['坡度（比例）', r.ratio == null ? '平坡' : '1 : ' + r.ratio.toFixed(3)],
+        ['斜距', fmt(r.slopeDist) + ' m'],
+        ['坡面长度系数', (r.slopeDist / (r.D || 1)).toFixed(5) + '（斜距 ÷ 水平距离，算坡面面积用）'],
+        ['坡型', r.cls]
+      ], [0, 1]));
+    }
+
+    function runBatch() {
+      bOut.textContent = '';
+      const rows = [];
+      batch.ta.value.split(/\r?\n/).forEach(line => {
+        const s = line.trim();
+        if (!s || s[0] === '#') return;
+        const t = s.split(/[,\s\t]+/).filter(Boolean);
+        const nm = t.length >= 7 ? t[0] : '';
+        const v = (t.length >= 7 ? t.slice(1) : t).map(Number);
+        if (v.length < 6 || v.slice(0, 6).some(x => !isFinite(x))) return;
+        const D = geoChk.checked ? havDist(v[0], v[1], v[3], v[4]) : Math.hypot(v[3] - v[0], v[4] - v[1]);
+        const dh = v[5] - v[2];
+        const r = calc(D, dh);
+        rows.push([nm || '第' + (rows.length + 1) + '行', D.toFixed(3), (dh >= 0 ? '+' : '') + dh.toFixed(3),
+          r.pct.toFixed(3) + '%', r.deg.toFixed(3) + '°', r.slopeDist.toFixed(3)]);
+      });
+      if (!rows.length) { bOut.append(note('批量框里还没有能识别的行')); return; }
+      bOut.append(table(['点名', '水平距离 m', '高差 m', '坡度 %', '坡度 °', '斜距 m'], rows, [1, 2, 3, 4, 5]));
+    }
+
+    const sync = () => {
+      const two = mode.sel.value === 'two';
+      [dIn, hIn].forEach(f => { f.style.display = two ? 'none' : ''; });
+      [p1, p2].forEach(f => { f.style.display = two ? '' : 'none'; });
+      geoLab.style.display = two ? '' : 'none';
+      run();
+    };
+    mode.sel.addEventListener('change', sync);
+    [dIn.input, hIn.input, p1.input, p2.input].forEach(i => i.addEventListener('input', run));
+    geoChk.addEventListener('change', run);
+    root.append(mode, row(dIn, hIn), row(p1), row(p2, geoLab), btns(btn('计算', run, 'primary')), out,
+      el('div', 'sep'), TT.lab('批量算一排'), batch,
+      btns(btn('批量计算', runBatch, 'primary')), bOut);
+    sync();
+    runBatch();
+  }
+
+  /* ---------- 人民币大写 ---------- */
+  const RMB_D = '零壹贰叁肆伍陆柒捌玖';
+  const RMB_U = ['', '拾', '佰', '仟'];
+  const RMB_B = ['', '万', '亿', '万亿'];
+
+  function rmb4(seg, intPart) {
+    /* seg: 0..9999 的一段；intPart: 后面还有没有更高位 */
+    let s = '', zero = false;
+    const digits = [Math.floor(seg / 1000), Math.floor(seg / 100) % 10, Math.floor(seg / 10) % 10, seg % 10];
+    for (let i = 0; i < 4; i++) {
+      const d = digits[i];
+      if (d === 0) { if (s) zero = true; }
+      else {
+        if (zero) { s += '零'; zero = false; }
+        s += RMB_D[d] + RMB_U[3 - i];
+      }
+    }
+    return s;
+  }
+
+  function toRMB(num) {
+    if (!isFinite(num)) throw new Error('不是有效数字');
+    const neg = num < 0;
+    let v = Math.abs(num);
+    if (v > 1e16) throw new Error('金额太大（超过万亿）');
+    v = Math.round(v * 100) / 100;
+    let int = Math.floor(v);
+    let dec = Math.round((v - int) * 100);
+    if (dec === 100) { int += 1; dec = 0; }
+
+    let intText = '';
+    if (int === 0) intText = '零';
+    else {
+      const segs = [];
+      let t = int;
+      while (t > 0) { segs.push(t % 10000); t = Math.floor(t / 10000); }
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const part = rmb4(segs[i], i > 0);
+        if (!part) {
+          /* 整段是 0：中间补一个零，最高段直接跳过 */
+          if (intText && !/零$/.test(intText)) intText += '零';
+          continue;
+        }
+        /* 段内不够 4 位（例如 1001 万）要在前面补零 */
+        if (intText && segs[i] < 1000 && !/零$/.test(intText)) intText += '零';
+        intText += part + RMB_B[i];
+      }
+      intText = intText.replace(/零+$/, '').replace(/零{2,}/g, '零');
+    }
+
+    const jiao = Math.floor(dec / 10), fen = dec % 10;
+    let out = intText + '元';
+    if (jiao === 0 && fen === 0) out += '整';
+    else {
+      if (jiao === 0) out += '零';
+      else out += RMB_D[jiao] + '角';
+      if (fen) out += RMB_D[fen] + '分';
+    }
+    return (neg ? '负' : '') + out;
+  }
+
+  /* 大写 → 数字：认「壹佰贰拾叁元肆角伍分」也认「一百二十三元四角五分」 */
+  const RMB_CN = { '零': 0, '〇': 0, '壹': 1, '贰': 2, '叁': 3, '肆': 4, '伍': 5, '陆': 6, '柒': 7, '捌': 8, '玖': 9,
+    '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+  const RMB_CNU = { '拾': 10, '十': 10, '佰': 100, '百': 100, '仟': 1000, '千': 1000 };
+  const RMB_CNB = { '万': 1e4, '亿': 1e8 };
+
+  function fromRMB(str) {
+    const s = String(str).replace(/[\s,，]/g, '');
+    if (!s) throw new Error('空');
+    const neg = /^负/.test(s);
+    const body = s.replace(/^负/, '');
+    const m = body.split('元');
+    const intStr = (m[0] || '').replace(/[整圆]|^人民币/, '');
+    const decStr = (m[1] || '').replace(/整$/, '');
+    let total = 0, section = 0, num = 0, seen = false;
+    for (const ch of intStr) {
+      if (ch in RMB_CN) { num = RMB_CN[ch]; seen = true; }
+      else if (ch in RMB_CNU) { section += (num || 1) * RMB_CNU[ch]; num = 0; seen = true; }
+      else if (ch in RMB_CNB) {
+        section += num; num = 0;
+        total += (section || 1) * RMB_CNB[ch];
+        section = 0; seen = true;
+      } else if (ch === '元' || ch === '圆') continue;
+      else throw new Error('认不出「' + ch + '」');
+    }
+    total += section + num;
+    if (!seen) total = 0;
+    let dec = 0;
+    if (decStr) {
+      const j = /([零〇壹贰叁肆伍陆柒捌玖一二两三四五六七八九])角/.exec(decStr);
+      const f = /([零〇壹贰叁肆伍陆柒捌玖一二两三四五六七八九])分/.exec(decStr);
+      dec = (j ? RMB_CN[j[1]] * 10 : 0) + (f ? RMB_CN[f[1]] : 0);
+    }
+    return (neg ? -1 : 1) * (total + dec / 100);
+  }
+
+  function rmbUI(root) {
+    const mode = selectField('方向', [
+      { value: 'n2c', label: '数字 → 大写' },
+      { value: 'c2n', label: '大写 → 数字' }
+    ], 'n2c');
+    const one = textField('金额', '1234.56', '1234.56');
+    const out = outArea('结果', 3);
+    const batch = area('批量（每行一个金额）', '1234.56\n0.05\n100000000\n-890.7', 6);
+    const bOut = el('div');
+
+    function run() {
+      const v = one.input.value.trim();
+      if (!v) { out.ta.value = ''; return; }
+      try {
+        out.ta.value = mode.sel.value === 'n2c' ? toRMB(parseFloat(v.replace(/[,，\s]/g, ''))) : fromRMB(v).toFixed(2);
+      } catch (e) { out.ta.value = '出错了：' + e.message; }
+    }
+
+    function runBatch() {
+      bOut.textContent = '';
+      const rows = [];
+      batch.ta.value.split(/\r?\n/).forEach(line => {
+        const s = line.trim();
+        if (!s) return;
+        try {
+          if (mode.sel.value === 'n2c') {
+            const n = parseFloat(s.replace(/[,，\s]/g, ''));
+            if (!isFinite(n)) throw new Error('不是数字');
+            rows.push([s, toRMB(n)]);
+          } else rows.push([s, fromRMB(s).toFixed(2)]);
+        } catch (e) { rows.push([s, '× ' + e.message]); }
+      });
+      if (!rows.length) { bOut.append(note('批量框还是空的')); return; }
+      bOut.append(table([mode.sel.value === 'n2c' ? '数字' : '大写', mode.sel.value === 'n2c' ? '大写' : '数字'], rows, [0]));
+    }
+
+    const sync = () => { run(); };
+    mode.sel.addEventListener('change', sync);
+    one.input.addEventListener('input', run);
+    batch.ta.addEventListener('input', () => { if (bOut.children.length) runBatch(); });
+    root.append(mode, row(one), btns(btn('转换', run, 'primary'), copyBtn(() => out.ta.value)), out,
+      el('div', 'sep'), TT.lab('批量转换'), batch, btns(btn('批量转换', runBatch, 'primary')), bOut);
+    run();
+  }
+
   TT.add([
+    {
+      id: 'coord-area', cat: '数值与单位', icon: '🗺', title: '坐标面积与周长',
+      desc: '把一圈顶点（平面 E,N 或经纬度）粘进来，直接出面积、亩、公顷、周长和外包框，自相交会提醒。',
+      kw: 'area 面积 周长 亩 公顷 多边形 地块 宗地 顶点 坐标 计算 面积计算 闭合',
+      ui: coordAreaUI
+    },
+    {
+      id: 'slope', cat: '数值与单位', icon: '🏔', title: '坡度与高差',
+      desc: '水平距离和高差互算坡度百分比、千分比、角度和 1:n，也能按两点坐标算斜距，支持批量。',
+      kw: 'slope 坡度 高差 坡比 坡长 斜距 角度 百分比 千分 两点 上坡 下坡',
+      ui: slopeUI
+    },
+    {
+      id: 'rmb', cat: '数值与单位', icon: '💰', title: '人民币大写',
+      desc: '金额与财务大写双向转换，支持角分、负数、到万亿，可批量。',
+      kw: 'rmb 人民币 大写 金额 财务 发票 报销 支票 壹贰叁 小写 转换',
+      ui: rmbUI
+    },
     {
       id: 'unit', cat: '数值与单位', icon: '📐', title: '单位换算',
       desc: '长度、重量、面积、体积、温度、速度、数据、时间、压强、能量、功率、角度，还有按天/月/年折算的流量与产量（万立/天、万吨/年…），一次换出全部单位。',
