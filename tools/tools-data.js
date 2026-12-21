@@ -16323,7 +16323,180 @@ var qrcode = function() {
         + 'GIF 只有 256 色、不支持半透明，这三点是格式本身的限制，不是这里做得糙。'));
   }
 
+  /* ---------- SHP / DBF 属性查看 ---------- */
+  const SHP_TYPES = {
+    0: 'Null', 1: 'Point 点', 3: 'PolyLine 线', 5: 'Polygon 面', 8: 'MultiPoint 多点',
+    11: 'PointZ 带高程点', 13: 'PolyLineZ 带高程线', 15: 'PolygonZ 带高程面',
+    18: 'MultiPointZ 带高程多点', 21: 'PointM 带测量值点', 23: 'PolyLineM 带测量值线',
+    25: 'PolygonM 带测量值面', 31: 'MultiPatch 多面体'
+  };
+  const DBF_TYPES = { C: '文本', N: '数值', F: '浮点', D: '日期', L: '逻辑', M: '备注', I: '整数', B: '双精度', T: '时间戳' };
+
+  function decodeBytes(u8) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); }
+    catch (e) {
+      try { return new TextDecoder('gbk').decode(u8); } catch (e2) { return new TextDecoder('utf-8').decode(u8); }
+    }
+  }
+
+  function parseShp(buf) {
+    const dv = new DataView(buf);
+    if (dv.getInt32(0) !== 9994) throw new Error('不是 Shapefile（文件头不是 9994）');
+    const len = dv.getInt32(24) * 2;
+    const type = dv.getInt32(32, true);
+    const bbox = [dv.getFloat64(36, true), dv.getFloat64(44, true), dv.getFloat64(52, true), dv.getFloat64(60, true)];
+    let p = 100, n = 0;
+    const types = {};
+    while (p + 8 <= Math.min(len, buf.byteLength)) {
+      const clen = dv.getInt32(p + 4) * 2;
+      if (clen <= 0 || p + 8 + clen > buf.byteLength) break;
+      const st = dv.getInt32(p + 8, true);
+      types[st] = (types[st] || 0) + 1;
+      n++;
+      p += 8 + clen;
+    }
+    return { len, type, bbox, count: n, types };
+  }
+
+  function parseDbf(buf) {
+    const dv = new DataView(buf);
+    const n = dv.getUint32(4, true);
+    const hlen = dv.getUint16(8, true);
+    const rlen = dv.getUint16(10, true);
+    const fields = [];
+    let p = 32;
+    const dec = new TextDecoder('latin1');
+    while (p + 32 <= hlen && buf.byteLength > p) {
+      if (new Uint8Array(buf, p, 1)[0] === 0x0D) break;
+      const rawName = new Uint8Array(buf, p, 11);
+      let end = rawName.indexOf(0);
+      if (end < 0) end = 11;
+      const name = decodeBytes(rawName.slice(0, end)).trim();
+      const ftype = String.fromCharCode(new Uint8Array(buf, p + 11, 1)[0]);
+      const flen = new Uint8Array(buf, p + 16, 1)[0];
+      const fdec = new Uint8Array(buf, p + 17, 1)[0];
+      if (name) fields.push({ name, type: ftype, len: flen, dec: fdec });
+      p += 32;
+    }
+    const rows = [];
+    const base = hlen;
+    for (let i = 0; i < n; i++) {
+      const off = base + i * rlen;
+      if (off + rlen > buf.byteLength) break;
+      const del = String.fromCharCode(new Uint8Array(buf, off, 1)[0]);
+      let q = off + 1;
+      const row = {};
+      fields.forEach(f => {
+        const cell = new Uint8Array(buf, q, f.len);
+        let text = decodeBytes(cell).trim();
+        if (f.type === 'N' || f.type === 'F') text = text === '' ? '' : String(Number(text));
+        row[f.name] = del === '*' ? '（已删除）' : text;
+        q += f.len;
+      });
+      rows.push(row);
+    }
+    return { n, fields, rows };
+  }
+
+  function shpAttrUI(root) {
+    const fp = filePick('.shp,.dbf,.shx,.prj,.cpg', true, '选择 .shp / .dbf（一起选最好）');
+    const out = el('div');
+    const state = { shp: null, dbf: null, prj: '', name: '' };
+
+    async function readFile(f) {
+      return new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result);
+        fr.onerror = () => rej(new Error('读不了 ' + f.name));
+        fr.readAsArrayBuffer(f);
+      });
+    }
+
+    function fmtNum(v) {
+      return isFinite(v) ? (Math.abs(v) >= 1e6 || (Math.abs(v) < 1e-4 && v !== 0) ? v.toExponential(6) : String(Number(v.toPrecision(12)))) : String(v);
+    }
+
+    function paint() {
+      out.textContent = '';
+      if (!state.shp && !state.dbf) { out.append(note('选一个 .shp 或 .dbf 看内容。')); return; }
+      const head = [];
+      if (state.name) head.push(['文件', state.name]);
+      if (state.shp) {
+        head.push(['几何类型', (SHP_TYPES[state.shp.type] || ('未知 ' + state.shp.type)) + '（shapeType = ' + state.shp.type + '）']);
+        head.push(['要素数', String(state.shp.count)]);
+        const b = state.shp.bbox;
+        head.push(['外包框', fmtNum(b[0]) + ', ' + fmtNum(b[1]) + ' — ' + fmtNum(b[2]) + ', ' + fmtNum(b[3])]);
+        const mix = Object.keys(state.shp.types);
+        if (mix.length > 1) head.push(['混合类型', mix.map(t => (SHP_TYPES[t] || t) + ' × ' + state.shp.types[t]).join('；')]);
+      }
+      if (state.dbf) {
+        head.push(['属性记录', String(state.dbf.n) + ' 条 / ' + state.dbf.fields.length + ' 个字段']);
+      }
+      if (state.prj) head.push(['坐标系（.prj）', state.prj]);
+      out.append(table(['项', '值'], head, [2]));
+
+      if (state.dbf) {
+        out.append(el('div', 'sep'), table(['字段', '类型', '长度', '小数位'],
+          state.dbf.fields.map(f => [f.name, (DBF_TYPES[f.type] || f.type) + '（' + f.type + '）', String(f.len), String(f.dec)]), [3, 4]));
+        const cols = state.dbf.fields.map(f => f.name);
+        const rows = state.dbf.rows.slice(0, 100).map(r => cols.map(c => r[c]));
+        out.append(el('div', 'sep'), table(['#'].concat(cols), rows.map((r, i) => [String(i + 1)].concat(r)), cols.map((_, i) => i + 2)));
+        if (state.dbf.rows.length > 100) out.append(note('表里只显示前 100 行（共 ' + state.dbf.rows.length + ' 行），导出 CSV 是全部。'));
+      }
+      if (!state.dbf) out.append(note('只给了 .shp，所以只有几何信息；要把同名 .dbf 一起选上才能看属性表。'));
+    }
+
+    async function load(list) {
+      out.textContent = '';
+      state.shp = state.dbf = null; state.prj = '';
+      const files = list || [];
+      if (!files.length) { paint(); return; }
+      state.name = files.map(f => f.name).join(' + ');
+      try {
+        for (const f of files) {
+          const lower = f.name.toLowerCase();
+          const buf = await readFile(f);
+          if (lower.endsWith('.shp')) state.shp = parseShp(buf);
+          else if (lower.endsWith('.dbf')) state.dbf = parseDbf(buf);
+          else if (lower.endsWith('.prj')) state.prj = decodeBytes(new Uint8Array(buf)).trim();
+        }
+      } catch (e) {
+        out.append(note('解析失败：' + e.message));
+        return;
+      }
+      paint();
+    }
+
+    function toCsv() {
+      if (!state.dbf) return '';
+      const cols = state.dbf.fields.map(f => f.name);
+      const esc = v => {
+        const s = String(v == null ? '' : v);
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      };
+      return [cols.join(',')].concat(state.dbf.rows.map(r => cols.map(c => esc(r[c])).join(','))).join('\n');
+    }
+
+    fp.files.onchange = load;
+    fp.wrap.append(btn('导出属性 CSV', () => {
+      const csv = toCsv();
+      if (!csv) { flash(out, '没有属性表可导出（缺 .dbf）'); return; }
+      TT.download((state.name.replace(/\.[^.]+$/, '') || 'shp') + '-属性.csv', '\ufeff' + csv, 'text/csv');
+    }));
+
+    root.append(fp.pick, fp.wrap, fp.dz, out,
+      note('全部在本地解析：.shp 读文件头与每条记录的长度（要素数、几何类型、外包框），.dbf 读字段定义和记录值，文本字段先按 UTF-8 解、解不开再按 GBK 解（老数据多是 GBK，不会变乱码）。<br>'
+        + '只看不改，也不会动你的文件；要转坐标或转格式用「DWG / DXF 转 SHP」和「坐标系互转」。'));
+    paint();
+  }
+
   TT.add([
+    {
+      id: 'shp-attr', cat: '数据与格式', icon: '🧾', title: 'SHP 属性查看',
+      desc: '读 .shp / .dbf：几何类型、要素数、外包框、字段定义和属性表，中文字段自动认 UTF-8 与 GBK，可导出 CSV。',
+      kw: 'shp shapefile dbf 属性表 字段 查看 读取 记录 arcgis qgis 要素 几何 类型 外包框 导出 csv 编码 gbk',
+      ui: shpAttrUI
+    },
     {
       id: 'img-exif', cat: '图片与媒体', icon: '🔍', title: '照片元数据清理',
       desc: '读出照片里的机型、拍摄时间、GPS 经纬度，一键删段清理，画质像素零损失。',

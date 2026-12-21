@@ -4405,6 +4405,342 @@
     render();
   }
 
+  /* ---------- 七参数 / 四参数求解 ---------- */
+  /* 最小二乘（Householder QR）：直接解 A x = l 的最小二乘解。
+     不用法方程 AᵀA——七参数里坐标是百万米量级，法方程条件数平方后会丢精度（解出来的平移能差几百米）。 */
+  function solveLS(A, l) {
+    const n = A.length, k = A[0].length;
+    if (n < k) throw new Error('方程比未知数少，公共点不够');
+    const M = A.map((r, i) => r.slice().concat([l[i]]));
+    for (let j = 0; j < k; j++) {
+      let norm = 0;
+      for (let i = j; i < n; i++) norm += M[i][j] * M[i][j];
+      norm = Math.sqrt(norm);
+      if (norm < 1e-14) throw new Error('公共点太少或点位共线，方程解不出来');
+      const alpha = M[j][j] > 0 ? -norm : norm;
+      const v = new Array(n).fill(0);
+      for (let i = j; i < n; i++) v[i] = M[i][j];
+      v[j] -= alpha;
+      let vv = 0;
+      for (let i = j; i < n; i++) vv += v[i] * v[i];
+      if (vv < 1e-30) continue;
+      for (let c = j; c <= k; c++) {
+        let dot = 0;
+        for (let i = j; i < n; i++) dot += v[i] * M[i][c];
+        const f = 2 * dot / vv;
+        for (let i = j; i < n; i++) M[i][c] -= f * v[i];
+      }
+    }
+    const x = new Array(k).fill(0);
+    for (let i = k - 1; i >= 0; i--) {
+      let sum = M[i][k];
+      for (let c = i + 1; c < k; c++) sum -= M[i][c] * x[c];
+      x[i] = sum / M[i][i];
+    }
+    return x;
+  }
+
+  /* 四参数：X2 = dx + a·X1 − b·Y1 ；Y2 = dy + b·X1 + a·Y1 */
+  function fit4(rows) {
+    const A = [], l = [];
+    rows.forEach(p => {
+      A.push([1, 0, p.x1, -p.y1]); l.push(p.x2);
+      A.push([0, 1, p.y1, p.x1]); l.push(p.y2);
+    });
+    const [dx, dy, a, b] = solveLS(A, l);
+    const res = rows.map(p => {
+      const X = dx + a * p.x1 - b * p.y1, Y = dy + b * p.x1 + a * p.y1;
+      return { name: p.name, ex: X - p.x2, ey: Y - p.y2, d: Math.hypot(X - p.x2, Y - p.y2) };
+    });
+    return { kind: '4', dx, dy, a, b, scale: Math.hypot(a, b), rot: Math.atan2(b, a), res };
+  }
+
+  /* 七参数（Bursa-Wolf 线性式）：X2 = dx + m·X1 − rz·Y1 + ry·Z1 … */
+  function fit7(rows) {
+    const A = [], l = [];
+    rows.forEach(p => {
+      A.push([1, 0, 0, p.x1, 0, p.z1, -p.y1]); l.push(p.x2);
+      A.push([0, 1, 0, p.y1, -p.z1, 0, p.x1]); l.push(p.y2);
+      A.push([0, 0, 1, p.z1, p.y1, -p.x1, 0]); l.push(p.z2);
+    });
+    const [dx, dy, dz, m, rx, ry, rz] = solveLS(A, l);
+    const res = rows.map(p => {
+      const X = dx + m * p.x1 - rz * p.y1 + ry * p.z1;
+      const Y = dy + rz * p.x1 + m * p.y1 - rx * p.z1;
+      const Z = dz - ry * p.x1 + rx * p.y1 + m * p.z1;
+      return { name: p.name, ex: X - p.x2, ey: Y - p.y2, ez: Z - p.z2, d: Math.hypot(X - p.x2, Y - p.y2, Z - p.z2) };
+    });
+    return { kind: '7', dx, dy, dz, m, rx, ry, rz, res };
+  }
+
+  function rms(res) {
+    const s = res.reduce((a, r) => a + r.d * r.d, 0);
+    return Math.sqrt(s / res.length);
+  }
+
+  function helmertUI(root) {
+    const mode = selectField('求什么参数', [
+      { value: '4', label: '四参数（平面 X/Y，平移 + 旋转 + 尺度）' },
+      { value: '7', label: '七参数（空间 XYZ，Bursa-Wolf）' }
+    ], '4');
+    const pts = area('公共点（每行一个：点名, 源X, 源Y, 目标X, 目标Y；七参数再加 源Z 和 目标Z）',
+      'A, 500000.000, 4000000.000, 500123.456, 4000011.234\nB, 501000.000, 4001000.000, 501118.902, 4000987.001', 7);
+    const out = el('div');
+
+    function parse(text, k) {
+      const rows = [];
+      text.split(/\r?\n/).forEach(line => {
+        const s = line.trim();
+        if (!s || s[0] === '#') return;
+        const t = s.split(/[,\s\t;]+/).filter(Boolean);
+        let name = '', v;
+        if (t.length === k) v = t.map(Number);
+        else if (t.length === k + 1) { name = t[0]; v = t.slice(1).map(Number); }
+        else return;
+        if (v.some(x => !isFinite(x))) return;
+        rows.push({ name: name || ('P' + (rows.length + 1)), v });
+      });
+      return rows;
+    }
+
+    function run() {
+      out.textContent = '';
+      const is7 = mode.sel.value === '7';
+      const raw = parse(pts.ta.value, is7 ? 6 : 4);
+      const need = is7 ? 3 : 2;
+      if (raw.length < need) { out.append(note('至少要 ' + need + ' 组公共点才能解（建议 3 组以上，多出来的点能看出残差）。')); return; }
+      const rows = raw.map(r => is7
+        ? { name: r.name, x1: r.v[0], y1: r.v[1], z1: r.v[2], x2: r.v[3], y2: r.v[4], z2: r.v[5] }
+        : { name: r.name, x1: r.v[0], y1: r.v[1], x2: r.v[2], y2: r.v[3] });
+      let R;
+      try { R = is7 ? fit7(rows) : fit4(rows); }
+      catch (e) { out.append(note(e.message)); return; }
+
+      const box = el('div', 'field');
+      box.append(el('label', 'lab', (is7 ? '七参数' : '四参数') + ' · ' + rows.length + ' 组公共点 · 中误差 ' + fmt(rms(R.res)) + ' m'),
+        el('div', 'big', is7 ? ('平移 ' + fmt(R.dx) + ' / ' + fmt(R.dy) + ' / ' + fmt(R.dz) + ' m')
+          : ('平移 ' + fmt(R.dx) + ' / ' + fmt(R.dy) + ' m')),
+        el('span', 'pill', is7
+          ? ('旋转 ' + fmt(R.rx * R2D * 3600) + '″ / ' + fmt(R.ry * R2D * 3600) + '″ / ' + fmt(R.rz * R2D * 3600) + '″ · 尺度 ' + fmt((R.m - 1) * 1e6) + ' ppm')
+          : ('旋转 ' + fmt(R.rot * R2D) + '° · 尺度 ' + fmt(R.scale) + '（' + fmt((R.scale - 1) * 1e6) + ' ppm）')));
+      out.append(box);
+
+      const prow = is7
+        ? [['dx（X 平移）', fmt(R.dx) + ' m'], ['dy（Y 平移）', fmt(R.dy) + ' m'], ['dz（Z 平移）', fmt(R.dz) + ' m'],
+          ['rx', fmt(R.rx * R2D * 3600) + '″'], ['ry', fmt(R.ry * R2D * 3600) + '″'], ['rz', fmt(R.rz * R2D * 3600) + '″'],
+          ['尺度 m', fmt(R.m) + '（' + fmt((R.m - 1) * 1e6) + ' ppm）']]
+        : [['dx', fmt(R.dx) + ' m'], ['dy', fmt(R.dy) + ' m'], ['a', fmt(R.a)], ['b', fmt(R.b)],
+          ['旋转角', fmt(R.rot * R2D) + '°'], ['尺度', fmt(R.scale) + '（' + fmt((R.scale - 1) * 1e6) + ' ppm）']];
+      out.append(el('div', 'sep'), table(['参数', '值'], prow, [1, 2]));
+
+      const rrow = R.res.map(r => is7
+        ? [r.name, fmt(r.ex), fmt(r.ey), fmt(r.ez), fmt(r.d)]
+        : [r.name, fmt(r.ex), fmt(r.ey), fmt(r.d)]);
+      out.append(el('div', 'sep'),
+        table(is7 ? ['点', 'ΔX', 'ΔY', 'ΔZ', '点位差'] : ['点', 'ΔX', 'ΔY', '点位差'], rrow, [2, 3, 4, 5]),
+        note('残差是「解出的参数把源点算一遍，和目标点差多少」，中误差越小说明公共点越干净；某个点残差明显偏大，多半是那组点抄错或两个坐标系的点没配准。<br>'
+          + '四参数用于平面直角坐标（同一个投影带内换基准/换投影面），七参数用于空间直角坐标（54/80 与 84/2000 之间）。'
+          + '公共点要**分布开**，全挤在一小片区域解出来的旋转和尺度不可信——这是这套算法唯一的硬要求。'));
+    }
+
+    /* 示例是按一套已知参数正算出来的，所以残差应当接近 0 */
+    function demo() {
+      const n = v => v.toFixed(6);
+      if (mode.sel.value === '7') {
+        const P = { dx: -100.25, dy: 200.5, dz: 50.75, m: 1.0000012, rx: 0.5 / 3600 * D2R, ry: -0.3 / 3600 * D2R, rz: 0.8 / 3600 * D2R };
+        /* 点位拉开到 100 km 级：公共点挤在一小片时旋转与平移互相抵消，参数根本解不出来 */
+        const src = [
+          ['A', -2148744.255, 4426641.469, 4044655.689],
+          ['B', -2203000.000, 4398500.000, 4001200.000],
+          ['C', -2095000.000, 4454000.000, 4098000.000],
+          ['D', -2251000.000, 4382000.000, 4053000.000],
+          ['E', -2052000.000, 4466000.000, 4019000.000]
+        ];
+        pts.ta.value = src.map(([name, x, y, z]) => {
+          const X = P.dx + P.m * x - P.rz * y + P.ry * z;
+          const Y = P.dy + P.rz * x + P.m * y - P.rx * z;
+          const Z = P.dz - P.ry * x + P.rx * y + P.m * z;
+          return [name, n(x), n(y), n(z), n(X), n(Y), n(Z)].join(', ');
+        }).join('\n');
+      } else {
+        const P = { dx: 1000.5, dy: -2000.25, a: 1.000002, b: 0.0000009 };
+        const src = [
+          ['A', 500000.000, 4000000.000], ['B', 501000.000, 4001000.000],
+          ['C', 500500.000, 4001500.000], ['D', 499800.000, 4000500.000]
+        ];
+        pts.ta.value = src.map(([name, x, y]) => {
+          const X = P.dx + P.a * x - P.b * y, Y = P.dy + P.b * x + P.a * y;
+          return [name, n(x), n(y), n(X), n(Y)].join(', ');
+        }).join('\n');
+      }
+      run();
+    }
+
+    let autoFilled = true;
+    pts.ta.addEventListener('input', () => { autoFilled = false; run(); });
+    mode.sel.addEventListener('change', () => { if (autoFilled) demo(); else run(); });
+    root.append(row(mode), pts, btns(btn('求解参数', run, 'primary'), btn('填一组示例', demo), copyBtn(() => out.innerText)), out);
+    demo();
+  }
+
+  /* ---------- 土方量（方格网 / 三角网） ---------- */
+  function delaunay(pts) {
+    /* Bowyer-Watson，点在投影平面上做 */
+    const n = pts.length;
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+    pts.forEach(p => { minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x); miny = Math.min(miny, p.y); maxy = Math.max(maxy, p.y); });
+    const d = Math.max(maxx - minx, maxy - miny) || 1;
+    const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
+    const P = pts.map(p => ({ x: p.x, y: p.y }));
+    const s0 = P.length;
+    P.push({ x: cx - 20 * d, y: cy - d });
+    P.push({ x: cx, y: cy + 20 * d });
+    P.push({ x: cx + 20 * d, y: cy - d });
+
+    function circum(a, b, c) {
+      const ax = a.x, ay = a.y, bx = b.x, by = b.y, cx2 = c.x, cy2 = c.y;
+      const dd = 2 * (ax * (by - cy2) + bx * (cy2 - ay) + cx2 * (ay - by));
+      if (Math.abs(dd) < 1e-12) return null;
+      const ux = ((ax * ax + ay * ay) * (by - cy2) + (bx * bx + by * by) * (cy2 - ay) + (cx2 * cx2 + cy2 * cy2) * (ay - by)) / dd;
+      const uy = ((ax * ax + ay * ay) * (cx2 - bx) + (bx * bx + by * by) * (ax - cx2) + (cx2 * cx2 + cy2 * cy2) * (bx - ax)) / dd;
+      return { x: ux, y: uy, r2: (ax - ux) ** 2 + (ay - uy) ** 2 };
+    }
+
+    let tris = [{ a: s0, b: s0 + 1, c: s0 + 2 }];
+    tris[0].cc = circum(P[tris[0].a], P[tris[0].b], P[tris[0].c]);
+
+    for (let i = 0; i < s0; i++) {
+      const p = P[i];
+      const bad = [], keep = [];
+      tris.forEach(t => {
+        const cc = t.cc;
+        if (cc && (p.x - cc.x) ** 2 + (p.y - cc.y) ** 2 < cc.r2) bad.push(t); else keep.push(t);
+      });
+      const edges = new Map();
+      bad.forEach(t => {
+        [[t.a, t.b], [t.b, t.c], [t.c, t.a]].forEach(([u, v]) => {
+          const key = u < v ? u + '_' + v : v + '_' + u;
+          if (edges.has(key)) edges.delete(key); else edges.set(key, [u, v]);
+        });
+      });
+      tris = keep;
+      edges.forEach(([u, v]) => {
+        const t = { a: u, b: v, c: i };
+        t.cc = circum(P[u], P[v], P[i]);
+        tris.push(t);
+      });
+    }
+    return tris.filter(t => t.a < s0 && t.b < s0 && t.c < s0).map(t => [t.a, t.b, t.c]);
+  }
+
+  function earthworkUI(root) {
+    const mode = selectField('算法', [
+      { value: 'grid', label: '方格网（现状高程按矩形网格填）' },
+      { value: 'tin', label: '三角网（散点，自动连三角）' }
+    ], 'grid');
+    const dzIn = textField('设计标高（m）', '比如 5.00', '5');
+    const stepIn = textField('网格间距（m，方格网用）', '10', '10');
+    const grid = area('现状高程（方格网：一行一行填，空格或逗号分开；行数 = 列数不限）', '10.20 10.35 10.60\n10.10 10.40 10.55\n9.95 10.22 10.48', 6);
+    const tin = area('散点（三角网：点名, E, N, 现状H[, 设计H]；不填设计H 用上面的设计标高）',
+      'A, 500000, 4000000, 10.20\nB, 500050, 4000000, 10.35\nC, 500050, 4000050, 10.60\nD, 500000, 4000050, 9.95', 6);
+    const out = el('div');
+    grid.ta.value = '10.20 10.35 10.60\n10.10 10.40 10.55\n9.95 10.22 10.48';
+    tin.ta.value = 'A, 500000, 4000000, 10.20\nB, 500050, 4000000, 10.35\nC, 500050, 4000050, 10.60\nD, 500000, 4000050, 9.95\nE, 500025, 4000025, 11.10';
+
+    function gridRun() {
+      const d = parseFloat(stepIn.input.value);
+      const H0 = parseFloat(dzIn.input.value);
+      if (!isFinite(d) || d <= 0) return out.append(note('网格间距要大于 0'));
+      if (!isFinite(H0)) return out.append(note('设计标高填个数字'));
+      const rows = grid.ta.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+        .map(l => l.split(/[,\s\t;]+/).filter(Boolean).map(Number));
+      if (rows.length < 2 || rows.some(r => r.length !== rows[0].length) || rows[0].length < 2)
+        return out.append(note('每行的列数要一样，至少 2 行 2 列'));
+      const nr = rows.length, nc = rows[0].length;
+      let fill = 0, cut = 0, area0 = 0;
+      const list = [];
+      for (let i = 0; i < nr - 1; i++) {
+        for (let j = 0; j < nc - 1; j++) {
+          const h = [rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]];
+          const avg = h.reduce((a, b) => a + b, 0) / 4;
+          const dh = avg - H0;              /* 正 = 挖（现状高于设计） */
+          const a = d * d, v = dh * a;
+          area0 += a;
+          if (v > 0) cut += v; else fill += -v;
+          list.push(['R' + (i + 1) + 'C' + (j + 1), fmt(avg), fmt(dh), fmt(v), dh > 0 ? '挖' : dh < 0 ? '填' : '平']);
+        }
+      }
+      out.textContent = '';
+      out.append(
+        table(['填方', '挖方', '净方（挖 − 填）', '计算面积'], [[fmt(fill) + ' m³', fmt(cut) + ' m³', fmt(cut - fill) + ' m³', fmt(area0) + ' m²']], [1, 2, 3]),
+        el('div', 'sep'),
+        table(['格', '平均高程', '高差（+挖 −填）', '体积 m³', '性质'], list, [2, 3, 4]),
+        note('算法：每格取四角平均高程减设计标高，乘格面积（' + fmt(d * d) + ' m²）得该格体积；'
+          + '四角平均值法在平缓地形误差很小，地形起伏大时把网格调密（间距减半，格数翻四倍）比换算法更有效。<br>'
+          + '正数是现状高于设计——要挖走；负数是现状低——要填。')
+      );
+    }
+
+    function tinRun() {
+      const H0 = parseFloat(dzIn.input.value);
+      const list = [];
+      tin.ta.value.split(/\r?\n/).forEach(line => {
+        const s = line.trim();
+        if (!s || s[0] === '#') return;
+        const t = s.split(/[,\s\t;]+/).filter(Boolean);
+        let name = '', v = t.map(Number);
+        if (Number.isNaN(v[0])) { name = t[0]; v = t.slice(1).map(Number); }
+        if (v.length < 3) return;
+        const [x, y, h1, h2] = v;
+        if (![x, y, h1].every(isFinite)) return;
+        list.push({ name: name || ('P' + (list.length + 1)), x, y, h1, h2: isFinite(h2) ? h2 : H0 });
+      });
+      if (list.length < 3) return out.append(note('三角网至少要 3 个点'));
+      let tris;
+      try { tris = delaunay(list); } catch (e) { return out.append(note('连三角失败：' + e.message)); }
+      if (!tris.length) return out.append(note('点太集中或共线，连不出三角网'));
+      let fill = 0, cut = 0, area0 = 0;
+      const rows = tris.map((t, i) => {
+        const [a, b, c] = t.map(k => list[k]);
+        const ar = Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+        const d1 = a.h1 - a.h2, d2 = b.h1 - b.h2, d3 = c.h1 - c.h2;   /* 正 = 现状高于设计 = 挖 */
+        const mean = (d1 + d2 + d3) / 3;
+        const v = ar * mean;
+        area0 += ar;
+        if (v > 0) cut += v; else fill += -v;
+        return ['T' + (i + 1), a.name + '-' + b.name + '-' + c.name, fmt(ar), fmt(mean), fmt(v)];
+      });
+      out.textContent = '';
+      out.append(
+        table(['填方', '挖方', '净方（挖 − 填）', '三角网面积'], [[fmt(fill) + ' m³', fmt(cut) + ' m³', fmt(cut - fill) + ' m³', fmt(area0) + ' m²']], [1, 2, 3]),
+        el('div', 'sep'),
+        table(['三角', '顶点', '投影面积', '平均高差（+挖 −填）', '体积 m³'], rows, [3, 4, 5]),
+        note('算法：散点先做 Delaunay 三角剖分，每个三角形按三顶点高差的平均值乘投影面积（三棱柱体积），汇总填挖。'
+          + '凸包以外的区域不参与计算，所以外圈最好把范围线也点上、或者用方格网把边界补齐。<br>'
+          + '三角网适合不规则采点（无人机点云抽样、断面点），方格网适合规整的场地平整。')
+      );
+    }
+
+    function run() {
+      out.textContent = '';
+      if (mode.sel.value === 'grid') gridRun(); else tinRun();
+    }
+
+    function sync() {
+      const g = mode.sel.value === 'grid';
+      grid.style.display = g ? '' : 'none';
+      tin.style.display = g ? 'none' : '';
+      stepIn.style.display = g ? '' : 'none';
+      run();
+    }
+
+    [dzIn.input, stepIn.input].forEach(i => i.addEventListener('input', run));
+    [grid.ta, tin.ta].forEach(t => t.addEventListener('input', run));
+    mode.sel.addEventListener('change', sync);
+    root.append(row(mode, dzIn, stepIn), grid, tin, btns(btn('计算土方', run, 'primary'), copyBtn(() => out.innerText)), out);
+    sync();
+  }
+
   TT.add([
     {
       id: 'crc', cat: '数值与单位', icon: '⊕', title: 'CRC 与校验和',
@@ -4435,6 +4771,18 @@
       desc: '把一圈顶点（平面 E,N 或经纬度）粘进来，直接出面积、亩、公顷、周长和外包框，自相交会提醒。',
       kw: 'area 面积 周长 亩 公顷 多边形 地块 宗地 顶点 坐标 计算 面积计算 闭合',
       ui: coordAreaUI
+    },
+    {
+      id: 'helmert', cat: '数值与单位', icon: '📡', title: '七参数 / 四参数',
+      desc: '拿几组公共点反算两套坐标系之间的平移、旋转、尺度：四参数（平面）和七参数（空间 Bursa-Wolf），带逐点残差与中误差。',
+      kw: 'helmert 七参数 四参数 三参数 布尔莎 bursa 相似变换 基准转换 公共点 最小二乘 平差 参数求解 坐标转换 dx dy dz 旋转 尺度 ppm 西安80 北京54 wgs84 cgcs2000',
+      ui: helmertUI
+    },
+    {
+      id: 'earthwork', cat: '数值与单位', icon: '⛰', title: '土方量',
+      desc: '方格网或三角网算填方、挖方、净方：填现状高程或散点，给设计标高，出每格/每三角的体积明细。',
+      kw: '土方 土方量 挖方 填方 净方 场平 平整 场地 方格网 三角网 delaunay 断面 高程 方量 计算 结算',
+      ui: earthworkUI
     },
     {
       id: 'slope', cat: '数值与单位', icon: '🏔', title: '坡度与高差',

@@ -1264,7 +1264,178 @@
     run();
   }
 
+  /* ---------- GBK / 乱码修复 ---------- */
+  const GBK_MAP = { ready: false, to: new Map(), byLen: new Map() };
+
+  /* 用浏览器内置的 GBK 解码器反推「字 → 字节」，一次建成后缓存。
+     这样编码方向也不用打包 2 万多个字的码表。 */
+  function buildGbkMap() {
+    if (GBK_MAP.ready) return;
+    const dec = new TextDecoder('gbk', { fatal: false });
+    for (let lead = 0x81; lead <= 0xFE; lead++) {
+      for (let trail = 0x40; trail <= 0xFE; trail++) {
+        if (trail === 0x7F) continue;
+        const ch = dec.decode(new Uint8Array([lead, trail]));
+        if (!ch || ch.length !== 1 || ch === '\uFFFD') continue;
+        if (!GBK_MAP.to.has(ch)) GBK_MAP.to.set(ch, [lead, trail]);
+      }
+    }
+    GBK_MAP.ready = true;
+  }
+
+  /* Windows-1252 的 0x80–0x9F 不是 Latin-1 的控制字符，而是 € ‚ ƒ … 这些符号；
+     「ä¸­æ–‡」里的「–」就是 0x96 被当成 CP1252 读出来的，所以反推必须走这张表。 */
+  const CP1252_REV = (() => {
+    const specials = '€\u201aƒ\u201e…†‡ˆ‰Š‹Œ\u017d\u2018\u2019\u201c\u201d•\u2013\u2014˜™š›œ\u017eŸ';
+    const codes = [0x80,0x82,0x83,0x84,0x85,0x86,0x87,0x88,0x89,0x8A,0x8B,0x8C,0x8E,0x91,0x92,0x93,0x94,0x95,0x96,0x97,0x98,0x99,0x9A,0x9B,0x9C,0x9E,0x9F];
+    const m = new Map();
+    [...specials].forEach((ch, i) => m.set(ch, codes[i]));
+    return m;
+  })();
+
+  /* 把「一个字符 = 一个字节」的乱码串还原成字节；有真正的多字节字符就返回 null */
+  function toSingleBytes(s) {
+    const out = [];
+    for (const ch of s) {
+      const c = ch.codePointAt(0);
+      if (c <= 0xFF) out.push(c);
+      else if (CP1252_REV.has(ch)) out.push(CP1252_REV.get(ch));
+      else return null;
+    }
+    return new Uint8Array(out);
+  }
+
+  function hexBytes(u8) {
+    return [...u8].map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+  }
+  function parseHex(s) {
+    const clean = s.replace(/0x/gi, '').replace(/[^0-9a-fA-F]/g, '');
+    if (clean.length % 2) throw new Error('十六进制位数为奇数，检查一下有没有漏字符');
+    const out = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
+    return out;
+  }
+  function encodeGbk(text) {
+    buildGbkMap();
+    const bytes = [];
+    for (const ch of text) {
+      const code = ch.codePointAt(0);
+      if (code < 0x80) { bytes.push(code); continue; }
+      const pair = GBK_MAP.to.get(ch);
+      if (pair) { bytes.push(pair[0], pair[1]); continue; }
+      throw new Error('「' + ch + '」在 GBK 里没有对应编码（emoji、生僻字、日文假名都可能没有）');
+    }
+    return new Uint8Array(bytes);
+  }
+  function decodeAs(u8, label) {
+    try { return new TextDecoder(label, { fatal: true }).decode(u8); } catch (e) { return null; }
+  }
+
+  /* 打分：像中文的加分，像乱码的减分 */
+  function score(s) {
+    let v = 0;
+    for (const ch of s) {
+      const c = ch.codePointAt(0);
+      if (c >= 0x4E00 && c <= 0x9FFF) v += 2;
+      else if (c < 0x80) v += 0.6;
+      else if ('ÃÂåäæçèéðï¿½'.includes(ch)) v -= 3;
+      else if (c === 0xFFFD) v -= 8;
+      else v -= 0.2;
+    }
+    if (s.includes('锟斤拷')) v -= 10;
+    return v;
+  }
+
+  function gbkUI(root) {
+    const mode = selectField('做什么', [
+      { value: 'fix', label: '修复乱码（自动试几种解不开的组合）' },
+      { value: 'enc', label: '文本 → GBK 字节（十六进制）' },
+      { value: 'dec', label: 'GBK 字节（十六进制）→ 文本' },
+      { value: 'u8', label: 'UTF-8 字节（十六进制）→ 文本' }
+    ], 'fix');
+    const src = area('输入', '粘一段乱码，或者十六进制字节（如 E4 BD A0 E5 A5 BD）', 6);
+    const out = el('div');
+
+    function fix() {
+      const s = src.ta.value;
+      if (!s) { out.append(note('先把乱码粘进来')); return; }
+      const cands = [];
+      const latin = toSingleBytes(s);
+      if (latin) {
+        const a = decodeAs(latin, 'utf-8');
+        if (a) cands.push(['按 UTF-8 重解（最常见的「ä½ å¥½」型）', a]);
+        else {
+          const loose = new TextDecoder('utf-8').decode(latin);
+          if (loose && !loose.includes('\uFFFD')) cands.push(['按 UTF-8 重解', loose]);
+        }
+        const b = decodeAs(latin, 'gbk');
+        if (b) cands.push(['按 GBK 重解', b]);
+      }
+      try {
+        const g = encodeGbk(s);
+        const u = decodeAs(g, 'utf-8');
+        if (u) cands.push(['把这段当成 GBK 文字，取其 UTF-8 解读', u]);
+      } catch (e) { /* 含无法 GBK 编码的字符时跳过 */ }
+      const base = score(s);
+      const uniq = [];
+      cands.forEach(c => {
+        if (c[1] === s || c[1].includes('\uFFFD') || score(c[1]) <= base) return;
+        if (!uniq.some(u => u[1] === c[1])) uniq.push(c);
+      });
+      if (!uniq.length) {
+        const lost = /锟斤拷|\uFFFD/.test(s) || /\?{2,}/.test(s);
+        out.append(note(lost
+          ? '这段是「已经坏掉」的乱码：原始字节在某个环节被替换成了问号或替换符（「锟斤拷」就是 UTF-8 的替换符 U+FFFD 连续出现、再被 GBK 解码出来的样子，等于原字节早就丢了），信息本身没了，任何工具都还原不出来。'
+          : '没找到更合理的解读：这段文字本来就没乱，或者说它的字节并没有被错读，直接按原文用就行。'));
+        return;
+      }
+      uniq.sort((a, b) => score(b[1]) - score(a[1]));
+      const box = el('div', 'field');
+      box.append(el('label', 'lab', '最可能的原文'), el('div', 'big', uniq[0][1].slice(0, 60)));
+      out.append(box, el('div', 'sep'),
+        table(['解读方式', '结果'], uniq.map(c => [c[0], c[1].slice(0, 200)]), [2]),
+        note('乱码都是「字节没错、按错编码读」造成的，所以能反推：一串「ä½ å¥½」其实是 UTF-8 的「你好」被当 Latin-1 读了。'
+          + '真正救不回来的是「锟斤拷」和成片的问号——那是字节在更早的环节就被替换掉了，信息已经没了。<br>'
+          + '下面的字节方向用来处理老系统导出的文件：先按 GBK 编成字节，再看是不是能按 UTF-8 读。'));
+    }
+
+    function run() {
+      out.textContent = '';
+      const m = mode.sel.value;
+      if (m === 'fix') return fix();
+      try {
+        if (m === 'enc') {
+          const t0 = performance.now();
+          const bytes = encodeGbk(src.ta.value);
+          const ms = Math.round(performance.now() - t0);
+          const box = outArea('GBK 字节（十六进制）', 4);
+          box.ta.value = hexBytes(bytes);
+          out.append(box, table(['字节数', '耗时'], [[String(bytes.length), ms + ' ms']], [1, 2]),
+            btns(copyBtn(() => hexBytes(bytes))));
+          return;
+        }
+        const bytes = parseHex(src.ta.value);
+        const label = m === 'dec' ? 'gbk' : 'utf-8';
+        const text = decodeAs(bytes, label);
+        if (text == null) { out.append(note('这些字节按 ' + (m === 'dec' ? 'GBK' : 'UTF-8') + ' 解不出来，检查一下是不是混了别的编码。')); return; }
+        const ta = document.createElement('textarea');
+        ta.className = 'ta out'; ta.readOnly = true; ta.rows = 6; ta.value = text;
+        out.append(ta, btns(copyBtn(() => text)));
+      } catch (e) {
+        out.append(note('出错了：' + e.message));
+      }
+    }
+
+    mode.sel.addEventListener('change', run);
+    src.ta.addEventListener('input', run);
+    root.append(row(mode), src, btns(btn('处理', run, 'primary')), out,
+      note('GBK 编码方向的码表是打开工具时用浏览器自带解码器现建的（约 2 万个双字节组合），第一次点会稍慢；解码方向是原生能力，一直很快。<br>'
+        + '常见用法：老系统导出的 CSV 用记事本打开是乱码 → 把内容粘进来点「修复」；反过来要把中文写进只认 GBK 的老程序 → 选「文本 → GBK 字节」。'));
+    run();
+  }
+
   TT.add([
+    { id: 'gbk', cat: '文本', icon: '🔤', title: 'GBK / 乱码修复', desc: '修复「ä½ å¥½」这类编码错读，文本与 GBK 字节互转，也能按十六进制看 UTF-8 字节。', kw: 'gbk gb2312 gb18030 乱码 编码 转码 十六进制 hex utf-8 老系统 csv excel 问号 中文', ui: gbkUI },
     { id: 'holiday', cat: '文本', icon: '📅', title: '节假日与工作日', desc: '内置 2025 年国务院放假与调休表，算 N 个工作日后的日期、区间工作日数；可粘新一年的表。', kw: '节假日 工作日 调休 放假 日历 到期日 工期 排期 2025 2026 补班', ui: holidayUI },
     { id: 'idcard', cat: '文本', icon: '🆔', title: '身份证 / 银行卡校验', desc: '18 位校验位、生日性别归属，15 位自动升级；银行卡 Luhn + 卡组织识别，支持批量。', kw: '身份证 校验 银行卡 luhn 号码 验证 归属 性别 生日 批处理', ui: idcardUI },
     { id: 'json2code', cat: '数据与格式', icon: '⌗', title: 'JSON 转实体类', desc: '一份 JSON 生成 TypeScript 接口、Go struct、Java POJO 或 Python dataclass。', kw: 'json 转 typescript go struct java pojo 实体类 代码生成 接口 类型', ui: json2codeUI },
