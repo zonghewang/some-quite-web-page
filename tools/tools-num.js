@@ -2884,13 +2884,13 @@
       out.append(table(['项目', '值'], [
         ['坐标类型', geo ? '经纬度（球面公式算面积）' : '平面直角坐标（鞋带公式）'],
         ['顶点数', String(pts.length) + (closed ? '（首尾重复，已按闭合处理）' : '（自动首尾相连）')],
-        ['面积', fmt(area) + ' m²'],
+        ['面积', area.toFixed(2) + ' m²'],
         ['换算', (area / MU).toFixed(4) + ' 亩 ｜ ' + (area / 1e4).toFixed(4) + ' 公顷 ｜ ' + (area / 1e6).toFixed(6) + ' km²'],
-        ['周长', fmt(perim) + ' m ｜ ' + (perim / 1000).toFixed(3) + ' km'],
-        ['平均边长', fmt(perim / pts.length) + ' m'],
-        ['外包框', fmt(w) + ' × ' + fmt(h) + ' m'],
+        ['周长', perim.toFixed(2) + ' m ｜ ' + (perim / 1000).toFixed(3) + ' km'],
+        ['平均边长', (perim / pts.length).toFixed(2) + ' m'],
+        ['外包框', w.toFixed(2) + ' × ' + h.toFixed(2) + ' m'],
         ['顶点平均坐标', geo ? (cx / (M_PER_DEG * Math.cos((pts.reduce((a, p) => a + p.b, 0) / pts.length) * D2R))).toFixed(7) + ', ' + (cy / M_PER_DEG).toFixed(7)
-          : fmt(cx) + ', ' + fmt(cy)]
+          : cx.toFixed(3) + ', ' + cy.toFixed(3)]
       ], [0, 1]));
 
       if (cross) out.append(note('⚠️ 这个多边形自相交（边和边交叉了），面积按鞋带公式算出来是「带正负抵消」的结果，实际地块要先把顶点顺序理顺。'));
@@ -2970,13 +2970,13 @@
       }
       const r = calc(D, dh);
       out.append(table(['项目', '值'], [
-        ['水平距离', fmt(r.D) + ' m'],
-        ['高差', (r.dh >= 0 ? '+' : '') + fmt(r.dh) + ' m（' + (r.dh >= 0 ? '上坡' : '下坡') + '）'],
+        ['水平距离', r.D.toFixed(3) + ' m'],
+        ['高差', (r.dh >= 0 ? '+' : '') + r.dh.toFixed(3) + ' m（' + (r.dh >= 0 ? '上坡' : '下坡') + '）'],
         ['坡度（百分比）', r.pct.toFixed(3) + ' %'],
         ['坡度（千分比）', (r.pct * 10).toFixed(2) + ' ‰'],
         ['坡度（角度）', r.deg.toFixed(4) + '°'],
         ['坡度（比例）', r.ratio == null ? '平坡' : '1 : ' + r.ratio.toFixed(3)],
-        ['斜距', fmt(r.slopeDist) + ' m'],
+        ['斜距', r.slopeDist.toFixed(3) + ' m'],
         ['坡面长度系数', (r.slopeDist / (r.D || 1)).toFixed(5) + '（斜距 ÷ 水平距离，算坡面面积用）'],
         ['坡型', r.cls]
       ], [0, 1]));
