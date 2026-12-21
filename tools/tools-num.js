@@ -1204,7 +1204,11 @@
             : (v => partsToDms(ddToParts(v)));
         lonIn.input.value = f(lon);
         latIn.input.value = f(lat);
+        /* 关键：把写法切换成刚整成的这种，否则「自动识别」会把 116.232760 又当十进制度，
+           再点一次就越整越偏（反复点击会一直漂） */
+        fmtSel.sel.value = kind;
         runPanel();
+        TT.flash(btnEl, kind === 'dd' ? '已整成十进制度' : kind === 'dmss' ? '已整成度.分秒' : '已整成度分秒');
       }
 
       [lonIn.input, latIn.input].forEach(i => i.addEventListener('input', runPanel));
