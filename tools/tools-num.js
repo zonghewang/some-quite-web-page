@@ -1566,6 +1566,387 @@
     run();
   }
 
+
+  /* ---------- 坐标串转换（储量 / 矿权报盘格式） ---------- */
+  /* 格式：n, 拐点数, 点标识, X, Y, …（拐点数个）, 起标高, 止标高, 矿体标识, 面积符号[1/0/-1] */
+  function parseNumTok(t) {
+    const s = String(t).trim();
+    if (/[°′″]/.test(s)) return parseDeg(s, 'dms');
+    const v = parseFloat(s.replace(/[NSEWnsew]/g, ''));
+    if (!isFinite(v)) throw new Error('读不出数字：' + t);
+    return v;
+  }
+
+  function detectCoordKind(x, y) {
+    const ax = Math.abs(x), ay = Math.abs(y);
+    if (ax <= 180 && ay <= 180 && (ax > 90 || ay > 90)) {
+      return ax > ay ? 'll-x-lon' : 'll-x-lat';
+    }
+    return ax >= ay ? 'xy-x-north' : 'xy-x-east';
+  }
+
+  function parseCoordStr(text) {
+    const toks = String(text).split(/[,，;；\s]+/).filter(t => t !== '');
+    if (!toks.length) throw new Error('没有内容');
+    let i = 0;
+    const n = parseInt(toks[i++], 10);
+    if (!isFinite(n) || n <= 0) throw new Error('第一个数应该是区域个数');
+    const regions = [], warns = [];
+    for (let r = 0; r < n; r++) {
+      if (i >= toks.length) { warns.push('写了 ' + n + ' 个区域，实际只读到 ' + r + ' 个'); break; }
+      const k = parseInt(toks[i++], 10);
+      if (!isFinite(k) || k <= 0) throw new Error('第 ' + (r + 1) + ' 个区域的拐点个数读不出来：' + toks[i - 1]);
+      const verts = [];
+      for (let j = 0; j < k; j++) {
+        if (i + 2 >= toks.length) throw new Error('第 ' + (r + 1) + ' 个区域第 ' + (j + 1) + ' 个拐点字段不够');
+        const f = toks[i++], xr = toks[i++], yr = toks[i++];
+        verts.push({ f, x: parseNumTok(xr), y: parseNumTok(yr), xr, yr });
+      }
+      const s = toks[i++] || '', e = toks[i++] || '', kt = toks[i++] || '', flag = toks[i++] || '';
+      if (s === '' || e === '' || kt === '') warns.push('第 ' + (r + 1) + ' 个区域少了起标高 / 止标高 / 矿体标识');
+      regions.push({ no: r + 1, k, verts, s, e, kt, flag });
+    }
+    if (i < toks.length) warns.push('结尾还有 ' + (toks.length - i) + ' 个多余字段：' + toks.slice(i, i + 6).join(', '));
+    return { regions, warns };
+  }
+
+  /* 多要素面图层（每个区域一个多边形） */
+  function buildPolyFeatures(feats) {
+    const shpPts = feats.map(f => {
+      const pts = f.pts.map(p => ({ x: p.x, y: p.y }));
+      if (pts.length < 3) throw new Error('『' + f.name + '』不足 3 个拐点，围不成面');
+      const a0 = pts[0], a1 = pts[pts.length - 1];
+      if (Math.abs(a0.x - a1.x) > 1e-9 || Math.abs(a0.y - a1.y) > 1e-9) pts.push({ x: a0.x, y: a0.y });
+      let area = 0;
+      for (let i = 0; i < pts.length - 1; i++) area += pts[i].x * pts[i + 1].y - pts[i + 1].x * pts[i].y;
+      if (area > 0) pts.reverse();   /* 外环顺时针 */
+      return { name: f.name, pts };
+    });
+    const all = [].concat.apply([], shpPts.map(f => f.pts));
+    const bbox = {
+      xmin: Math.min.apply(null, all.map(p => p.x)), xmax: Math.max.apply(null, all.map(p => p.x)),
+      ymin: Math.min.apply(null, all.map(p => p.y)), ymax: Math.max.apply(null, all.map(p => p.y))
+    };
+    const recLen = s => 48 + 16 * s.pts.length;
+    const shpLen = 100 + shpPts.reduce((a, s) => a + 8 + recLen(s), 0);
+    const shxLen = 100 + shpPts.length * 8;
+    const shp = new Uint8Array(shpLen), shx = new Uint8Array(shxLen);
+    const sd = new DataView(shp.buffer), xd = new DataView(shx.buffer);
+    [sd, xd].forEach(dv => {
+      dv.setInt32(0, 9994, false);
+      dv.setInt32(28, 1000, true);
+      dv.setInt32(32, 5, true);
+      dv.setFloat64(36, bbox.xmin, true); dv.setFloat64(44, bbox.ymin, true);
+      dv.setFloat64(52, bbox.xmax, true); dv.setFloat64(60, bbox.ymax, true);
+      dv.setFloat64(68, 0, true); dv.setFloat64(76, 0, true);
+      dv.setFloat64(84, 0, true); dv.setFloat64(92, 0, true);
+    });
+    sd.setInt32(24, shpLen / 2, false);
+    xd.setInt32(24, shxLen / 2, false);
+    let o = 100;
+    shpPts.forEach((ft, idx) => {
+      const n = ft.pts.length, cb = recLen(ft);
+      sd.setInt32(o, idx + 1, false);
+      sd.setInt32(o + 4, cb / 2, false);
+      sd.setInt32(o + 8, 5, true);
+      sd.setFloat64(o + 12, Math.min.apply(null, ft.pts.map(p => p.x)), true);
+      sd.setFloat64(o + 20, Math.min.apply(null, ft.pts.map(p => p.y)), true);
+      sd.setFloat64(o + 28, Math.max.apply(null, ft.pts.map(p => p.x)), true);
+      sd.setFloat64(o + 36, Math.max.apply(null, ft.pts.map(p => p.y)), true);
+      sd.setInt32(o + 44, 1, true);
+      sd.setInt32(o + 48, n, true);
+      sd.setInt32(o + 52, 0, true);
+      for (let j = 0; j < n; j++) {
+        sd.setFloat64(o + 56 + j * 16, ft.pts[j].x, true);
+        sd.setFloat64(o + 56 + j * 16 + 8, ft.pts[j].y, true);
+      }
+      xd.setInt32(100 + idx * 8, o / 2, false);
+      xd.setInt32(100 + idx * 8 + 4, cb / 2, false);
+      o += 8 + cb;
+    });
+
+    const enc = new TextEncoder();
+    const nameLen = 40, recB = 1 + nameLen, headLen = 65;
+    const dbf = new Uint8Array(headLen + recB * shpPts.length + 1);
+    const dd = new DataView(dbf.buffer);
+    const now = new Date();
+    dbf[0] = 0x03;
+    dbf[1] = now.getFullYear() - 1900; dbf[2] = now.getMonth() + 1; dbf[3] = now.getDate();
+    dd.setUint32(4, shpPts.length, true); dd.setUint16(8, headLen, true); dd.setUint16(10, recB, true);
+    dbf.set(enc.encode('NAME'), 32);
+    dbf[32 + 11] = 0x43;
+    dbf[32 + 16] = nameLen;
+    dbf[headLen - 1] = 0x0D;
+    shpPts.forEach((ft, i) => {
+      const b = headLen + i * recB;
+      dbf[b] = 0x20;
+      let bytes = enc.encode(ft.name || ('R' + (i + 1)));
+      if (bytes.length > nameLen) {
+        bytes = bytes.slice(0, nameLen);
+        while (bytes.length && (bytes[bytes.length - 1] & 0xC0) === 0x80) bytes = bytes.slice(0, -1);
+      }
+      dbf.set(bytes, b + 1);
+      for (let k = bytes.length; k < nameLen; k++) dbf[b + 1 + k] = 0x20;
+    });
+    dbf[dbf.length - 1] = 0x1A;
+    return { shp, shx, dbf };
+  }
+
+  /* 同一套基准链：经纬度在源/目标坐标系之间搬（含火星/百度加偏与七参数） */
+  function geoShift(g, srcKey, dstKey, prm) {
+    const isEll = k => SYS[k].kind === 'ell';
+    const isLegacy = k => k === 'xian80' || k === 'bj54';
+    let o = { lat: g.lat, lon: g.lon };
+    if (!isEll(srcKey)) {
+      const w = srcKey === 'gcj02' ? GCJ.gcj2wgs(o.lat, o.lon)
+        : (() => { const t = bd2gcj(o.lat, o.lon); return GCJ.gcj2wgs(t.lat, t.lon); })();
+      o = { lat: w.lat, lon: w.lon };
+      if (isLegacy(dstKey)) {
+        if (prm.mode === 'none') throw new Error('火星 / 百度 转 54 / 80 要先经 WGS84 做基准转换，请填三参数或七参数');
+        o = helmert({ lat: o.lat, lon: o.lon, h: 0 }, ellObj('wgs84'), ellObj(dstKey), prm, true);
+      }
+    } else if (!isEll(dstKey)) {
+      if (isLegacy(srcKey)) {
+        if (prm.mode === 'none') throw new Error('54 / 80 转 火星 / 百度 要先做基准转换，请填三参数或七参数');
+        o = helmert({ lat: o.lat, lon: o.lon, h: 0 }, ellObj(srcKey), ellObj('wgs84'), prm, false);
+      }
+    } else if (prm.mode !== 'none' && (isLegacy(srcKey) || isLegacy(dstKey))) {
+      o = helmert({ lat: o.lat, lon: o.lon, h: 0 }, ellObj(srcKey), ellObj(dstKey), prm, false);
+    }
+    if (!isEll(dstKey)) {
+      if (dstKey === 'gcj02') o = GCJ.wgs2gcj(o.lat, o.lon);
+      else { const t = GCJ.wgs2gcj(o.lat, o.lon); o = gcj2bd(t.lat, t.lon); }
+    }
+    return o;
+  }
+
+  function coordStrUI(root) {
+    const SAMPLE = '2, 4, J1, 39.906, 116.390, J2, 39.906, 116.395, J3, 39.911, 116.395, J4, 39.911, 116.390, 900, 800, KT1, 0, '
+      + '3, K5, 39.920, 116.410, K6, 39.920, 116.420, K7, 39.925, 116.415, 850, 780, KT2, -1';
+
+    const srcSel = selectField('源坐标系', Object.keys(SYS).map(k => ({ value: k, label: SYS[k].label })), 'wgs84');
+    const dstSel = selectField('目标坐标系', Object.keys(SYS).map(k => ({ value: k, label: SYS[k].label })), 'cgcs2000');
+    const meaningSel = selectField('坐标怎么读', [
+      { value: 'auto', label: '自动（按数值大小判断）' },
+      { value: 'll-x-lat', label: '经纬度：X=纬度、Y=经度' },
+      { value: 'll-x-lon', label: '经纬度：X=经度、Y=纬度' },
+      { value: 'xy-x-north', label: '平面：X=北、Y=东（测量习惯）' },
+      { value: 'xy-x-east', label: '平面：X=东、Y=北（GIS 习惯）' }
+    ], 'auto');
+    const bandSel = selectField('分带（平面坐标用）', [
+      { value: '3', label: '3 度带' },
+      { value: '6', label: '6 度带' },
+      { value: '0', label: '自定义中央子午线' }
+    ], '3');
+    const cmIn = textField('中央子午线（留空按带号/经度推）', '比如 117', '', 'number');
+    const outSel = selectField('输出成', [
+      { value: 'keep', label: '跟输入同类型（推荐的报盘做法）' },
+      { value: 'll', label: '经纬度（十进制度）' },
+      { value: 'plane', label: '高斯平面坐标（米）' }
+    ], 'keep');
+    const datumSel = selectField('基准转换（54/80 与 84/2000 之间需要当地参数）', [
+      { value: 'none', label: '不做（只换椭球与投影，点位不动）' },
+      { value: '3', label: '三参数（dx dy dz）' },
+      { value: '7', label: '七参数（dx dy dz rx ry rz k）' }
+    ], 'none');
+    const pf = {};
+    ['dx', 'dy', 'dz', 'rx', 'ry', 'rz', 'k'].forEach(k => {
+      pf[k] = textField({ dx: 'dx（米）', dy: 'dy（米）', dz: 'dz（米）', rx: 'rx（角秒）', ry: 'ry（角秒）', rz: 'rz（角秒）', k: '尺度（ppm）' }[k], '0', '0', 'number');
+    });
+
+    const inp = area('坐标串（原样粘进来，可带换行）', '2, 4, J1, 39.906, 116.390, …', 7);
+    inp.ta.value = SAMPLE;
+    const out = outArea('转换后的坐标串（可直接回填报盘）', 7);
+    const info = el('div');
+    const box = el('div');
+    let last = null;
+
+    function paramObj() {
+      const g = k => parseFloat(pf[k].input.value) || 0;
+      return { mode: datumSel.sel.value, dx: g('dx'), dy: g('dy'), dz: g('dz'), rx: g('rx'), ry: g('ry'), rz: g('rz'), k: g('k') };
+    }
+
+    let decLL = 6;
+    function fmtLL(v) {
+      return v.toFixed(decLL);
+    }
+
+    function run() {
+      info.textContent = '';
+      box.textContent = '';
+      out.ta.value = '';
+      last = null;
+      const text = inp.ta.value.trim();
+      if (!text) { info.append(note('粘一段坐标串进来试试，点「填示例」可以看格式。')); return; }
+      let parsed;
+      try { parsed = parseCoordStr(text); } catch (e) { info.append(note('解析失败：' + (e && e.message ? e.message : e))); return; }
+      const regions = parsed.regions;
+      if (!regions.length) { info.append(note('没解析出区域')); return; }
+
+      const srcKey = srcSel.sel.value, dstKey = dstSel.sel.value;
+      const prm = paramObj();
+      let meaning = meaningSel.sel.value;
+      if (meaning === 'auto') meaning = detectCoordKind(regions[0].verts[0].x, regions[0].verts[0].y);
+      const isLLIn = meaning.indexOf('ll') === 0;
+      const xIsLat = meaning === 'll-x-lat';
+      const xIsNorth = meaning === 'xy-x-north';
+      const outMode = outSel.sel.value === 'keep' ? (isLLIn ? 'll' : 'plane') : outSel.sel.value;
+      if (outMode === 'plane' && SYS[dstKey].kind !== 'ell') {
+        info.append(note('火星 / 百度没有自己的投影带，输出只能是经纬度；请把「输出成」改成经纬度。'));
+        return;
+      }
+
+      /* 经纬度小数位：取输入里最多的那种，最少 6 位、最多 9 位 */
+      decLL = 6;
+      regions.forEach(rg => rg.verts.forEach(v => {
+        [v.xr, v.yr].forEach(t => {
+          const m = String(t).match(/\.(\d+)$/);
+          if (m) decLL = Math.max(decLL, Math.min(9, m[1].length));
+        });
+      }));
+      const rows = [], errs = [];
+      let usedCM = null;
+      const feats = [];
+      const outRegions = [];
+      regions.forEach(rg => {
+        const conv = [];
+        let bad = false;
+        rg.verts.forEach(v => {
+          try {
+            let lat, lon;
+            if (isLLIn) {
+              lat = xIsLat ? v.x : v.y;
+              lon = xIsLat ? v.y : v.x;
+            } else {
+              let north = xIsNorth ? v.x : v.y;
+              let east = xIsNorth ? v.y : v.x;
+              let zone = null;
+              if (Math.abs(east) > 1e6) { zone = Math.floor(Math.abs(east) / 1e6); east -= Math.sign(east) * zone * 1e6; }
+              const custom = parseFloat(cmIn.input.value);
+              let L0;
+              if (isFinite(custom)) L0 = custom;
+              else if (zone != null && isFinite(zone)) L0 = cmOf(zone, bandSel.sel.value === '6' ? '6' : '3');
+              else throw new Error('平面坐标没带带号，请填中央子午线');
+              const g = tmInverse(north, east, ellObj(srcKey), L0, 1);
+              lat = g.lat; lon = g.lon;
+            }
+            const g2 = geoShift({ lat, lon }, srcKey, dstKey, prm);
+            let X, Y;
+            if (outMode === 'll') { X = g2.lat; Y = g2.lon; }
+            else {
+              const custom = parseFloat(cmIn.input.value);
+              const L0 = isFinite(custom) ? custom : cmOf(zoneOf(g2.lon, bandSel.sel.value === '6' ? '6' : '3'), bandSel.sel.value === '6' ? '6' : '3');
+              const f = tmForward(g2.lat, g2.lon, ellObj(dstKey), L0, 1);
+              X = f.x; Y = f.y;
+              usedCM = L0;
+            }
+            conv.push({ f: v.f, X, Y, lat: g2.lat, lon: g2.lon });
+            rows.push([String(rg.no), v.f, isLLIn ? v.x.toFixed(9) : v.x.toFixed(3), isLLIn ? v.y.toFixed(9) : v.y.toFixed(3),
+              outMode === 'll' ? fmtLL(X) : X.toFixed(3), outMode === 'll' ? fmtLL(Y) : Y.toFixed(3)]);
+          } catch (e) {
+            bad = true;
+            errs.push('区域 ' + rg.no + ' 点 ' + v.f + '：' + (e && e.message ? e.message : e));
+            rows.push([String(rg.no), v.f, String(v.x), String(v.y), '! ' + (e && e.message ? e.message : e), '']);
+          }
+        });
+        if (!bad) {
+          outRegions.push({ rg, conv });
+          feats.push({
+            name: '区域' + rg.no + (rg.kt ? '-' + rg.kt : ''),
+            pts: conv.map(c => (outMode === 'll' ? { x: c.lon, y: c.lat } : { x: c.Y, y: c.X }))
+          });
+        }
+      });
+
+      /* 拼回原格式 */
+      const lines = [regions.length + ','];
+      outRegions.forEach(({ rg, conv }) => {
+        const parts = [rg.k + ','];
+        conv.forEach(c => {
+          parts.push(c.f + ',');
+          if (outMode === 'll') { parts.push(fmtLL(c.X) + ',', fmtLL(c.Y) + ','); }
+          else { parts.push(c.X.toFixed(3) + ',', c.Y.toFixed(3) + ','); }
+        });
+        parts.push(rg.s + ',', rg.e + ',', rg.kt + ',', rg.flag + '');
+        lines.push(parts.join(' '));
+      });
+      out.ta.value = lines.join('\n');
+      last = { feats, outMode, usedCM, rows };
+
+      info.append(note('共 ' + regions.length + ' 个区域、' + rows.length + ' 个拐点：成功 ' + (rows.length - errs.length) + '，失败 ' + errs.length + '。'
+        + '判定输入是<b>' + (isLLIn ? (xIsLat ? '经纬度（X=纬度、Y=经度）' : '经纬度（X=经度、Y=纬度）') : (xIsNorth ? '平面（X=北、Y=东）' : '平面（X=东、Y=北）'))
+        + '</b>，输出是<b>' + (outMode === 'll' ? '经纬度' : '高斯平面坐标（米，中央子午线 ' + (usedCM || '?') + '°）') + '</b>。'
+        + (prm.mode === 'none' && srcKey !== dstKey && (srcKey === 'xian80' || srcKey === 'bj54' || dstKey === 'xian80' || dstKey === 'bj54')
+          ? '<br>注意：现在<b>没做基准转换</b>，54 / 80 只换了椭球和投影，点位会和 84/2000 差几十到一百多米。' : '')));
+      parsed.warns.forEach(w => info.append(note('提示：' + w)));
+      if (errs.length) info.append(note('失败明细：<br>' + errs.slice(0, 8).join('<br>') + (errs.length > 8 ? '<br>…' : '')));
+
+      box.append(TT.lab('解析明细（前 40 行预览）'),
+        table(['区域', '点标识', 'X(原)', 'Y(原)', 'X(转后)', 'Y(转后)'], rows.slice(0, 40), [1, 2, 3, 4, 5]));
+      if (rows.length > 40) box.append(note('只显示前 40 行，共 ' + rows.length + ' 行。导出的 CSV 是全量。'));
+    }
+
+    function exportCSV() {
+      if (!last || !last.rows.length) { info.append(note('先点「解析并转换」')); return; }
+      const head = ['区域', '点标识', 'X(原)', 'Y(原)', 'X(转后)', 'Y(转后)'];
+      const body = [head.join(',')].concat(last.rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')));
+      TT.download('坐标串转换_' + (last.outMode === 'll' ? '经纬度' : '平面') + '.csv', body.join('\n'), 'text/csv;charset=utf-8');
+    }
+
+    function exportSHP(b) {
+      if (!last || !last.feats.length) { TT.flash(b, '先转换再导出'); return; }
+      let built;
+      try { built = buildPolyFeatures(last.feats); } catch (e) { TT.flash(b, e.message || '导出失败'); return; }
+      const isLL = last.outMode === 'll';
+      const wkt = isLL ? WKT_GEOG[dstSel.sel.value] || WKT_GEOG.wgs84
+        : wktOf(dstSel.sel.value, true, last.usedCM || parseFloat(cmIn.input.value) || 117);
+      const prj = new TextEncoder().encode(wkt);
+      const base = isLL ? 'regions_geo' : 'regions_GK' + (last.usedCM || '');
+      const blob = zipStore([
+        { name: base + '.shp', data: built.shp }, { name: base + '.shx', data: built.shx },
+        { name: base + '.dbf', data: built.dbf }, { name: base + '.prj', data: prj }
+      ]);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = base + '_shp.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      TT.flash(b, '已导出 ' + last.feats.length + ' 个面要素');
+    }
+
+    function fillSample() { inp.ta.value = SAMPLE; run(); }
+
+    function syncP() {
+      const isXY = meaningSel.sel.value.indexOf('xy') === 0 || (meaningSel.sel.value === 'auto' && outSel.sel.value === 'plane');
+      bandSel.sel.parentElement.style.display = meaningSel.sel.value === 'auto' ? '' : (isXY ? '' : 'none');
+      cmIn.parentElement.style.display = bandSel.sel.parentElement.style.display;
+      ['dx', 'dy', 'dz'].forEach(k => { pf[k].parentElement.style.display = datumSel.sel.value === 'none' ? 'none' : ''; });
+      ['rx', 'ry', 'rz', 'k'].forEach(k => { pf[k].parentElement.style.display = datumSel.sel.value === '7' ? '' : 'none'; });
+    }
+
+    [srcSel.sel, dstSel.sel, meaningSel.sel, bandSel.sel, outSel.sel, datumSel.sel].forEach(s2 => s2.addEventListener('change', () => { syncP(); run(); }));
+    [cmIn.input].concat(['dx', 'dy', 'dz', 'rx', 'ry', 'rz', 'k'].map(k => pf[k].input)).forEach(i => i.addEventListener('input', run));
+    inp.ta.addEventListener('input', run);
+
+    root.append(
+      row(srcSel, dstSel, meaningSel),
+      row(bandSel, cmIn, outSel),
+      row(datumSel, pf.dx, pf.dy, pf.dz),
+      row(pf.rx, pf.ry, pf.rz, pf.k),
+      row(inp),
+      btns(btn('解析并转换', run, 'primary'), btn('填示例', fillSample, 'ghost'),
+        copyBtn(() => out.ta.value),
+        btn('导出 CSV', exportCSV, 'ghost'),
+        btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
+      out, info, box,
+      note('格式：<code>区域个数, 拐点个数, 点标识, X, Y, 点标识, X, Y …, 起标高, 止标高, 矿体标识, 面积符号</code>，'
+        + '按区域依次串下去，一个区域一条。点标识、矿体标识里不能带逗号；面积符号 1 / 0 / -1 原样保留，不参与计算。'
+        + '<br>输出的坐标串与输入同构，可直接回填报盘系统；SHP 是每个区域一个面要素（环自动闭合、外环顺时针）。')
+    );
+    syncP();
+    run();
+  }
+
   /* ---------- 度分秒换算 ---------- */
   /* 三种写法互转：十进制度 / 度分秒 / 度.分秒（d.mmss，测量与 CAD 常用） */
   const DMS_PAD = (n, w) => String(n).padStart(w, '0');
@@ -2017,6 +2398,12 @@
       desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面双向；内置度分秒、度.分秒 ↔ 十进制度互转；支持导入 CSV 与 SHP（点/线/面都认，自动读 prj 判断经纬度/平面、中央子午线与基准），导出 CSV 与 SHP（可选点 / 封闭线 / 封闭面）并标明目标坐标系。',
       kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线 shp shapefile 矢量 导出 图层 arcgis qgis 度分秒 dms 十进制度 度 分 秒 角度 换算',
       ui: coordUI
+    },
+    {
+      id: 'coordstr', cat: '数值与单位', icon: '🧩', title: '坐标串转换',
+      desc: '解析「区域个数, 拐点个数, 点标识, X, Y …, 起标高, 止标高, 矿体标识, 面积符号」这类储量/矿权报盘坐标串，按坐标系批量转换后原样回填，可导出 CSV 与 SHP（每区一个面）。',
+      kw: 'coordstr 坐标串 储量 矿权 拐点 报盘 格式 面积 累加 矿体 标高 区域 面 多边形 转换 shp 导出 批量 桩点 边界',
+      ui: coordStrUI
     },
     {
       id: 'base', cat: '数值与单位', icon: '🔢', title: '进制转换',
