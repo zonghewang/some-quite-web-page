@@ -61,17 +61,21 @@
     flowVol: { name: '流量 · 体积（天/月/年）', base: 'm³/天', timeBased: true, list: [
       ['m³/s', '立方米/秒', 86400], ['m³/min', '立方米/分', 1440], ['m³/h', '立方米/时', 24],
       ['L/s', '升/秒', 86.4], ['L/h', '升/时', 0.024],
-      ['m³/d', '立方米/天（方/天）', 1], ['万m³/d', '万立方米/天（万立/天）', 1e4],
+      ['m³/d', '立方米/天（方/天）', 1], ['千m³/d', '千立方米/天（千立/天）', 1e3], ['万m³/d', '万立方米/天（万立/天）', 1e4],
       ['m³/wk', '立方米/周', 1 / 7],
-      ['m³/mo', '立方米/月', pm => 1 / pm], ['万m³/mo', '万立方米/月（万立/月）', pm => 1e4 / pm],
-      ['m³/yr', '立方米/年', (pm, py) => 1 / py], ['万m³/yr', '万立方米/年（万立/年）', (pm, py) => 1e4 / py]
+      ['m³/mo', '立方米/月', pm => 1 / pm], ['千m³/mo', '千立方米/月（千立/月）', pm => 1e3 / pm],
+      ['万m³/mo', '万立方米/月（万立/月）', pm => 1e4 / pm],
+      ['m³/yr', '立方米/年', (pm, py) => 1 / py], ['千m³/yr', '千立方米/年（千立/年）', (pm, py) => 1e3 / py],
+      ['万m³/yr', '万立方米/年（万立/年）', (pm, py) => 1e4 / py]
     ] },
     flowMass: { name: '产量 · 质量（天/月/年）', base: '吨/天', timeBased: true, list: [
       ['kg/s', '千克/秒', 86.4], ['kg/h', '千克/时', 0.024], ['t/h', '吨/时', 24],
-      ['t/d', '吨/天', 1], ['万t/d', '万吨/天', 1e4],
+      ['t/d', '吨/天', 1], ['千t/d', '千吨/天', 1e3], ['万t/d', '万吨/天', 1e4],
       ['t/wk', '吨/周', 1 / 7],
-      ['t/mo', '吨/月', pm => 1 / pm], ['万t/mo', '万吨/月', pm => 1e4 / pm],
-      ['t/yr', '吨/年', (pm, py) => 1 / py], ['万t/yr', '万吨/年', (pm, py) => 1e4 / py]
+      ['t/mo', '吨/月', pm => 1 / pm], ['千t/mo', '千吨/月', pm => 1e3 / pm],
+      ['万t/mo', '万吨/月', pm => 1e4 / pm],
+      ['t/yr', '吨/年', (pm, py) => 1 / py], ['千t/yr', '千吨/年', (pm, py) => 1e3 / py],
+      ['万t/yr', '万吨/年', (pm, py) => 1e4 / py]
     ] },
     angle: { name: '角度', base: '°', list: [
       ['°', '度', 1], ['rad', '弧度', 57.29577951308232], ['grad', '百分度', 0.9],
@@ -120,6 +124,10 @@
     function daysPerYear() {
       const n = parseFloat(pyIn.input.value);
       return isFinite(n) && n > 0 ? n : 365;
+    }
+    function labelOf(u, code) {
+      const item = u.list.find(x => x[0] === code);
+      return item ? item[1] : code;
     }
     /* 单位系数：普通单位是数字；按天/月/年的单位是函数，吃「每月/每年天数」两个参数 */
     function fac(u, code) {
@@ -174,14 +182,15 @@
         const out = baseVal / fac(u, to);
         const big = el('div', 'big', fmt(out));
         const box = el('div', 'field');
-        box.append(el('label', 'lab', from + ' → ' + to), big, el('span', 'pill', from + ' ' + v + ' = ' + to + ' ' + fmt(out)));
+        box.append(el('label', 'lab', labelOf(u, from) + ' → ' + labelOf(u, to)), big,
+          el('span', 'pill', labelOf(u, from) + ' ' + v + ' = ' + labelOf(u, to) + ' ' + fmt(out)));
         result.append(box, btns(copyBtn(() => fmt(out))));
         if (u.timeBased) result.append(timeNote());
         return;
       }
       const rows = u.list.map(x => [x[1], fmt(baseVal / fac(u, x[0]))]);
       result.append(table(['单位', '数值'], rows, [1]),
-        note(u.timeBased ? timeNoteText() : '以 ' + from + ' 为基准换算；温度按各自公式换算。'));
+        note(u.timeBased ? timeNoteText() : '以 ' + labelOf(u, from) + ' 为基准换算；温度按各自公式换算。'));
     }
 
     function timeNoteText() {
@@ -503,7 +512,7 @@
     {
       id: 'unit', cat: '数值与单位', icon: '📐', title: '单位换算',
       desc: '长度、重量、面积、体积、温度、速度、数据、时间、压强、能量、功率、角度，还有按天/月/年折算的流量与产量（万立/天、万吨/年…），一次换出全部单位。',
-      kw: 'unit convert 换算 厘米 英寸 斤 磅 温度 摄氏度 华氏 万吨 万立 万立方米 吨/天 立方米 每天 每月 每年 流量 产量',
+      kw: 'unit convert 换算 厘米 英寸 斤 磅 温度 摄氏度 华氏 千吨 千立 千立方米 万吨 万立 万立方米 吨/天 立方米 每天 每月 每年 流量 产量',
       ui: unitConvertUI
     },
     {
