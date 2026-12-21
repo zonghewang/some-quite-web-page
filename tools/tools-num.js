@@ -653,6 +653,7 @@
     let kind = kindOf(dv.getInt32(32, true)) || 'point';
     let off = 100, rec = 0;
     const pts = [];
+    const groups = [];   /* 每条记录（要素）一组：{ name, kind, rings: [[[x,y],…],…] }，给坐标串转换按区域回填用 */
     const at = (i, dim) => dv.getFloat64(i * 16 + dim * 8, true);
     while (off + 8 <= end) {
       const clen = dv.getInt32(off + 4, false) * 2;
@@ -663,14 +664,20 @@
       if (st === 0) { /* 空记录 */ }
       else if (!k) throw new Error('这个 shp 的几何类型（' + st + '）暂不支持，目前支持点、线、面');
       else if (k === 'point' && [1, 11, 21].includes(st)) {
-        pts.push({ name: nm(), x: dv.getFloat64(c + 4, true), y: dv.getFloat64(c + 12, true) });
+        const px0 = dv.getFloat64(c + 4, true), py0 = dv.getFloat64(c + 12, true);
+        pts.push({ name: nm(), x: px0, y: py0 });
+        groups.push({ name: nm(), kind: 'point', rings: [[[px0, py0]]] });
       } else if ([8, 18, 28].includes(st)) {
         /* 多点：只有 numPoints，没有 parts */
         const np = dv.getInt32(c + 36, true);
         const p0 = c + 40;
+        const rings = [];
         for (let i = 0; i < np; i++) {
-          pts.push({ name: nm() + '_' + (i + 1), x: dv.getFloat64(p0 + i * 16, true), y: dv.getFloat64(p0 + i * 16 + 8, true) });
+          const qx = dv.getFloat64(p0 + i * 16, true), qy = dv.getFloat64(p0 + i * 16 + 8, true);
+          pts.push({ name: nm() + '_' + (i + 1), x: qx, y: qy });
+          rings.push([[qx, qy]]);
         }
+        groups.push({ name: nm(), kind: 'point', rings });
       } else {
         /* 线 / 面：可能有多个 part，逐个 part 取顶点 */
         const numParts = dv.getInt32(c + 36, true), numPoints = dv.getInt32(c + 40, true);
@@ -680,6 +687,7 @@
         const partsAt = c + 44, ptsAt = c + 44 + numParts * 4;
         const px = i => dv.getFloat64(ptsAt + i * 16, true);
         const py = i => dv.getFloat64(ptsAt + i * 16 + 8, true);
+        const rings = [];
         for (let pi = 0; pi < numParts; pi++) {
           const s0 = dv.getInt32(partsAt + pi * 4, true);
           const s1 = pi + 1 < numParts ? dv.getInt32(partsAt + (pi + 1) * 4, true) : numPoints;
@@ -693,12 +701,14 @@
           ring.forEach((q, i) => {
             pts.push({ name: nm() + (numParts > 1 ? '_' + (pi + 1) : '') + '_' + (i + 1), x: q[0], y: q[1] });
           });
+          rings.push(ring);
         }
+        groups.push({ name: nm(), kind: k, rings });
       }
       rec++;
       off = c + clen;
     }
-    return { type: kind, pts };
+    return { type: kind, pts, groups };
   }
 
   function readDBF(buf) {
@@ -1923,6 +1933,159 @@
       TT.flash(b, '已导出 ' + last.feats.length + ' 个面要素');
     }
 
+    /* ---------- 导入 CSV / SHP：读的都是「转换前」的坐标，进来先拼成报盘串 ---------- */
+    const csvFile = el('input'); csvFile.type = 'file'; csvFile.accept = '.csv,.txt,text/csv'; csvFile.style.display = 'none';
+    const shpFile = el('input'); shpFile.type = 'file'; shpFile.accept = '.zip,.shp'; shpFile.style.display = 'none';
+
+    const numTxt = v => (Math.abs(v) >= 1000 ? v.toFixed(3) : String(Math.round(v * 1e7) / 1e7));
+
+    /* 把分组拼成报盘格式：首行只放区域个数，下面每个区域一条 */
+    function serialize(groups) {
+      const list = groups.filter(g => g.verts && g.verts.length);
+      const lines = [list.length + ','];
+      list.forEach(g => {
+        const seg = [g.verts.length + ','];
+        g.verts.forEach(v => seg.push(v.name + ',', numTxt(v.x) + ',', numTxt(v.y) + ','));
+        seg.push((g.s || '0') + ',', (g.e || '0') + ',', (g.kt || 'KT') + ',', String(g.flag == null ? 0 : g.flag));
+        lines.push(seg.join(' '));
+      });
+      return lines.join('\n');
+    }
+
+    async function importCSV(file) {
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).filter(l => l.trim() && !/^\s*#/.test(l));
+      if (!lines.length) throw new Error('这个 CSV 是空的');
+      const cand = [',', '\t', ';', '，'].map(d => ({ d, n: lines[0].split(d).length })).sort((a, b) => b.n - a.n)[0];
+      const delim = cand.n > 1 ? cand.d : ',';
+      const rows = lines.map(l => l.split(delim).map(c => c.trim().replace(/^["']|["']$/g, '')));
+      let head = null;
+      const first = rows[0] || [];
+      if (first.some(c => /点名|标识|区域|名称|name|[xy坐标]/i.test(c)) && !first.some(c => /^[-+]?\d+(\.\d+)?$/.test(c))) {
+        head = rows.shift().map(h => h.toLowerCase());
+      }
+      const find = (re, def) => {
+        if (!head) return def;
+        const i = head.findIndex(h => re.test(h));
+        return i >= 0 ? i : def;
+      };
+      /* 本工具导出的 CSV 里带「X(转后)」：那是对应目标坐标系的结果，优先用它 */
+      const postX = head ? head.map((h, i) => ({ h, i })).filter(o => /转后/.test(o.h) && /x/.test(o.h)) : [];
+      const postY = head ? head.map((h, i) => ({ h, i })).filter(o => /转后/.test(o.h) && /y/.test(o.h)) : [];
+      const iReg = find(/区域|reg/, 0);
+      const iName = find(/标识|点名|名称|name/, 1);
+      const iX = postX.length ? postX[0].i : find(/x/, 2);
+      const iY = postY.length ? postY[0].i : find(/y/, 3);
+      const iS = find(/起标高/, -1), iE = find(/止标高/, -1), iKT = find(/矿体/, -1), iFlag = find(/面积/, -1);
+      const map = new Map();
+      let skipped = 0;
+      rows.forEach(r => {
+        if (!r.length) return;
+        const reg = String((iReg >= 0 ? r[iReg] : '') || '').trim().replace(/^区域\s*/, '') || '1';
+        let x, y;
+        try { x = parseNumTok(iX >= 0 ? r[iX] : ''); y = parseNumTok(iY >= 0 ? r[iY] : ''); } catch (e) { skipped++; return; }
+        if (!isFinite(x) || !isFinite(y)) { skipped++; return; }
+        if (!map.has(reg)) map.set(reg, { no: reg, verts: [], s: '0', e: '0', kt: 'KT' + reg, flag: '0' });
+        const g = map.get(reg);
+        g.verts.push({
+          name: String((iName >= 0 && r[iName]) || ('P' + (g.verts.length + 1))).replace(/[,，]/g, ''),
+          x, y
+        });
+        if (iS >= 0 && r[iS]) g.s = r[iS];
+        if (iE >= 0 && r[iE]) g.e = r[iE];
+        if (iKT >= 0 && r[iKT]) g.kt = String(r[iKT]).replace(/[,，]/g, '');
+        if (iFlag >= 0 && r[iFlag] !== '' && r[iFlag] != null) g.flag = r[iFlag];
+      });
+      const groups = Array.from(map.values()).sort((a, b) => (parseFloat(a.no) || 0) - (parseFloat(b.no) || 0));
+      if (!groups.length) throw new Error('没读出坐标：至少要有「区域, 点标识, X, Y」这几列');
+      inp.ta.value = serialize(groups);
+      run();
+      info.append(note('已从 CSV 读入 ' + groups.reduce((s2, g) => s2 + g.verts.length, 0) + ' 个拐点、' + groups.length
+        + ' 个区域（这是<b>转换前</b>的坐标）。' + (head ? '按表头找列' : '没有表头，按「区域, 点标识, X, Y」顺序读')
+        + (skipped ? '；有 ' + skipped + ' 行读不出坐标，已跳过' : '')
+        + '。标高、矿体标识、面积符号没给的就填了 0 / KT几 / 0，可在上面改。'));
+    }
+
+    async function importSHP(file) {
+      let shpBuf = null, dbfBuf = null, prjTxt = null;
+      if (/\.zip$/i.test(file.name)) {
+        const z = await readZIP(await file.arrayBuffer());
+        Object.keys(z).forEach(k => {
+          if (k.endsWith('.shp')) shpBuf = z[k].data;
+          else if (k.endsWith('.dbf')) dbfBuf = z[k].data;
+          else if (k.endsWith('.prj')) prjTxt = z[k].text();
+        });
+      } else if (/\.shp$/i.test(file.name)) shpBuf = await file.arrayBuffer();
+      else throw new Error('请选 .shp 或含 shp 的 .zip（.dbf 单独的文件读不出坐标）');
+      if (!shpBuf) throw new Error('压缩包里没找到 .shp');
+
+      let names = [];
+      if (dbfBuf) {
+        const d = readDBF(dbfBuf);
+        names = d.rows.map(r => {
+          const k = Object.keys(r).find(k => /name|名称|点名|id/i.test(k)) || Object.keys(r)[0];
+          return r[k];
+        });
+      }
+      const res = readSHP(shpBuf, names);
+      if (!res.groups || !res.groups.length) throw new Error('这个图层里没有要素');
+      const groups = [];
+      res.groups.forEach((f, fi) => {
+        const base = String(f.name || names[fi] || ('区域' + (groups.length + 1))).replace(/[,，]/g, '');
+        /* 名字里的「区域N-」是本工具导出时加的，导回来先去掉，免得再导出变成「区域1-区域1-KT1」 */
+        const ktBase = base.replace(/^区域\s*\d+\s*-?\s*/, '') || 'KT';
+        f.rings.forEach((ring, pi) => {
+          if (!ring.length) return;
+          groups.push({
+            no: groups.length + 1,
+            /* shp 里 X=东经、Y=北纬；报盘串是 X 在前（X=纬度/北、Y=经度/东），这里换过来 */
+            verts: ring.map((q, i) => ({ name: 'P' + (i + 1), x: q[1], y: q[0] })),
+            s: '0', e: '0',
+            kt: ((ktBase + (f.rings.length > 1 ? '_' + (pi + 1) : '')) || 'KT').slice(0, 24),
+            flag: '0'
+          });
+        });
+      });
+      if (!groups.length) throw new Error('图层里没有坐标点');
+      const thin = groups.filter(g => g.verts.length < 3).length;
+
+      inp.ta.value = serialize(groups);
+
+      /* 按 prj 判断经纬度 / 平面，顺手带上中央子午线与基准 */
+      const g = guessFromPRJ(prjTxt);
+      const v0 = groups[0].verts[0];
+      const geo = g.geo != null ? g.geo : (Math.abs(v0.x) <= 90 && Math.abs(v0.y) <= 180);
+      meaningSel.sel.value = geo ? 'auto' : 'xy-x-north';
+      if (!geo && g.cm != null) cmIn.input.value = String(g.cm);
+      if (prjTxt) {
+        if (/Beijing_1954|Krasovsky/i.test(prjTxt)) srcSel.sel.value = 'bj54';
+        else if (/Xian_1980|IAG/i.test(prjTxt)) srcSel.sel.value = 'xian80';
+        else if (/China_2000|CGCS2000/i.test(prjTxt)) srcSel.sel.value = 'cgcs2000';
+        else if (/WGS_1984|WGS84/i.test(prjTxt)) srcSel.sel.value = 'wgs84';
+      }
+      syncP();
+      run();
+      info.append(note('已从 SHP 读入 ' + groups.length + ' 个区域（' + res.groups.length + ' 个要素，原图层是'
+        + (res.type === 'point' ? '点' : res.type === 'line' ? '线' : '面') + '；一个面被拆成几块时按块分区域），判定为'
+        + (geo ? '经纬度' : '平面坐标（X=北、Y=东' + (g.cm != null ? '，中央子午线 ' + g.cm + '°' : '') + '）')
+        + '，源坐标系按 prj 猜为「' + SYS[srcSel.sel.value].label + '」，不对可在上面改。'
+        + '标高、矿体标识、面积符号 SHP 里没有，先填了 0 / 图层名 / 0。'
+        + (thin ? '<br>有 ' + thin + ' 个区域不足 3 个拐点，围不成面（点图层常见），能转换坐标但导出 SHP 时会被跳过。' : '')));
+    }
+
+    csvFile.addEventListener('change', async () => {
+      const f = csvFile.files && csvFile.files[0];
+      csvFile.value = '';
+      if (!f) return;
+      try { await importCSV(f); } catch (e) { info.textContent = ''; info.append(note('CSV 读取失败：' + (e.message || e))); }
+    });
+    shpFile.addEventListener('change', async () => {
+      const f = shpFile.files && shpFile.files[0];
+      shpFile.value = '';
+      if (!f) return;
+      try { await importSHP(f); } catch (e) { info.textContent = ''; info.append(note('SHP 读取失败：' + (e.message || e))); }
+    });
+
     function fillSample() { inp.ta.value = SAMPLE; run(); }
 
     function syncP() {
@@ -1944,13 +2107,17 @@
       row(pf.rx, pf.ry, pf.rz, pf.k),
       row(inp),
       btns(btn('解析并转换', run, 'primary'), btn('填示例', fillSample, 'ghost'),
+        btn('导入 CSV', () => csvFile.click(), 'ghost'),
+        btn('导入 SHP', () => shpFile.click(), 'ghost'),
         copyBtn(() => out.ta.value),
         btn('导出 CSV', exportCSV, 'ghost'),
         btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
+      csvFile, shpFile,
       out, info, box,
       note('格式：<code>区域个数, 拐点个数, 点标识, X, Y, 点标识, X, Y …, 起标高, 止标高, 矿体标识, 面积符号</code>，'
         + '按区域依次串下去，一个区域一条。点标识、矿体标识里不能带逗号；面积符号 1 / 0 / -1 原样保留，不参与计算。'
-        + '<br>输出的坐标串与输入同构，可直接回填报盘系统；SHP 是每个区域一个面要素（环自动闭合、外环顺时针）。')
+        + '<br>输入的坐标串和导入的 CSV / SHP 都是<b>转换前</b>的坐标（坐标系看上面的「源坐标系」）；输出的坐标串、导出的 CSV 与 SHP 是<b>转换后</b>的（看「目标坐标系」）。'
+        + '<br>SHP 是每个区域一个面要素（环自动闭合、外环顺时针）。')
     );
     syncP();
     run();
