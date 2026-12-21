@@ -189,7 +189,8 @@
         return;
       }
       const rows = u.list.map(x => [x[1], fmt(baseVal / fac(u, x[0]))]);
-      result.append(table(['单位', '数值'], rows, [1]),
+      const tsv = () => rows.map(r => r[0] + '\t' + r[1]).join('\n');
+      result.append(table(['单位', '数值'], rows, [1]), btns(copyBtn(tsv)),
         note(u.timeBased ? timeNoteText() : '以 ' + labelOf(u, from) + ' 为基准换算；温度按各自公式换算。'));
     }
 
@@ -336,6 +337,112 @@
     );
     run();
     revRun();
+  }
+
+  /* ---------- 规模核算 ---------- */
+  /* 设计规模（每天/每月/每年多少）→ 日/月/年三档总量，吨与万立两套单位体系 */
+  const CAP_KINDS = {
+    mass: { name: '质量', base: '吨', units: [['吨', 1], ['千吨', 1e3], ['万吨', 1e4]], alias: ['t', 'kt', '万t'] },
+    vol: { name: '体积', base: '立方米（方）', units: [['立方米（方）', 1], ['千立方米', 1e3], ['万立方米（万立）', 1e4]], alias: ['m³', '千m³', '万m³'] }
+  };
+
+  function capacityUI(root) {
+    const kindSel = selectField('按什么计量', [
+      { value: 'mass', label: '质量（吨 / 千吨 / 万吨）' },
+      { value: 'vol', label: '体积（方 / 千立方米 / 万立方米）' }
+    ], 'mass');
+    const valIn = textField('设计规模', '比如 5', '5', 'number');
+    const unitSel = selectField('规模单位', [
+      { value: '1', label: '吨 / 方' },
+      { value: '1000', label: '千吨 / 千立方米' },
+      { value: '10000', label: '万吨 / 万立方米（万立）' }
+    ], '10000');
+    const perSel = selectField('这个规模是', [
+      { value: 'd', label: '每天的（日规模）' },
+      { value: 'mo', label: '每月的（月总量）' },
+      { value: 'yr', label: '每年的（年总量）' }
+    ], 'd');
+    const pmIn = textField('每月按几天', '30', '30', 'number');
+    const pyIn = textField('每年按几天', '365', '365', 'number');
+    const out = el('div');
+
+    function daysPerMonth() {
+      const n = parseFloat(pmIn.input.value);
+      return isFinite(n) && n > 0 ? n : 30;
+    }
+    function daysPerYear() {
+      const n = parseFloat(pyIn.input.value);
+      return isFinite(n) && n > 0 ? n : 365;
+    }
+
+    function big(v, unit) {
+      const box = el('div', 'field');
+      box.append(el('label', 'lab', '年总量'), el('div', 'big', fmt(v) + ' ' + unit));
+      return box;
+    }
+
+    function run() {
+      const kind = CAP_KINDS[kindSel.sel.value];
+      const raw = parseFloat(valIn.input.value);
+      const mult = parseFloat(unitSel.sel.value) || 1;
+      const pm = daysPerMonth(), py = daysPerYear();
+      out.textContent = '';
+      if (!isFinite(raw)) { out.append(note('填个数字试试')); return; }
+      const v = raw * mult;   // 统一折成基础单位（吨 / 方）
+      let daily;
+      if (perSel.sel.value === 'd') daily = v;
+      else if (perSel.sel.value === 'mo') daily = v / pm;
+      else daily = v / py;
+      const monthly = daily * pm, yearly = daily * py;
+      const unitName = t => t[0];
+      const pick = i => kind.units[i];
+
+      const rows = [
+        ['每日', fmt(daily / pick(0)[1]), fmt(daily / pick(1)[1]), fmt(daily / pick(2)[1])],
+        ['每月', fmt(monthly / pick(0)[1]), fmt(monthly / pick(1)[1]), fmt(monthly / pick(2)[1])],
+        ['每年', fmt(yearly / pick(0)[1]), fmt(yearly / pick(1)[1]), fmt(yearly / pick(2)[1])]
+      ];
+      const periodWord = perSel.sel.value === 'd' ? '日' : perSel.sel.value === 'mo' ? '月' : '年';
+      out.append(
+        big(yearly / pick(2)[1], unitName(pick(2)) + '/年'),
+        el('div', 'sep'),
+        table(['周期', unitName(pick(0)), unitName(pick(1)), unitName(pick(2))], rows, [1, 2, 3]),
+        note('口径：1 月 = ' + pm + ' 天、1 年 = ' + py + ' 天（可改）。'
+          + '你输入的是 ' + fmt(raw) + ' ' + multName(mult) + '/' + periodWord + '，折合每天 ' + fmt(daily) + ' ' + unitName(pick(0)) + '，'
+          + '按 24 小时均衡则每小时约 ' + fmt(daily / 24) + ' ' + unitName(pick(0)) + '。')
+      );
+    }
+
+    function multName(mult) {
+      const base = CAP_KINDS[kindSel.sel.value].units;
+      if (mult >= 1e4) return base[2][0];
+      if (mult >= 1e3) return base[1][0];
+      return base[0][0];
+    }
+
+    function preset(kind, val, per, mult) {
+      kindSel.sel.value = kind;
+      valIn.input.value = String(val);
+      perSel.sel.value = per;
+      unitSel.sel.value = String(mult);
+      run();
+    }
+
+    [valIn.input, pmIn.input, pyIn.input].forEach(i => i.addEventListener('input', run));
+    [kindSel.sel, unitSel.sel, perSel.sel].forEach(s2 => s2.addEventListener('change', run));
+
+    root.append(
+      row(kindSel, valIn, unitSel),
+      row(perSel, pmIn, pyIn),
+      btns(btn('核算', run, 'primary'),
+        btn('5 万吨/日', () => preset('mass', 5, 'd', 1e4), 'ghost'),
+        btn('10 万立/日', () => preset('vol', 10, 'd', 1e4), 'ghost'),
+        btn('100 万吨/年', () => preset('mass', 100, 'yr', 1e4), 'ghost')),
+      out,
+      note('适合对着设计规模核总量：给了日规模就出月/年总量，给了年总量就倒推日/月；'
+        + '千、万只是换个写法，方便和报表口径对齐（1 万立 = 1 万立方米 = 10000 方）。')
+    );
+    run();
   }
 
   /* ---------- 进制转换 ---------- */
@@ -514,6 +621,12 @@
       desc: '长度、重量、面积、体积、温度、速度、数据、时间、压强、能量、功率、角度，还有按天/月/年折算的流量与产量（万立/天、万吨/年…），一次换出全部单位。',
       kw: 'unit convert 换算 厘米 英寸 斤 磅 温度 摄氏度 华氏 千吨 千立 千立方米 万吨 万立 万立方米 吨/天 立方米 每天 每月 每年 流量 产量',
       ui: unitConvertUI
+    },
+    {
+      id: 'capacity', cat: '数值与单位', icon: '🏭', title: '规模核算',
+      desc: '填一个设计规模（每天的 / 每月的 / 每年的），直接出日、月、年三档总量，吨与千吨/万吨、方与千立/万立一并列出。',
+      kw: 'capacity 规模 核算 产能 产量 设计规模 日规模 总量 每日 每月 每年 万吨 万立 千吨 千立 倒推 报表',
+      ui: capacityUI
     },
     {
       id: 'scale', cat: '数值与单位', icon: '⤢', title: '比例缩放',
