@@ -376,6 +376,15 @@
       }
       bar.append(pop);
       hb.classList.add('on');
+      /* 点面板外面就关掉 */
+      setTimeout(() => {
+        const off = ev => {
+          if (!pop || bar.contains(ev.target)) return;
+          pop.remove(); pop = null; hb.classList.remove('on');
+          document.removeEventListener('click', off);
+        };
+        document.addEventListener('click', off);
+      }, 0);
     }
 
     clr.addEventListener('click', () => {
