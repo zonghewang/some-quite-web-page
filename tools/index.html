@@ -48,5 +48,11 @@
 <script src="tools-data.js"></script>
 <script src="tools-web.js"></script>
 <script>TT.start();</script>
+<script>
+/* 直接进工具箱的人也能拿到离线能力（和首页同一个 SW，作用域是站点根） */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('../sw.js').catch(function () {});
+}
+</script>
 </body>
 </html>
