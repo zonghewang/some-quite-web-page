@@ -231,7 +231,9 @@
      快照按「可见输入控件的 DOM 顺序」存值，控件数量变了就不还原（动态加行的工具不冒险）。
      全部只在本机，不上传。 */
   const LK = { last: 'tt:last', st: id => 'tt:st:' + id, hs: id => 'tt:hs:' + id };
-  const HMAX = 8, SMAX = 200000;
+  /* 以前每条工具只留 8 条；现在还留常量只为备忘，实际不限制（写不下时自动丢最旧的） */
+  /* const HMAX = 8; */
+  const SMAX = 200000;
   let leaveHook = null;   /* 切走当前工具前，先把它的输入落盘 */
 
   function lsGet(k, d) {
@@ -239,6 +241,11 @@
   }
   function lsSet(k, v) {
     try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
+  }
+  /** 写不进去（配额满 / 隐私模式）返回 false，调用方自己决定丢旧数据 */
+  function lsWrite(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) { return false; }
   }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
@@ -266,7 +273,8 @@
     return true;
   }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-  function preview(v, k) {
+  function preview(v, k, p) {
+    if (p) return p.length > 74 ? p.slice(0, 74) + '…' : p;
     /* 优先显示「用户真动过的那几个框」，没有记录就挑最长的两个（长的通常是粘进来的正文） */
     let arr = (k || []).map(i => String(v && v[i] != null ? v[i] : '')).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
     if (!arr.length) {
@@ -295,37 +303,42 @@
     wrap.prepend(bar);   /* 放在工具最上面，不用滚到底才看得见 */
 
     let pop = null, t = 0, dirty = false;   /* dirty = 用户真的动过输入 */
+    let hint = '';                          /* 用户最后敲的那个框里的字，用来做历史条目预览 */
     const touched = new Set();              /* 动过哪几个框，历史条目里就预览哪几个 */
 
-    const countHist = () => lsGet(LK.hs(id), []).length;
+    const hist = () => lsGet(LK.hs(id), []);
     const paint = () => {
-      const n = countHist();
-      cnt.textContent = n ? '已记住 ' + n + ' 条输入' : '';
-      cnt.hidden = !n;
-      hb.hidden = !n;
+      const n = hist().length;
+      cnt.textContent = n ? '已记住 ' + n + ' 条输入' : '输入会自动记住';
+      cnt.hidden = false;
+      hb.hidden = false;
     };
 
     const save = () => {
       const v = snap(pane);
-      if (JSON.stringify(v).length > SMAX) return v;
-      lsSet(LK.st(id), v);
-      const hs = lsGet(LK.hs(id), []);
-      if (!same(hs[0] && hs[0].v, v)) {
-        hs.unshift({ t: Date.now(), v, k: [...touched].filter(i => i >= 0) });
-        lsSet(LK.hs(id), hs.slice(0, HMAX));
-        paint();
-      }
+      if (JSON.stringify(v).length > SMAX) { flash(cnt, '内容太大，这条没记'); return v; }
+      lsWrite(LK.st(id), v);
+      const hs = hist();
+      if (same(hs[0] && hs[0].v, v)) return v;
+      hs.unshift({ t: Date.now(), v, k: [...touched].filter(i => i >= 0), p: hint || undefined });
+      /* 条数不限；真写不进去（浏览器配额）就从最旧的开始丢，保证新的能存 */
+      let dropped = 0;
+      while (hs.length && !lsWrite(LK.hs(id), hs)) { hs.pop(); dropped++; }
+      if (dropped) flash(cnt, '空间不足，丢了 ' + dropped + ' 条最旧的');
+      paint();
       return v;
     };
     const saveQuiet = () => {
       const v = snap(pane);
-      if (JSON.stringify(v).length <= SMAX) lsSet(LK.st(id), v);
+      if (JSON.stringify(v).length <= SMAX) lsWrite(LK.st(id), v);
     };
     /* 只认人手触发的事件：工具内部自己 dispatch 的 change（挂载时算一次）不算用户输入 */
     const touch = e => {
       if (!e.isTrusted || !e.target || !e.target.tagName) return false;
       if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return false;
       touched.add(ctrls(pane).indexOf(e.target));
+      const s2 = String(e.target.value == null ? '' : e.target.value).replace(/\s+/g, ' ').trim();
+      if (s2) hint = s2.slice(0, 120);
       return true;
     };
     const onEdit = e => { if (!touch(e)) return; dirty = true; clearTimeout(t); t = setTimeout(saveQuiet, 400); };
@@ -334,7 +347,7 @@
     /* 切走工具时：没动过就只存不记历史，动过才留一条 */
     leaveHook = () => {
       clearTimeout(t);
-      if (!dirty) { const v = snap(pane); if (JSON.stringify(v).length <= SMAX) lsSet(LK.st(id), v); return; }
+      if (!dirty) { const v = snap(pane); if (JSON.stringify(v).length <= SMAX) lsWrite(LK.st(id), v); return; }
       save();
     };
 
@@ -342,45 +355,113 @@
     pane.addEventListener('change', onCommit);
     window.addEventListener('pagehide', () => { if (leaveHook) try { leaveHook(); } catch (e) {} });
 
+    function closePop() {
+      if (!pop) return;
+      pop.remove(); pop = null; hb.classList.remove('on');
+    }
+
     function toggleHist() {
-      if (pop) { pop.remove(); pop = null; hb.classList.remove('on'); return; }
+      if (pop) { closePop(); return; }
       pop = el('div', 'histpop');
-      const hs = lsGet(LK.hs(id), []);
+      const hs = hist();
+
+      const head = el('div', 'histhead');
+      head.append(el('b', null, '输入历史'),
+        el('span', 'hsub', hs.length ? '共 ' + hs.length + ' 条 · 只在你这台机器上' : '还没有记录'));
+      pop.append(head);
+
       if (!hs.length) {
-        pop.append(note('还没有记录。改几个输入框，或者点一次按钮，就会存下第一条。'));
+        pop.append(note(ctrls(pane).length
+          ? '还没有记录。改一下上面的输入框、或者让工具算一次，就会存下第一条。'
+          : '这个工具靠拖文件 / 画布操作，没有可记的输入框；上面那些按钮的结果也不方便重放，所以这里会是空的。'));
       } else {
-        hs.forEach((it, i) => {
-          const r = el('div', 'histrow');
-          const m = el('button', 'hist-main');
-          m.type = 'button';
-          m.title = '恢复这一条输入';
-          m.append(el('span', 'ht', ftime(it.t)), el('span', 'hp', preview(it.v, it.k)));
-          m.addEventListener('click', () => {
-            if (!applySnap(pane, it.v)) { flash(m, '这条记录的输入框数量对不上'); return; }
-            pop.remove(); pop = null; hb.classList.remove('on');
-            flash(cnt, '已恢复 ' + ftime(it.t));
-            cnt.hidden = false;
-          });
-          const d = el('button', 'hist-del', '×');
-          d.type = 'button';
-          d.title = '删掉这条';
-          d.addEventListener('click', () => {
-            const arr = lsGet(LK.hs(id), []);
-            arr.splice(i, 1);
-            lsSet(LK.hs(id), arr);
-            pop.remove(); pop = null; paint(); toggleHist();
-          });
-          r.append(m, d);
-          pop.append(r);
-        });
+        const list = el('div', 'histlist');
+        let shown = 0;
+        const STEP = 40;
+        const draw = () => {
+          const upto = Math.min(hs.length, shown + STEP);
+          for (let i = shown; i < upto; i++) {
+            const it = hs[i];
+            const r = el('div', 'histrow');
+            const m = el('button', 'hist-main');
+            m.type = 'button';
+            m.title = '恢复这一条输入';
+            m.append(el('span', 'ht', ftime(it.t) + '　#' + (hs.length - i)), el('span', 'hp', preview(it.v, it.k, it.p)));
+            m.addEventListener('click', () => {
+              if (!applySnap(pane, it.v)) { flash(m, '这条记录的输入框数量对不上'); return; }
+              closePop();
+              flash(cnt, '已恢复 ' + ftime(it.t));
+            });
+            const d = el('button', 'hist-del', '×');
+            d.type = 'button';
+            d.title = '删掉这条';
+            d.addEventListener('click', () => {
+              const arr = hist();
+              const at = arr.findIndex(x => x.t === it.t);
+              if (at >= 0) arr.splice(at, 1);
+              lsWrite(LK.hs(id), arr);
+              closePop(); paint(); toggleHist();
+            });
+            r.append(m, d);
+            list.append(r);
+          }
+          shown = upto;
+          more.hidden = shown >= hs.length;
+          more.textContent = '再看 ' + (hs.length - shown) + ' 条';
+        };
+        const more = el('button', 'hbtn more');
+        more.type = 'button';
+        more.addEventListener('click', draw);
+        pop.append(list, more);
+        draw();
       }
+
+      const foot = el('div', 'histfoot');
+      const exp1 = el('button', 'hbtn', '导出本工具');
+      exp1.type = 'button';
+      exp1.title = '把这个工具的 ' + hs.length + ' 条记录存成 JSON';
+      exp1.addEventListener('click', () => {
+        if (!hist().length) { flash(exp1, '还没东西可导'); return; }
+        exportHist([id], '工具箱历史-' + id);
+        flash(exp1, '已下载');
+      });
+      const expAll = el('button', 'hbtn', '导出全部工具');
+      expAll.type = 'button';
+      expAll.title = '把所有工具的历史打成一个 JSON';
+      expAll.addEventListener('click', () => {
+        const ids = tools.filter(x => lsGet(LK.hs(x.id), []).length).map(x => x.id);
+        if (!ids.length) { flash(expAll, '还没东西可导'); return; }
+        exportHist(ids, '工具箱历史-全部');
+        flash(expAll, '已下载 ' + ids.length + ' 个工具');
+      });
+      const imp = el('button', 'hbtn', '导入备份');
+      imp.type = 'button';
+      imp.title = '把之前导出的 JSON 合并回来';
+      const fi = el('input');
+      fi.type = 'file';
+      fi.accept = '.json,application/json';
+      fi.hidden = true;
+      fi.addEventListener('change', () => {
+        const f = fi.files && fi.files[0];
+        if (!f) return;
+        importHist(f, n => {
+          paint();
+          closePop(); toggleHist();
+          flash(cnt, '导入了 ' + n + ' 条');
+        }, msg => flash(imp, msg));
+        fi.value = '';
+      });
+      imp.addEventListener('click', () => fi.click());
+      foot.append(exp1, expAll, imp, fi);
+      pop.append(foot);
+
       bar.append(pop);
       hb.classList.add('on');
       /* 点面板外面就关掉 */
       setTimeout(() => {
         const off = ev => {
           if (!pop || bar.contains(ev.target)) return;
-          pop.remove(); pop = null; hb.classList.remove('on');
+          closePop();
           document.removeEventListener('click', off);
         };
         document.addEventListener('click', off);
@@ -390,7 +471,7 @@
     clr.addEventListener('click', () => {
       lsDel(LK.st(id));
       lsDel(LK.hs(id));
-      if (pop) { pop.remove(); pop = null; hb.classList.remove('on'); }
+      closePop();
       paint();
       flash(clr, '已清掉');
     });
@@ -404,6 +485,53 @@
       cnt.hidden = false;
     }
     paint();
+  }
+
+  /* ---------- 历史记录的导出 / 导入 ---------- */
+  function exportHist(ids, base) {
+    const out = {
+      app: '小网页集 · 工具箱', kind: 'tool-history', v: 1,
+      exportedAt: new Date().toISOString(), tools: {}
+    };
+    ids.forEach(i => {
+      const hs = lsGet(LK.hs(i), []);
+      if (!hs.length) return;
+      const t = tools.find(x => x.id === i);
+      out.tools[i] = { id: i, title: t ? t.title : i, count: hs.length, history: hs };
+    });
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    const stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+    download(base + '-' + stamp + '.json', JSON.stringify(out, null, 1), 'application/json');
+  }
+
+  function importHist(file, done, fail) {
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        const b = JSON.parse(String(fr.result));
+        const src = b && b.tools;
+        if (!src || typeof src !== 'object') throw new Error('这不像工具箱导出的备份');
+        let n = 0, touchedTools = 0;
+        Object.keys(src).forEach(i => {
+          if (!tools.some(x => x.id === i)) return;      /* 不认识的工具就跳过 */
+          const add = (src[i] && src[i].history || []).filter(x => x && x.v);
+          if (!add.length) return;
+          const cur = lsGet(LK.hs(i), []);
+          const seen = new Set(cur.map(x => JSON.stringify([x.t, x.v])));
+          const merged = cur.concat(add.filter(x => !seen.has(JSON.stringify([x.t, x.v]))))
+            .sort((a, b2) => (b2.t || 0) - (a.t || 0));
+          let arr = merged;
+          while (arr.length && !lsWrite(LK.hs(i), arr)) arr.pop();
+          n += add.length;
+          touchedTools++;
+        });
+        if (!touchedTools) throw new Error('备份里没有可导入的记录');
+        done(n);
+      } catch (e) {
+        fail('导入失败：' + (e && e.message ? e.message : e));
+      }
+    };
+    fr.readAsText(file);
   }
 
   function show() {
