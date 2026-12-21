@@ -804,7 +804,7 @@
     },
     {
       "title": "工具箱 · 全部工具",
-      "desc": "单位换算、编码解码、哈希、JWT、JSON/YAML、时间戳、子网、颜色……五十多个纯前端小工具，一个页面全在。",
+      "desc": "单位换算、比例缩放、编码解码、哈希、JWT、JSON/YAML、时间戳、子网、颜色……五十多个纯前端小工具，一个页面全在。",
       "href": "tools/index.html",
       "category": "tool",
       "icon": "🧰",
@@ -816,7 +816,7 @@
         "50+ 工具",
         "纯前端 · 可离线"
       ],
-      "keywords": "工具箱 tools 全部工具 it-tools 编码 哈希 json 时间戳 ip 颜色 单位"
+      "keywords": "工具箱 tools 全部工具 it-tools 编码 哈希 json 时间戳 ip 颜色 单位 比例缩放 缩放 放大 缩小"
     },
     {
       "title": "单位换算",

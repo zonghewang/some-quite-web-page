@@ -203,6 +203,132 @@
     run();
   }
 
+  /* ---------- 比例缩放 ---------- */
+  function scaleUI(root) {
+    const mode = selectField('比例怎么写', [
+      { value: 'n', label: '比例 1 : N（图纸/模型常用）' },
+      { value: 'k', label: '倍数 k（1.5 放大到 1.5 倍，0.4 缩到 40%）' },
+      { value: 'pct', label: '百分比（130 表示放大到 130%）' }
+    ], 'n');
+    const ratioIn = textField('比例数值', '100', '100', 'number');
+    const dim = selectField('算哪个维度', [
+      { value: '1', label: '长度（一次方）' },
+      { value: '2', label: '面积（平方）' },
+      { value: '3', label: '体积（立方）' },
+      { value: 't', label: '时间（一次方）' },
+      { value: 'm', label: '质量（随体积立方）' }
+    ], '1');
+    const valIn = textField('原始数值', '100', '100', 'number');
+    const out = el('div');
+
+    /* 时间、质量给个默认换算辅助：放大后时长 = 原时长 × k，质量 = 原质量 × k³ */
+    const POWER = { '1': 1, '2': 2, '3': 3, t: 1, m: 3 };
+
+    function factor() {
+      const n = parseFloat(ratioIn.input.value);
+      if (!isFinite(n) || n <= 0) return NaN;
+      if (mode.sel.value === 'n') return 1 / n;
+      if (mode.sel.value === 'pct') return n / 100;
+      return n;
+    }
+    function ratioText(k) {
+      const n = 1 / k;
+      return '1 : ' + fmt(n);
+    }
+
+    function run() {
+      out.textContent = '';
+      const k = factor();
+      const p = POWER[dim.sel.value] || 1;
+      const v = parseFloat(valIn.input.value);
+      if (!isFinite(k)) { out.append(note('比例要写一个大于 0 的数')); return; }
+      if (!isFinite(v)) { out.append(note('原始数值填个数字')); return; }
+
+      const mult = Math.pow(k, p);
+      const res = v * mult;
+      const box = el('div', 'field');
+      box.append(
+        el('label', 'lab', (dim.sel.selectedOptions[0].textContent || '结果') + '：' + fmt(v) + ' × ' + fmt(k) + (p === 1 ? '' : '^' + p)),
+        el('div', 'big', fmt(res)),
+        el('span', 'pill', '缩放系数 ' + fmt(mult) + ' · ' + ratioText(k) + ' · ' + fmt(k * 100) + '%')
+      );
+      out.append(box, btns(copyBtn(() => fmt(res))));
+
+      const rows = [
+        ['长度', fmt(v * k), '× k'],
+        ['面积', fmt(v * Math.pow(k, 2)), '× k²'],
+        ['体积', fmt(v * Math.pow(k, 3)), '× k³'],
+        ['时间', fmt(v * k), '× k'],
+        ['质量（同材质）', fmt(v * Math.pow(k, 3)), '× k³']
+      ];
+      const times = f => (f >= 1 ? fmt(f) + ' 倍' : '1/' + fmt(1 / f));
+      const shape = k >= 1 ? '放大 ' + fmt(k) + ' 倍的模型' : '1:' + fmt(1 / k) + ' 的模型';
+      out.append(table(['维度', '结果（按原值 ' + fmt(v) + ' 算）', '系数'], rows, [1, 2]),
+        note('面积跟平方、体积跟立方：' + shape + '，长度是原图的 ' + times(k) +
+          '，面积是 ' + times(k * k) + '，体积（和同材质质量）是 ' + times(k * k * k) + '。'));
+
+      // 反推
+      revRender(k, v);
+    }
+
+    /* ---------- 反推比例 ---------- */
+    const revA = textField('原值', '', '100', 'number');
+    const revB = textField('缩放后的值', '', '50', 'number');
+    const revDim = selectField('维度', [
+      { value: '1', label: '长度 / 时间' }, { value: '2', label: '面积' }, { value: '3', label: '体积 / 质量' }
+    ], '1');
+    const revOut = el('div');
+    let revK = NaN, revV = NaN;
+
+    function revRun() {
+      revOut.textContent = '';
+      const a = parseFloat(revA.input.value);
+      const b = parseFloat(revB.input.value);
+      const p = Number(revDim.sel.value) || 1;
+      if (!isFinite(a) || !isFinite(b) || a === 0) { revOut.append(note('原值和缩放后的值都填上')); return; }
+      if (a * b < 0) { revOut.append(note('正负号不一致，算出来的比例没有意义')); return; }
+      const k = Math.pow(Math.abs(b / a), 1 / p);
+      revK = b / a < 0 ? -k : k;
+      revV = a;
+      revOut.append(table(['反推结果', '值'], [
+        ['缩放系数（该维度）', fmt(b / a)],
+        ['实际线性比例 k', fmt(revK)],
+        ['比例写法', '1 : ' + fmt(1 / revK)],
+        ['百分比', fmt(revK * 100) + '%'],
+        ['另一个值 ÷ 原值', fmt(b / a)]
+      ], [0, 1]),
+        note('反推时先开 ' + p + ' 次方，所以面积缩小到 1/4 对应线性 1:2、体积缩小到 1/8 对应线性 1:2。'));
+    }
+
+    function revRender() { revRun(); }
+
+    function setPreset(n) {
+      mode.sel.value = 'n';
+      ratioIn.input.value = String(n);
+      run();
+    }
+
+    [ratioIn.input, valIn.input].forEach(i => i.addEventListener('input', run));
+    mode.sel.addEventListener('change', run);
+    dim.sel.addEventListener('change', run);
+    [revA.input, revB.input].forEach(i => i.addEventListener('input', revRun));
+    revDim.sel.addEventListener('change', revRun);
+
+    root.append(
+      row(mode, ratioIn),
+      row(dim, valIn),
+      btns(btn('换算', run, 'primary'), btn('1:2', () => setPreset(2), 'ghost'), btn('1:5', () => setPreset(5), 'ghost'),
+        btn('1:10', () => setPreset(10), 'ghost'), btn('1:100', () => setPreset(100), 'ghost'), btn('1:1000', () => setPreset(1000), 'ghost')),
+      out,
+      el('div', 'sep'), TT.lab('反着来：知道原值和缩放后的值，求比例'),
+      row(revA, revB, revDim), btns(btn('反推', revRun, 'primary')), revOut,
+      note('只做线性（等比）缩放：长度和时间随 k 走，面积随 k²、体积和同材质质量随 k³。'
+        + '所以 1:100 的模型，面积是 1/10000、体积是 1/1000000；反过来说，体积缩到 1/8 就是线性 1:2。')
+    );
+    run();
+    revRun();
+  }
+
   /* ---------- 进制转换 ---------- */
   function baseUI(root) {
     const inp = textField('数字', '比如 255、0xff、11111111', '255');
@@ -379,6 +505,12 @@
       desc: '长度、重量、面积、体积、温度、速度、数据、时间、压强、能量、功率、角度，还有按天/月/年折算的流量与产量（万立/天、万吨/年…），一次换出全部单位。',
       kw: 'unit convert 换算 厘米 英寸 斤 磅 温度 摄氏度 华氏 万吨 万立 万立方米 吨/天 立方米 每天 每月 每年 流量 产量',
       ui: unitConvertUI
+    },
+    {
+      id: 'scale', cat: '数值与单位', icon: '⤢', title: '比例缩放',
+      desc: '按 1:N 或倍数放大缩小：长度 ×k、面积 ×k²、体积 ×k³、时间 ×k 一次算齐，也能反过来由两个值推比例。',
+      kw: 'scale 比例 缩放 放大 缩小 图纸 模型 平方 立方 倍数 百分比 面积 体积 时间',
+      ui: scaleUI
     },
     {
       id: 'base', cat: '数值与单位', icon: '🔢', title: '进制转换',
