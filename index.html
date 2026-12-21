@@ -103,14 +103,6 @@
   }
   .icon-btn:hover{ transform: rotate(-12deg); border-color: var(--line-strong); }
   .icon-btn svg{ width: 17px; height: 17px; }
-  .install-btn{
-    display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px 0 11px;
-    border-radius: 999px; border: 1px solid var(--line-strong); background: var(--bg-elev);
-    color: var(--ink-2); font-size: 12.5px; letter-spacing: .01em; cursor: pointer;
-    transition: background .18s, color .18s, border-color .18s;
-  }
-  .install-btn:hover{ background: var(--ink); border-color: var(--ink); color: var(--bg-elev); }
-  .install-btn svg{ width: 14px; height: 14px; }
 
   /* ===== Hero ===== */
   .hero{ padding: 72px 0 34px; }
@@ -375,14 +367,6 @@
     </a>
     <div class="nav-right">
       <a class="nav-link" href="#all">全部页面</a>
-      <button class="install-btn" id="installBtn" type="button" hidden title="把这个站点装成独立应用">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 4v9"></path>
-          <path d="M8.5 10.5L12 14l3.5-3.5"></path>
-          <path d="M5 18.5h14"></path>
-        </svg>
-        <span id="installLabel">装成应用</span>
-      </button>
       <button class="icon-btn" id="themeBtn" type="button" aria-label="切换深色模式" title="切换深色模式">
         <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="4.2"></circle>
@@ -810,62 +794,12 @@
     }, fail);
   }
 
-  /* ===== 装成应用（PWA）：地址栏出现安装图标、以及页内的安装入口 ===== */
-  (function () {
-    var btn = document.getElementById('installBtn');
-    var label = document.getElementById('installLabel');
-    var standalone = window.matchMedia('(display-mode: standalone)').matches ||
-                     window.matchMedia('(display-mode: minimal-ui)').matches ||
-                     window.navigator.standalone === true;
-    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    var deferred = null;
-
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () {});
-      });
-    }
-
-    function reveal() {
-      if (btn && !standalone) btn.hidden = false;
-    }
-
-    window.addEventListener('beforeinstallprompt', function (e) {
-      e.preventDefault();      // 存下来，等用户点我们的按钮再弹系统安装框
-      deferred = e;
-      reveal();
+  /* ===== PWA：只注册 Service Worker，保证「地址栏安装」和离线可用；页内不放安装按钮 ===== */
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
     });
-
-    window.addEventListener('appinstalled', function () {
-      deferred = null;
-      if (btn) btn.hidden = true;
-      showToast('装好了，去开始菜单 / 应用列表找「小网页集」');
-    });
-
-    if (!btn) return;
-
-    btn.addEventListener('click', function () {
-      if (deferred) {
-        deferred.prompt();
-        deferred.userChoice.then(function (res) {
-          if (res && res.outcome === 'accepted') btn.hidden = true;
-          deferred = null;
-        }).catch(function () { deferred = null; });
-        return;
-      }
-      if (isIOS) {
-        showToast('Safari 里点底部分享 → 「添加到主屏幕」');
-      } else {
-        showToast('点地址栏右侧的「安装」图标，或浏览器菜单 → 安装「小网页集」');
-      }
-    });
-
-    // Safari 不支持安装事件，直接给个入口
-    if (isIOS && !standalone) {
-      if (label) label.textContent = '加到主屏';
-      reveal();
-    }
-  })();
+  }
 
   boot();
 })();
