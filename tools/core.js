@@ -220,8 +220,13 @@
     document.querySelectorAll('.item').forEach(a => a.classList.toggle('on', a.dataset.id === id));
   }
 
+  /* 旧的深链一律转到合并后的工具，避免别人存的书签失效 */
+  const ALIAS = { dms: 'coord' };
+
   function show() {
-    const id = location.hash.replace('#', '');
+    const raw = location.hash.replace('#', '');
+    const id = ALIAS[raw] || raw;
+    if (ALIAS[raw]) history.replaceState(null, '', '#' + id);
     const t = tools.find(x => x.id === id) || tools[0];
     if (!t) return;
     const pane = $('#pane');

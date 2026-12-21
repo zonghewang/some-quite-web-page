@@ -1140,7 +1140,7 @@
       fmtSel.sel.addEventListener('change', runPanel);
 
       const wrap = el('div');
-      wrap.append(fmtSel, row(lonIn, latIn),
+      wrap.append(TT.lab('单点换算（成对经纬度，可直接送进上面的坐标批量框）'), fmtSel, row(lonIn, latIn),
         btns(btn('整成度分秒', function () { norm('dms', this); }, 'ghost'),
           btn('整成度.分秒', function () { norm('dmss', this); }, 'ghost'),
           btn('整成十进制度', function () { norm('dd', this); }, 'ghost'),
@@ -1154,7 +1154,92 @@
           })),
         box);
       runPanel();
-      return wrap;
+
+      /* ---------- 批量角度换算（原「度分秒换算」工具并入此处） ---------- */
+      const bKindSel = selectField('批量角度按什么写法读', [
+        { value: 'auto', label: '自动识别（带 ° ′ ″ 就是度分秒，否则当十进制度）' },
+        { value: 'dd', label: '十进制度（116.391）' },
+        { value: 'dms', label: '度分秒（116°23′27.6″）' },
+        { value: 'dmss', label: '度.分秒（116.232760，测量/CAD 写法）' }
+      ], 'auto');
+      const bIn = area('批量角度（一行一个角度，可带点名；° ′ ″ / 度.分秒 / 十进制都认）', 'P1,116°23′27.6″', 6);
+      bIn.ta.value = 'P1,116°23′27.6″\nP2,39°54′25.2″\nP3,116.391\n四号点,116.232760';
+      const bOut = outArea('批量结果（点名 / 度分秒 / 十进制度 / 度.分秒）', 6);
+      const bInfo = el('div');
+      const bFile = el('input'); bFile.type = 'file'; bFile.accept = '.csv,.txt,text/csv'; bFile.style.display = 'none';
+
+      function runBatch() {
+        const rows = [], bad = [];
+        bIn.ta.value.split(/\r?\n/).forEach((line, i) => {
+          const t = line.trim();
+          if (!t) return;
+          let name = 'P' + (i + 1), body = t;
+          const m = t.match(/^([A-Za-z_\u4e00-\u9fa5][\w\-\u4e00-\u9fa5]*)\s*[,，;\t]\s*(.+)$/);
+          if (m) { name = m[1]; body = m[2]; }
+          let v = NaN;
+          const kind = bKindSel.sel.value;
+          if (kind !== 'auto') {
+            try { const x = parseDeg(body, kind); if (isFinite(x)) v = x; } catch (e) { /* 落到自动识别 */ }
+          }
+          if (!isFinite(v)) v = one(body);
+          if (!isFinite(v)) { rows.push([name, '! 读不出', '', '']); bad.push(name); return; }
+          const p2 = ddToParts(v);
+          rows.push([name, partsToDms(p2), fmtAngle(v), partsToDmss(p2)]);
+        });
+        bOut.ta.value = rows.map(r => r.join('\t')).join('\n');
+        bInfo.textContent = '';
+        bInfo.append(note('共 ' + rows.length + ' 行' + (bad.length ? '，' + bad.length + ' 行读不出（带叹号）' : '')
+          + '。度.分秒是「度.分分秒秒」：<code>116.232760</code> ＝ 116°23′27.60″。'));
+      }
+
+      async function importDegCSV(file) {
+        const text = await file.text();
+        const lines = text.split(/\r?\n/).filter(l => l.trim() && !/^\s*#/.test(l));
+        if (!lines.length) throw new Error('这个 CSV 是空的');
+        const cand = [',', '\t', ';', '，'].map(d => ({ d, n: lines[0].split(d).length })).sort((a, b) => b.n - a.n)[0];
+        const delim = cand.n > 1 ? cand.d : ',';
+        const rows = lines.map(l => l.split(delim).map(c => c.trim().replace(/^["']|["']$/g, '')));
+        if (rows[0] && rows[0].some(c => /[a-zA-Z\u4e00-\u9fa5]{2,}/.test(c) && !/[°′″]/.test(c))) rows.shift();
+        const buf = [];
+        rows.forEach((r, i) => {
+          const cells = r.filter(c => c !== '');
+          if (!cells.length) return;
+          const name = cells.find(c => /[A-Za-z_\u4e00-\u9fa5]/.test(c) && !/[°′″]/.test(c)) || ('P' + (i + 1));
+          const vals = cells.filter(c => c !== name);
+          if (!vals.length) return;
+          buf.push(name + ',' + vals[vals.length - 1]);
+        });
+        if (!buf.length) throw new Error('没读出角度：每行要有一个角度值（可带点名）');
+        bIn.ta.value = buf.join('\n');
+        runBatch();
+        bInfo.append(note('已从 CSV 读入 ' + buf.length + ' 个角度。'));
+      }
+
+      bFile.addEventListener('change', async () => {
+        const f = bFile.files && bFile.files[0];
+        bFile.value = '';
+        if (!f) return;
+        try { await importDegCSV(f); } catch (e) { bInfo.append(note('角度 CSV 读取失败：' + (e.message || e))); }
+      });
+      bIn.ta.addEventListener('input', runBatch);
+      bKindSel.sel.addEventListener('change', runBatch);
+
+      const batchWrap = el('div');
+      batchWrap.append(TT.lab('批量角度换算（一行一个角度；支持导入 CSV、导出 CSV）'),
+        bKindSel, row(bIn), btns(btn('换算', runBatch, 'primary'),
+          btn('导入 CSV', () => bFile.click(), 'ghost'),
+          btn('导出 CSV', () => {
+            if (!bOut.ta.value.trim()) { bInfo.append(note('还没有结果，先点「换算」。')); return; }
+            TT.download('度分秒换算.csv',
+              '点名,度分秒,十进制度,度.分秒\n' + bOut.ta.value.replace(/\t/g, ','), 'text/csv;charset=utf-8');
+          }, 'ghost'),
+          copyBtn(() => bOut.ta.value)),
+        bFile, bOut, bInfo);
+      runBatch();
+
+      const all = el('div');
+      all.append(wrap, el('div', 'sep'), batchWrap);
+      return all;
     }
 
     /* ---------- 导入：CSV ---------- */
@@ -1426,6 +1511,7 @@
     return partsToDd(parts);
   }
 
+  /* 独立版「度分秒换算」UI：已并入 coord 面板，注册处注释掉了；保留代码以便随时恢复入口 */
   function dmsUI(root) {
     const kindSel = selectField('输入格式', [
       { value: 'dd', label: '十进制度（116.391）' },
@@ -1770,12 +1856,14 @@
       kw: 'unit convert 换算 厘米 英寸 斤 磅 温度 摄氏度 华氏 千吨 千立 千立方米 万吨 万立 万立方米 吨/天 立方米 每天 每月 每年 流量 产量',
       ui: unitConvertUI
     },
+    /* 已并入「坐标系互转」面板底部（2026-12-21）；这里保留注释，必要时可一键恢复独立入口
     {
       id: 'dms', cat: '数值与单位', icon: '🧭', title: '度分秒换算',
       desc: '十进制度、度分秒、度.分秒（d.mmss）三种写法批量互转，带点名，可导出 CSV。',
       kw: 'dms 度分秒 角度 度数 十进制度 度.分秒 dmss 测量 cad 经纬度 换算 经纬 度分秒转度 度转度分秒 批量',
       ui: dmsUI
     },
+    */
     {
       id: 'capacity', cat: '数值与单位', icon: '🏭', title: '规模核算',
       desc: '填一个设计规模（每天的 / 每月的 / 每年的），直接出日、月、年三档总量，吨与千吨/万吨、方与千立/万立一并列出。',
