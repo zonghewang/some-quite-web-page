@@ -217,6 +217,64 @@
     return new TextDecoder().decode(u8);
   }
 
+  /* ---------- 口令加密（可选）----------
+     明文备份码谁拿到都能解开，坐标、身份证号都在里面；填了口令就改用 AES-GCM 加密，
+     口令本身不保存、不上传，只在这个页面的内存里过一遍。
+     格式：TTP1.<迭代次数>.<salt>.<iv>.<密文>，一律 base64url，转微信也不会被吃字符。 */
+  const ITER = 120000;
+
+  function toBin(u8) {
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return s;
+  }
+  function fromBin(s) {
+    const n = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) n[i] = s.charCodeAt(i);
+    return n;
+  }
+  const b64u = u8 => btoa(toBin(u8)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const unb64u = t => {
+    let s = String(t).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    return fromBin(atob(s));
+  };
+
+  const cryptoOK = () => !!(window.crypto && crypto.subtle && crypto.getRandomValues);
+  const SEALED = /^TTP1\./;
+
+  async function deriveKey(pwd, salt, iter) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pwd), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  async function sealText(text, pwd) {
+    if (!cryptoOK()) throw new Error('这个浏览器不支持加密（要 https 或本机打开）');
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(pwd, salt, ITER);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(text)));
+    return 'TTP1.' + ITER + '.' + b64u(salt) + '.' + b64u(iv) + '.' + b64u(ct);
+  }
+
+  async function openText(code, pwd) {
+    if (!cryptoOK()) throw new Error('这个浏览器不支持解密（要 https 或本机打开）');
+    if (!pwd) throw new Error('这是加密备份码，请先填口令');
+    const parts = String(code).replace(/\s+/g, '').split('.');
+    if (parts.length !== 5 || parts[0] !== 'TTP1') throw new Error('这不是加密备份码');
+    const iter = parseInt(parts[1], 10) || ITER;
+    let key, pt;
+    try {
+      key = await deriveKey(pwd, unb64u(parts[2]), iter);
+      pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(parts[3]) }, key, unb64u(parts[4]));
+    } catch (e) {
+      throw new Error('口令不对（或备份码被改坏了）');
+    }
+    return new TextDecoder().decode(pt);
+  }
+
   /* ---------- 侧栏 + 路由 ---------- */
   let cats = [];
 
@@ -502,29 +560,29 @@
       fi.type = 'file';
       fi.accept = '.json,.txt,.b64,application/json,text/plain';
       fi.hidden = true;
+      const merged = n => {
+        paint();
+        closePop(); toggleHist();
+        flash(cnt, '导入了 ' + n + ' 条');
+      };
       fi.addEventListener('change', () => {
         const f = fi.files && fi.files[0];
         if (!f) return;
-        importHist(f, n => {
-          paint();
-          closePop(); toggleHist();
-          flash(cnt, '导入了 ' + n + ' 条');
-        }, msg => flash(imp, msg));
+        importHist(f, merged, msg => flash(imp, msg), text => {
+          closePop();
+          openImport(merged, text);   /* 加密备份码：打开抽屉补口令 */
+        });
         fi.value = '';
       });
       imp.addEventListener('click', () => fi.click());
 
-      /* 手机上没法「选文件」时用这个：直接贴一段 Base64 备份码 */
+      /* 手机上没法「选文件」时用这个：直接贴一段 Base64 / 加密备份码 */
       const pasteImp = el('button', 'hbtn', '粘贴备份码');
       pasteImp.type = 'button';
-      pasteImp.title = '把导出的 Base64 备份码贴进来（微信转发也不会变形）';
+      pasteImp.title = '把导出的备份码贴进来（Base64 或加密的都可以）';
       pasteImp.addEventListener('click', () => {
         closePop();
-        openImport(n => {
-          paint();
-          toggleHist();
-          flash(cnt, '导入了 ' + n + ' 条');
-        });
+        openImport(merged);
       });
 
       foot.append(exp1, expAll, imp, pasteImp, fi);
@@ -631,38 +689,90 @@
     foot.append(cp, dl, close);
 
     const tip = el('p', 'note');
-    const nameOf = () => '工具箱历史-' + label + '-' + stamp() + (fmt === 'b64' ? '-备份码.txt' : '.json');
-    const bodyText = () => (fmt === 'b64' ? (b64 || (b64 = b64enc(json))) : json);
+
+    /* 可选口令：填了就把备份码加密，导入时必须同一个口令 */
+    const errl = el('p', 'note sheet-warn');
+    errl.hidden = true;
+    const pwdRow = el('div', 'pwdrow');
+    const pwd = el('input', 'in sheet-pwd');
+    pwd.type = 'password';
+    pwd.placeholder = '可选口令（填了就导出加密备份码）';
+    pwd.autocomplete = 'new-password';
+    const pwdEye = el('button', 'hbtn', '看');
+    pwdEye.type = 'button';
+    pwdEye.title = '显示 / 隐藏口令';
+    pwdRow.append(pwd, pwdEye);
+
+    let cur = json, pending = 0;
+    const nameOf = () => '工具箱历史-' + label + '-' + stamp() + (fmt === 'json' ? '.json' : (pwd.value ? '-加密备份码.txt' : '-备份码.txt'));
+    const isSealed = () => !!(pwd.value && fmt !== 'json');
+    const mimeOf = () => (fmt === 'json' ? 'application/json' : 'text/plain;charset=utf-8');
+
+    /* 加密是异步的（PBKDF2 十几万轮），期间先给个提示，别让人以为卡死 */
+    async function build() {
+      const my = ++pending;
+      if (fmt === 'json') { cur = json; paintFmt(); return; }
+      if (!pwd.value) { cur = b64 || (b64 = b64enc(json)); paintFmt(); return; }
+      ta.value = '正在用口令加密…（口令越长越慢，几秒内）';
+      try {
+        const t = await sealText(json, pwd.value);
+        if (my !== pending) return;
+        cur = t;
+        paintFmt();
+      } catch (e) {
+        if (my !== pending) return;
+        cur = '';
+        paintFmt();
+        errl.textContent = '加密失败：' + (e && e.message ? e.message : e);
+        errl.hidden = false;
+      }
+    }
 
     function paintFmt() {
-      const txt = bodyText();
+      const txt = cur;
       const kb = (new Blob([txt]).size / 1024).toFixed(1);
       ta.value = txt.length > 400000 ? txt.slice(0, 400000) + '\n…（太长，这里只预览一部分，复制和下载都是完整内容）' : txt;
       meta.textContent = '';
       meta.append(label + '：' + b.tools + ' 个工具 · ' + b.total + ' 条记录 · ' + kb + ' KB（' +
-        (fmt === 'b64' ? 'Base64 备份码' : 'JSON') + '）', el('br'), warn);
+        (fmt === 'json' ? 'JSON' : (pwd.value ? '加密备份码，口令才能解' : 'Base64 备份码')) + '）', el('br'), warn);
+      warn.textContent = (fmt !== 'json' && pwd.value)
+        ? '已加密：没有口令谁也解不开，口令丢了同样找不回。'
+        : '内容是明文（可能含坐标、身份证号等），发出去前想清楚；填个口令就能加密。';
       sJson.classList.toggle('on', fmt === 'json');
       sB64.classList.toggle('on', fmt === 'b64');
-      cp.textContent = fmt === 'b64' ? '复制备份码' : '复制 JSON';
-      dl.textContent = fmt === 'b64' ? '下载 .txt' : '下载 .json';
-      tip.textContent = fmt === 'b64'
-        ? '备份码适合直接发微信/QQ/备忘录：一长串字符，不会被自动加空格或改引号。收的人打开「历史输入 → 粘贴备份码」，贴进去就能合并。'
-        : '手机装成 App 后，点「下载」有时会存进「文件」里不好找，用「复制 JSON」更稳：粘贴到微信/备忘录/邮件都行。发微信建议切到「Base64 码」。';
+      cp.textContent = fmt === 'json' ? '复制 JSON' : (pwd.value ? '复制加密码' : '复制备份码');
+      dl.textContent = fmt === 'json' ? '下载 .json' : (pwd.value ? '下载 .txt' : '下载 .txt');
+      tip.textContent = pwd.value
+        ? '这一份是加密的：口令不写在码里，也没上传过任何地方。收的人要打开「历史输入 → 粘贴备份码」，贴码 + 输同一个口令才能导入；口令忘了就解不开了，没人能帮找回。'
+        : (fmt === 'b64'
+          ? '备份码适合直接发微信/QQ/备忘录：一长串字符，不会被自动加空格或改引号。收的人打开「历史输入 → 粘贴备份码」，贴进去就能合并。想加密就在上面填个口令。'
+          : '手机装成 App 后，点「下载」有时会存进「文件」里不好找，用「复制 JSON」更稳：粘贴到微信/备忘录/邮件都行。发微信建议切到「Base64 码」。');
     }
 
-    sJson.addEventListener('click', () => { if (fmt !== 'json') { fmt = 'json'; paintFmt(); } });
-    sB64.addEventListener('click', () => { if (fmt !== 'b64') { fmt = 'b64'; paintFmt(); } });
+    sJson.addEventListener('click', () => { if (fmt !== 'json') { fmt = 'json'; build(); } });
+    sB64.addEventListener('click', () => { if (fmt !== 'b64') { fmt = 'b64'; build(); } });
+    pwd.addEventListener('input', () => {
+      errl.hidden = true;
+      if (fmt === 'json' && pwd.value) { fmt = 'b64'; build(); return; }   /* 填了口令就自动切到备份码 */
+      build();
+    });
+    pwdEye.addEventListener('click', () => {
+      pwd.type = pwd.type === 'password' ? 'text' : 'password';
+      pwdEye.textContent = pwd.type === 'password' ? '看' : '藏';
+    });
 
     cp.addEventListener('click', async () => {
-      const ok = await copyText(bodyText());
+      if (!cur) { flash(cp, '还没生成'); return; }
+      const ok = await copyText(cur);
       flash(cp, ok ? '已复制' : '复制失败，长按下面文本全选');
     });
     dl.addEventListener('click', () => {
-      download(nameOf(), bodyText(), fmt === 'b64' ? 'text/plain;charset=utf-8' : 'application/json');
+      if (!cur) { flash(dl, '还没生成'); return; }
+      download(nameOf(), cur, mimeOf());
       flash(dl, '已开始下载');
     });
 
-    sheet.append(head, meta, seg, ta, foot, tip);
+    sheet.append(head, meta, seg, ta, pwdRow, errl, foot, tip);
     back.append(sheet);
     document.body.append(back);
     paintFmt();
@@ -676,18 +786,33 @@
     return true;
   }
 
-  /* 粘贴导入：贴 Base64 备份码或 JSON，都走同一套合并逻辑 */
-  function openImport(done) {
+  /* 粘贴导入：贴 Base64 / 加密备份码 / JSON，都走同一套合并逻辑 */
+  function openImport(done, initText) {
     const back = el('div', 'mask');
     const sheet = el('div', 'sheet');
     const head = el('div', 'sheet-head');
     head.append(el('b', null, '导入备份'), el('button', 'sheet-x', '×'));
     head.lastChild.type = 'button';
-    const sub = el('p', 'sheet-sub', '把导出的 Base64 备份码或 JSON 贴进来，和现有记录合并（同一条不会重复，条数不封顶）。');
+    const sub = el('p', 'sheet-sub', '把导出的 Base64 备份码、加密备份码或 JSON 贴进来，和现有记录合并（同一条不会重复，条数不封顶）。');
 
     const ta = el('textarea', 'ta sheet-json');
     ta.placeholder = 'TT1:xxxxxxxx……（也可以直接贴 { "tools": { … } } 的 JSON）';
     ta.spellcheck = false;
+
+    /* 口令框：贴的是 TTP1. 开头的加密码时才露出来 */
+    const pwdRow = el('div', 'pwdrow');
+    pwdRow.hidden = true;
+    const pwd = el('input', 'in sheet-pwd');
+    pwd.type = 'password';
+    pwd.placeholder = '这份备份码的口令';
+    pwd.autocomplete = 'off';
+    const pwdEye = el('button', 'hbtn', '看');
+    pwdEye.type = 'button';
+    pwdRow.append(pwd, pwdEye);
+    pwdEye.addEventListener('click', () => {
+      pwd.type = pwd.type === 'password' ? 'text' : 'password';
+      pwdEye.textContent = pwd.type === 'password' ? '看' : '藏';
+    });
 
     const foot = el('div', 'sheet-foot');
     const ok = el('button', 'btn primary', '导入');
@@ -698,17 +823,39 @@
 
     const errl = el('p', 'note sheet-warn');
     errl.hidden = true;
-    const kb = el('p', 'note', '备份码前后有换行、空格都不影响，从微信里复制过来也能直接贴。');
-    sheet.append(head, sub, ta, errl, foot, kb);
+    const kb = el('p', 'note', '备份码前后有换行、空格都不影响，从微信里复制过来也能直接贴。加密备份码要同一个口令，错了会直接提示。');
+    sheet.append(head, sub, ta, pwdRow, errl, foot, kb);
     back.append(sheet);
     document.body.append(back);
-    setTimeout(() => { try { ta.focus(); } catch (e) {} }, 30);
+
+    const syncPwd = () => {
+      const sealed = SEALED.test(ta.value.replace(/^\s+/, ''));
+      pwdRow.hidden = !sealed;
+      if (!sealed) { pwd.value = ''; }
+      return sealed;
+    };
+    ta.addEventListener('input', syncPwd);
+    if (initText) { ta.value = initText; syncPwd(); }
+
+    setTimeout(() => {
+      try { (pwdRow.hidden ? ta : pwd).focus(); } catch (e) {}
+    }, 30);
 
     const kill = () => { back.remove(); document.removeEventListener('keydown', esc); };
     const esc = e => { if (e.key === 'Escape') kill(); };
     ok.addEventListener('click', () => {
       if (!ta.value.trim()) { flash(ok, '先贴内容'); return; }
-      mergeBundle(ta.value, n => { kill(); done(n); }, m => {
+      const sealed = syncPwd();
+      if (sealed && !pwd.value) {
+        errl.textContent = '这是加密备份码，先填口令'; errl.hidden = false;
+        try { pwd.focus(); } catch (e) {}
+        return;
+      }
+      errl.hidden = true;
+      ok.disabled = true;
+      ok.textContent = sealed ? '解锁中…' : '导入中…';
+      mergeBundle(ta.value, pwd.value, n => { kill(); done(n); }, m => {
+        ok.disabled = false; ok.textContent = '导入';
         errl.textContent = m; errl.hidden = false;
         flash(ok, '没导进去');
       });
@@ -719,42 +866,56 @@
     document.addEventListener('keydown', esc);
   }
 
-  /* 统一的合并入口：文本可能是 Base64 备份码，也可能是 JSON，先认出来再合并 */
-  function mergeBundle(text, done, fail) {
-    try {
-      let s = String(text == null ? '' : text).trim();
-      if (!s) throw new Error('没有内容');
-      /* 以 { 或 [ 开头才当 JSON，其余（含 TT1: 前缀、纯 Base64）都按备份码解 */
-      if (!/^[{[]/.test(s)) {
-        try { s = b64dec(s); } catch (e) { throw new Error('这段既不是 JSON 也不是备份码'); }
+  /* 统一的合并入口：文本可能是加密备份码 / Base64 备份码 / JSON，先认出来再合并 */
+  function mergeBundle(text, pwd, done, fail) {
+    const raw = String(text == null ? '' : text);
+    const go = s => {
+      try {
+        const b = JSON.parse(s);
+        const src = b && b.tools;
+        if (!src || typeof src !== 'object') throw new Error('这不像工具箱导出的备份');
+        let n = 0, touchedTools = 0;
+        Object.keys(src).forEach(i => {
+          if (!tools.some(x => x.id === i)) return;      /* 不认识的工具就跳过 */
+          const add = (src[i] && src[i].history || []).filter(x => x && x.v);
+          if (!add.length) return;
+          const cur = lsGet(LK.hs(i), []);
+          const seen = new Set(cur.map(x => JSON.stringify([x.t, x.v])));
+          const merged = cur.concat(add.filter(x => !seen.has(JSON.stringify([x.t, x.v]))))
+            .sort((a, b2) => (b2.t || 0) - (a.t || 0));
+          let arr = merged;
+          while (arr.length && !lsWrite(LK.hs(i), arr)) arr.pop();
+          n += add.length;
+          touchedTools++;
+        });
+        if (!touchedTools) throw new Error('备份里没有可导入的记录');
+        done(n);
+      } catch (e) {
+        fail('导入失败：' + (e && e.message ? e.message : e));
       }
-      const b = JSON.parse(s);
-      const src = b && b.tools;
-      if (!src || typeof src !== 'object') throw new Error('这不像工具箱导出的备份');
-      let n = 0, touchedTools = 0;
-      Object.keys(src).forEach(i => {
-        if (!tools.some(x => x.id === i)) return;      /* 不认识的工具就跳过 */
-        const add = (src[i] && src[i].history || []).filter(x => x && x.v);
-        if (!add.length) return;
-        const cur = lsGet(LK.hs(i), []);
-        const seen = new Set(cur.map(x => JSON.stringify([x.t, x.v])));
-        const merged = cur.concat(add.filter(x => !seen.has(JSON.stringify([x.t, x.v]))))
-          .sort((a, b2) => (b2.t || 0) - (a.t || 0));
-        let arr = merged;
-        while (arr.length && !lsWrite(LK.hs(i), arr)) arr.pop();
-        n += add.length;
-        touchedTools++;
-      });
-      if (!touchedTools) throw new Error('备份里没有可导入的记录');
-      done(n);
-    } catch (e) {
-      fail('导入失败：' + (e && e.message ? e.message : e));
+    };
+
+    let s = raw.trim();
+    if (!s) { fail('导入失败：没有内容'); return; }
+    if (SEALED.test(s.replace(/\s+/g, ''))) {
+      openText(s, pwd).then(t => go(t), e => fail('导入失败：' + (e && e.message ? e.message : e)));
+      return;
     }
+    /* 以 { 或 [ 开头才当 JSON，其余（含 TT1: 前缀、纯 Base64）都按备份码解 */
+    if (!/^[{[]/.test(s)) {
+      try { s = b64dec(s); } catch (e) { fail('导入失败：这段既不是 JSON 也不是备份码'); return; }
+    }
+    go(s);
   }
 
-  function importHist(file, done, fail) {
+  function importHist(file, done, fail, onSealed) {
     const fr = new FileReader();
-    fr.onload = () => mergeBundle(fr.result, done, fail);
+    fr.onload = () => {
+      const text = String(fr.result == null ? '' : fr.result);
+      /* 选到的是加密备份码：不直接报错，打开粘贴抽屉把内容填好、让人补口令 */
+      if (SEALED.test(text.replace(/^\s+/, '').replace(/\s+/g, '')) && onSealed) { onSealed(text); return; }
+      mergeBundle(text, '', done, fail);
+    };
     fr.readAsText(file);
   }
 

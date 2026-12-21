@@ -278,6 +278,11 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 }
 .seg-b.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(27,25,23,.12); }
 
+/* 口令行（导出/导入共用） */
+.pwdrow { display: flex; gap: 6px; margin-top: 8px; }
+.sheet-pwd { flex: 1; height: 36px; font-size: 13px; letter-spacing: .02em; }
+.pwdrow .hbtn { height: 36px; flex: none; }
+
 .sheet-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .sheet .note { margin: 8px 0 0; }
 
