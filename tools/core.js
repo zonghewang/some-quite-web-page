@@ -191,6 +191,32 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   }
 
+  /* ---------- Base64 备份码 ----------
+     JSON 直接贴进微信/QQ 会被自动加空格、换行、把引号变成中文引号，粘回来就废了。
+     Base64 是一长串连续字符，随便转发都不变形，所以另给一套「备份码」。
+     前面挂 TT1: 前缀，贴错东西时一眼能看出这不是备份码。 */
+  const B64TAG = 'TT1:';
+
+  function b64enc(str) {
+    const u8 = new TextEncoder().encode(str);
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) {
+      s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    }
+    return B64TAG + btoa(s);
+  }
+
+  function b64dec(txt) {
+    let s = String(txt).trim().replace(/\s+/g, '');
+    if (s.slice(0, B64TAG.length).toUpperCase() === B64TAG) s = s.slice(B64TAG.length);
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(u8);
+  }
+
   /* ---------- 侧栏 + 路由 ---------- */
   let cats = [];
 
@@ -333,6 +359,7 @@
     wrap.prepend(bar);   /* 放在工具最上面，不用滚到底才看得见 */
 
     let pop = null, t = 0, dirty = false;   /* dirty = 用户真的动过输入 */
+    let offL = null;                        /* 「点面板外面关闭」的监听，closePop 时摘掉 */
     let hint = '';                          /* 用户最后敲的那个框里的字，用来做历史条目预览 */
     const touched = new Set();              /* 动过哪几个框，历史条目里就预览哪几个 */
 
@@ -386,6 +413,8 @@
     window.addEventListener('pagehide', () => { if (leaveHook) try { leaveHook(); } catch (e) {} });
 
     function closePop() {
+      /* 顺手把「点空白处关闭」的监听摘掉：留着它会在下一轮把刚打开的面板误关 */
+      if (offL) { document.removeEventListener('click', offL); offL = null; }
       if (!pop) return;
       pop.remove(); pop = null; hb.classList.remove('on');
     }
@@ -468,10 +497,10 @@
       });
       const imp = el('button', 'hbtn', '导入备份');
       imp.type = 'button';
-      imp.title = '把之前导出的 JSON 合并回来';
+      imp.title = '把之前导出的 JSON / 备份码文件读回来';
       const fi = el('input');
       fi.type = 'file';
-      fi.accept = '.json,application/json';
+      fi.accept = '.json,.txt,.b64,application/json,text/plain';
       fi.hidden = true;
       fi.addEventListener('change', () => {
         const f = fi.files && fi.files[0];
@@ -484,7 +513,21 @@
         fi.value = '';
       });
       imp.addEventListener('click', () => fi.click());
-      foot.append(exp1, expAll, imp, fi);
+
+      /* 手机上没法「选文件」时用这个：直接贴一段 Base64 备份码 */
+      const pasteImp = el('button', 'hbtn', '粘贴备份码');
+      pasteImp.type = 'button';
+      pasteImp.title = '把导出的 Base64 备份码贴进来（微信转发也不会变形）';
+      pasteImp.addEventListener('click', () => {
+        closePop();
+        openImport(n => {
+          paint();
+          toggleHist();
+          flash(cnt, '导入了 ' + n + ' 条');
+        });
+      });
+
+      foot.append(exp1, expAll, imp, pasteImp, fi);
       pop.append(foot);
 
       bar.append(pop);
@@ -494,8 +537,8 @@
         const off = ev => {
           if (!pop || bar.contains(ev.target)) return;
           closePop();
-          document.removeEventListener('click', off);
         };
+        offL = off;
         document.addEventListener('click', off);
       }, 0);
     }
@@ -546,14 +589,15 @@
   }
 
   /* 导出弹窗：先看清楚有多大、多少条，再自己选「复制」还是「下载」——
-     手机上直接触发下载经常落不了地，复制反而更靠谱。 */
+     手机上直接触发下载经常落不了地，复制反而更靠谱。
+     另外给一套 Base64 备份码：微信/QQ 转发不会把引号换行搞坏。 */
   function openExport(ids, label) {
     const b = histBundle(ids);
     if (!b.total) return false;
 
     const json = JSON.stringify(b.data, null, 1);
-    const kb = (new Blob([json]).size / 1024).toFixed(1);
-    const name = '工具箱历史-' + label + '-' + stamp() + '.json';
+    let b64 = null;                       /* 用到才编码，几 MB 的备份不白算 */
+    let fmt = 'json';
 
     const back = el('div', 'mask');
     const sheet = el('div', 'sheet');
@@ -561,34 +605,67 @@
     head.append(el('b', null, '导出历史记录'), el('button', 'sheet-x', '×'));
     head.lastChild.type = 'button';
 
-    const meta = el('p', 'sheet-sub',
-      label + '：' + b.tools + ' 个工具 · ' + b.total + ' 条记录 · ' + kb + ' KB');
-    meta.append(el('br'));
-    meta.append(el('span', 'sheet-warn', '内容是明文（可能含坐标、身份证号等），发出去前想清楚。'));
+    const meta = el('p', 'sheet-sub');
+    const warn = el('span', 'sheet-warn', '内容是明文（可能含坐标、身份证号等），发出去前想清楚。');
+
+    /* JSON / Base64 两档切换 */
+    const seg = el('div', 'seg');
+    const sJson = el('button', 'seg-b on', 'JSON');
+    const sB64 = el('button', 'seg-b', 'Base64 码');
+    sJson.type = sB64.type = 'button';
+    sJson.title = '结构化 JSON，适合存文件、电脑上编辑';
+    sB64.title = '一长串连续字符，适合微信/QQ 直接发，不会被改坏';
+    seg.append(sJson, sB64);
 
     const ta = el('textarea', 'ta sheet-json');
     ta.readOnly = true;
     ta.spellcheck = false;
-    ta.value = json.length > 400000 ? json.slice(0, 400000) + '\n…（太长，这里只预览一部分，复制和下载都是完整内容）' : json;
 
     const foot = el('div', 'sheet-foot');
     const cp = el('button', 'btn primary', '复制 JSON');
     cp.type = 'button';
-    cp.addEventListener('click', async () => {
-      const ok = await copyText(json);
-      flash(cp, ok ? '已复制' : '复制失败，长按下面文本全选');
-    });
     const dl = el('button', 'btn', '下载 .json');
     dl.type = 'button';
-    dl.addEventListener('click', () => { download(name, json, 'application/json'); flash(dl, '已开始下载'); });
     const close = el('button', 'btn ghost', '关闭');
     close.type = 'button';
     foot.append(cp, dl, close);
 
-    const tip = el('p', 'note', '手机装成 App 后，点「下载」有时会存进「文件」里不好找，用「复制 JSON」更稳：粘贴到微信/备忘录/邮件都行。');
-    sheet.append(head, meta, ta, foot, tip);
+    const tip = el('p', 'note');
+    const nameOf = () => '工具箱历史-' + label + '-' + stamp() + (fmt === 'b64' ? '-备份码.txt' : '.json');
+    const bodyText = () => (fmt === 'b64' ? (b64 || (b64 = b64enc(json))) : json);
+
+    function paintFmt() {
+      const txt = bodyText();
+      const kb = (new Blob([txt]).size / 1024).toFixed(1);
+      ta.value = txt.length > 400000 ? txt.slice(0, 400000) + '\n…（太长，这里只预览一部分，复制和下载都是完整内容）' : txt;
+      meta.textContent = '';
+      meta.append(label + '：' + b.tools + ' 个工具 · ' + b.total + ' 条记录 · ' + kb + ' KB（' +
+        (fmt === 'b64' ? 'Base64 备份码' : 'JSON') + '）', el('br'), warn);
+      sJson.classList.toggle('on', fmt === 'json');
+      sB64.classList.toggle('on', fmt === 'b64');
+      cp.textContent = fmt === 'b64' ? '复制备份码' : '复制 JSON';
+      dl.textContent = fmt === 'b64' ? '下载 .txt' : '下载 .json';
+      tip.textContent = fmt === 'b64'
+        ? '备份码适合直接发微信/QQ/备忘录：一长串字符，不会被自动加空格或改引号。收的人打开「历史输入 → 粘贴备份码」，贴进去就能合并。'
+        : '手机装成 App 后，点「下载」有时会存进「文件」里不好找，用「复制 JSON」更稳：粘贴到微信/备忘录/邮件都行。发微信建议切到「Base64 码」。';
+    }
+
+    sJson.addEventListener('click', () => { if (fmt !== 'json') { fmt = 'json'; paintFmt(); } });
+    sB64.addEventListener('click', () => { if (fmt !== 'b64') { fmt = 'b64'; paintFmt(); } });
+
+    cp.addEventListener('click', async () => {
+      const ok = await copyText(bodyText());
+      flash(cp, ok ? '已复制' : '复制失败，长按下面文本全选');
+    });
+    dl.addEventListener('click', () => {
+      download(nameOf(), bodyText(), fmt === 'b64' ? 'text/plain;charset=utf-8' : 'application/json');
+      flash(dl, '已开始下载');
+    });
+
+    sheet.append(head, meta, seg, ta, foot, tip);
     back.append(sheet);
     document.body.append(back);
+    paintFmt();
 
     const kill = () => { back.remove(); document.removeEventListener('keydown', esc); };
     const esc = e => { if (e.key === 'Escape') kill(); };
@@ -599,33 +676,85 @@
     return true;
   }
 
+  /* 粘贴导入：贴 Base64 备份码或 JSON，都走同一套合并逻辑 */
+  function openImport(done) {
+    const back = el('div', 'mask');
+    const sheet = el('div', 'sheet');
+    const head = el('div', 'sheet-head');
+    head.append(el('b', null, '导入备份'), el('button', 'sheet-x', '×'));
+    head.lastChild.type = 'button';
+    const sub = el('p', 'sheet-sub', '把导出的 Base64 备份码或 JSON 贴进来，和现有记录合并（同一条不会重复，条数不封顶）。');
+
+    const ta = el('textarea', 'ta sheet-json');
+    ta.placeholder = 'TT1:xxxxxxxx……（也可以直接贴 { "tools": { … } } 的 JSON）';
+    ta.spellcheck = false;
+
+    const foot = el('div', 'sheet-foot');
+    const ok = el('button', 'btn primary', '导入');
+    ok.type = 'button';
+    const close = el('button', 'btn ghost', '关闭');
+    close.type = 'button';
+    foot.append(ok, close);
+
+    const errl = el('p', 'note sheet-warn');
+    errl.hidden = true;
+    const kb = el('p', 'note', '备份码前后有换行、空格都不影响，从微信里复制过来也能直接贴。');
+    sheet.append(head, sub, ta, errl, foot, kb);
+    back.append(sheet);
+    document.body.append(back);
+    setTimeout(() => { try { ta.focus(); } catch (e) {} }, 30);
+
+    const kill = () => { back.remove(); document.removeEventListener('keydown', esc); };
+    const esc = e => { if (e.key === 'Escape') kill(); };
+    ok.addEventListener('click', () => {
+      if (!ta.value.trim()) { flash(ok, '先贴内容'); return; }
+      mergeBundle(ta.value, n => { kill(); done(n); }, m => {
+        errl.textContent = m; errl.hidden = false;
+        flash(ok, '没导进去');
+      });
+    });
+    close.addEventListener('click', kill);
+    head.lastChild.addEventListener('click', kill);
+    back.addEventListener('click', e => { if (e.target === back) kill(); });
+    document.addEventListener('keydown', esc);
+  }
+
+  /* 统一的合并入口：文本可能是 Base64 备份码，也可能是 JSON，先认出来再合并 */
+  function mergeBundle(text, done, fail) {
+    try {
+      let s = String(text == null ? '' : text).trim();
+      if (!s) throw new Error('没有内容');
+      /* 以 { 或 [ 开头才当 JSON，其余（含 TT1: 前缀、纯 Base64）都按备份码解 */
+      if (!/^[{[]/.test(s)) {
+        try { s = b64dec(s); } catch (e) { throw new Error('这段既不是 JSON 也不是备份码'); }
+      }
+      const b = JSON.parse(s);
+      const src = b && b.tools;
+      if (!src || typeof src !== 'object') throw new Error('这不像工具箱导出的备份');
+      let n = 0, touchedTools = 0;
+      Object.keys(src).forEach(i => {
+        if (!tools.some(x => x.id === i)) return;      /* 不认识的工具就跳过 */
+        const add = (src[i] && src[i].history || []).filter(x => x && x.v);
+        if (!add.length) return;
+        const cur = lsGet(LK.hs(i), []);
+        const seen = new Set(cur.map(x => JSON.stringify([x.t, x.v])));
+        const merged = cur.concat(add.filter(x => !seen.has(JSON.stringify([x.t, x.v]))))
+          .sort((a, b2) => (b2.t || 0) - (a.t || 0));
+        let arr = merged;
+        while (arr.length && !lsWrite(LK.hs(i), arr)) arr.pop();
+        n += add.length;
+        touchedTools++;
+      });
+      if (!touchedTools) throw new Error('备份里没有可导入的记录');
+      done(n);
+    } catch (e) {
+      fail('导入失败：' + (e && e.message ? e.message : e));
+    }
+  }
+
   function importHist(file, done, fail) {
     const fr = new FileReader();
-    fr.onload = () => {
-      try {
-        const b = JSON.parse(String(fr.result));
-        const src = b && b.tools;
-        if (!src || typeof src !== 'object') throw new Error('这不像工具箱导出的备份');
-        let n = 0, touchedTools = 0;
-        Object.keys(src).forEach(i => {
-          if (!tools.some(x => x.id === i)) return;      /* 不认识的工具就跳过 */
-          const add = (src[i] && src[i].history || []).filter(x => x && x.v);
-          if (!add.length) return;
-          const cur = lsGet(LK.hs(i), []);
-          const seen = new Set(cur.map(x => JSON.stringify([x.t, x.v])));
-          const merged = cur.concat(add.filter(x => !seen.has(JSON.stringify([x.t, x.v]))))
-            .sort((a, b2) => (b2.t || 0) - (a.t || 0));
-          let arr = merged;
-          while (arr.length && !lsWrite(LK.hs(i), arr)) arr.pop();
-          n += add.length;
-          touchedTools++;
-        });
-        if (!touchedTools) throw new Error('备份里没有可导入的记录');
-        done(n);
-      } catch (e) {
-        fail('导入失败：' + (e && e.message ? e.message : e));
-      }
-    };
+    fr.onload = () => mergeBundle(fr.result, done, fail);
     fr.readAsText(file);
   }
 
