@@ -646,30 +646,59 @@
     const dv = new DataView(buf);
     const fileWords = dv.getInt32(24, false);
     const end = Math.min(buf.byteLength, fileWords * 2);
+    const kindOf = st => ([1, 11, 21].includes(st) ? 'point'
+      : [8, 18, 28].includes(st) ? 'point'
+        : [3, 13, 23].includes(st) ? 'line'
+          : [5, 15, 25].includes(st) ? 'polygon' : null);
+    let kind = kindOf(dv.getInt32(32, true)) || 'point';
     let off = 100, rec = 0;
     const pts = [];
+    const at = (i, dim) => dv.getFloat64(i * 16 + dim * 8, true);
     while (off + 8 <= end) {
       const clen = dv.getInt32(off + 4, false) * 2;
       const c = off + 8;
       const st = dv.getInt32(c, true);
       const nm = () => (names[rec] || ('R' + (rec + 1)));
-      if (st === 1 || st === 11 || st === 21) {
+      const k = kindOf(st);
+      if (st === 0) { /* 空记录 */ }
+      else if (!k) throw new Error('这个 shp 的几何类型（' + st + '）暂不支持，目前支持点、线、面');
+      else if (k === 'point' && [1, 11, 21].includes(st)) {
         pts.push({ name: nm(), x: dv.getFloat64(c + 4, true), y: dv.getFloat64(c + 12, true) });
-      } else if ([3, 5, 8, 13, 15, 18, 23, 25, 28].includes(st)) {
+      } else if ([8, 18, 28].includes(st)) {
+        /* 多点：只有 numPoints，没有 parts */
+        const np = dv.getInt32(c + 36, true);
+        const p0 = c + 40;
+        for (let i = 0; i < np; i++) {
+          pts.push({ name: nm() + '_' + (i + 1), x: dv.getFloat64(p0 + i * 16, true), y: dv.getFloat64(p0 + i * 16 + 8, true) });
+        }
+      } else {
+        /* 线 / 面：可能有多个 part，逐个 part 取顶点 */
         const numParts = dv.getInt32(c + 36, true), numPoints = dv.getInt32(c + 40, true);
-        const p0 = c + 44 + numParts * 4;
-        for (let i = 0; i < numPoints; i++) {
-          pts.push({
-            name: nm() + '_' + (i + 1),
-            x: dv.getFloat64(p0 + i * 16, true), y: dv.getFloat64(p0 + i * 16 + 8, true)
+        if (numParts < 0 || numPoints < 0 || numParts > 100000 || numPoints > 5e6) {
+          throw new Error('这个 shp 的记录结构读不出来（parts/points 数值异常）');
+        }
+        const partsAt = c + 44, ptsAt = c + 44 + numParts * 4;
+        const px = i => dv.getFloat64(ptsAt + i * 16, true);
+        const py = i => dv.getFloat64(ptsAt + i * 16 + 8, true);
+        for (let pi = 0; pi < numParts; pi++) {
+          const s0 = dv.getInt32(partsAt + pi * 4, true);
+          const s1 = pi + 1 < numParts ? dv.getInt32(partsAt + (pi + 1) * 4, true) : numPoints;
+          const ring = [];
+          for (let i = Math.max(0, s0); i < Math.min(numPoints, s1); i++) ring.push([px(i), py(i)]);
+          /* 面：去掉首尾重复的闭合点，避免下次导出再补一个 */
+          if (k === 'polygon' && ring.length > 1) {
+            const a = ring[0], b = ring[ring.length - 1];
+            if (Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9) ring.pop();
+          }
+          ring.forEach((q, i) => {
+            pts.push({ name: nm() + (numParts > 1 ? '_' + (pi + 1) : '') + '_' + (i + 1), x: q[0], y: q[1] });
           });
         }
-      } else if (st === 0) { /* 空记录 */ }
-      else throw new Error('这个 shp 的几何类型（' + st + '）暂不支持，目前支持点、线、面');
+      }
       rec++;
       off = c + clen;
     }
-    return pts;
+    return { type: kind, pts };
   }
 
   function readDBF(buf) {
@@ -788,20 +817,42 @@
   }
 
   /* Shapefile 点图层：返回 {shp, shx, dbf} */
-  function buildShape(pts) {
-    const n = pts.length;
+  function buildShape(pts, kind) {
+    kind = kind || 'point';
+    const base = pts.map(p => ({ name: p.name, x: p.x, y: p.y }));
+    if (!base.length) throw new Error('没有点可写');
+    if (kind !== 'point') {
+      const uniq = [];
+      base.forEach(q => {
+        if (!uniq.some(u => Math.abs(u.x - q.x) < 1e-9 && Math.abs(u.y - q.y) < 1e-9)) uniq.push(q);
+      });
+      if (kind === 'line' && uniq.length < 2) throw new Error('线至少要 2 个不重合的点');
+      if (kind === 'polygon' && uniq.length < 3) throw new Error('面至少要 3 个不重合的点（首尾点不用重复写）');
+      /* 首尾闭合：最后一个点不等于第一个就补一个 */
+      const f = base[0], l = base[base.length - 1];
+      if (Math.abs(f.x - l.x) > 1e-9 || Math.abs(f.y - l.y) > 1e-9) base.push({ name: f.name, x: f.x, y: f.y });
+      if (kind === 'polygon') {
+        /* 外环按 Shapefile 规范应为顺时针：X=东 Y=北 时逆时针面积为正，反一下 */
+        let area = 0;
+        for (let i = 0; i < base.length - 1; i++) area += base[i].x * base[i + 1].y - base[i + 1].x * base[i].y;
+        if (area > 0) base.reverse();
+      }
+    }
+    const shapeType = kind === 'point' ? 1 : kind === 'line' ? 3 : 5;
+    const n = base.length;
     const bbox = {
-      xmin: Math.min(...pts.map(p => p.x)), xmax: Math.max(...pts.map(p => p.x)),
-      ymin: Math.min(...pts.map(p => p.y)), ymax: Math.max(...pts.map(p => p.y))
+      xmin: Math.min(...base.map(p => p.x)), xmax: Math.max(...base.map(p => p.x)),
+      ymin: Math.min(...base.map(p => p.y)), ymax: Math.max(...base.map(p => p.y))
     };
-    const recBytes = 20;
-    const shpLen = 100 + n * (8 + recBytes), shxLen = 100 + n * 8;
+    const recBytes = kind === 'point' ? 20 : 48 + 16 * n;  /* 1 个 part */
+    const recCountAll = kind === 'point' ? n : 1;
+    const shpLen = 100 + recCountAll * (8 + recBytes), shxLen = 100 + recCountAll * 8;
     const shp = new Uint8Array(shpLen), shx = new Uint8Array(shxLen);
     const sd = new DataView(shp.buffer), xd = new DataView(shx.buffer);
     [sd, xd].forEach(dv => {
       dv.setInt32(0, 9994, false);
       dv.setInt32(28, 1000, true);
-      dv.setInt32(32, 1, true);
+      dv.setInt32(32, shapeType, true);
       dv.setFloat64(36, bbox.xmin, true); dv.setFloat64(44, bbox.ymin, true);
       dv.setFloat64(52, bbox.xmax, true); dv.setFloat64(60, bbox.ymax, true);
       dv.setFloat64(68, 0, true); dv.setFloat64(76, 0, true);
@@ -809,35 +860,50 @@
     });
     sd.setInt32(24, shpLen / 2, false);
     xd.setInt32(24, shxLen / 2, false);
-    pts.forEach((p, i) => {
+    const recCount = kind === 'point' ? n : 1;   /* 点一行一个；线/面整条只写一个记录 */
+    for (let i = 0; i < recCount; i++) {
       const o = 100 + i * (8 + recBytes);
       sd.setInt32(o, i + 1, false);
       sd.setInt32(o + 4, recBytes / 2, false);
-      sd.setInt32(o + 8, 1, true);
-      sd.setFloat64(o + 12, p.x, true);
-      sd.setFloat64(o + 20, p.y, true);
+      sd.setInt32(o + 8, shapeType, true);
+      if (kind === 'point') {
+        sd.setFloat64(o + 12, base[i].x, true);
+        sd.setFloat64(o + 20, base[i].y, true);
+      } else {
+        sd.setFloat64(o + 12, bbox.xmin, true); sd.setFloat64(o + 20, bbox.ymin, true);
+        sd.setFloat64(o + 28, bbox.xmax, true); sd.setFloat64(o + 36, bbox.ymax, true);
+        sd.setInt32(o + 44, 1, true);       /* numParts */
+        sd.setInt32(o + 48, n, true);       /* numPoints */
+        sd.setInt32(o + 52, 0, true);       /* parts[0] = 0 */
+        for (let j = 0; j < n; j++) {
+          sd.setFloat64(o + 56 + j * 16, base[j].x, true);
+          sd.setFloat64(o + 56 + j * 16 + 8, base[j].y, true);
+        }
+      }
       xd.setInt32(100 + i * 8, o / 2, false);
       xd.setInt32(100 + i * 8 + 4, recBytes / 2, false);
-    });
+    }
 
     /* DBF：dBASE III，一个 NAME 字段（UTF-8，宽 40 字节） */
     const enc = new TextEncoder();
     const nameLen = 40, recLen = 1 + nameLen, headLen = 32 + 32 + 1;
-    const dbf = new Uint8Array(headLen + recLen * n + 1);
+    /* DBF 记录数必须和几何记录数一致：线/面是一个要素，只写一条属性 */
+    const dbfNames = kind === 'point' ? base.map(p => p.name) : [base[0].name];
+    const dbf = new Uint8Array(headLen + recLen * dbfNames.length + 1);
     const dd = new DataView(dbf.buffer);
     const now = new Date();
     dbf[0] = 0x03;
     dbf[1] = now.getFullYear() - 1900; dbf[2] = now.getMonth() + 1; dbf[3] = now.getDate();
-    dd.setUint32(4, n, true); dd.setUint16(8, headLen, true); dd.setUint16(10, recLen, true);
+    dd.setUint32(4, dbfNames.length, true); dd.setUint16(8, headLen, true); dd.setUint16(10, recLen, true);
     const fld = enc.encode('NAME');
     dbf.set(fld, 32);
     dbf[32 + 11] = 0x43; /* 'C' */
     dbf[32 + 16] = nameLen;
     dbf[headLen - 1] = 0x0D;
-    pts.forEach((p, i) => {
+    dbfNames.forEach((nmStr, i) => {
       const o = headLen + i * recLen;
       dbf[o] = 0x20;
-      let bytes = enc.encode(p.name || ('P' + (i + 1)));
+      let bytes = enc.encode(nmStr || ('P' + (i + 1)));
       if (bytes.length > nameLen) {
         bytes = bytes.slice(0, nameLen);
         while (bytes.length && (bytes[bytes.length - 1] & 0xC0) === 0x80) bytes = bytes.slice(0, -1);
@@ -922,10 +988,15 @@
     ], 'ne');
 
     const inp = area('批量坐标（一行一个点；可带点名，用逗号/制表符/空格分开）', 'P1,116.391,39.907', 8);
-    inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3, 116.391 39.907';
+    inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3,116.3982,39.9106\nP4,116.3905,39.9101';
     const out = outArea('转换结果', 8);
     const info = el('div');
     const routeInfo = el('p', 'note');
+    const expTypeSel = selectField('导出 SHP 的几何', [
+      { value: 'point', label: '点（每个点一条记录）' },
+      { value: 'line', label: '封闭线（按顺序连成一条闭合折线）' },
+      { value: 'polygon', label: '封闭面（按顺序围成一个多边形）' }
+    ], 'point');
     const fileCSV = el('input'); fileCSV.type = 'file'; fileCSV.accept = '.csv,.txt,text/csv'; fileCSV.style.display = 'none';
     const fileSHP = el('input'); fileSHP.type = 'file'; fileSHP.accept = '.shp,.zip,.dbf'; fileSHP.style.display = 'none';
     let lastPts = [], lastPlane = false, lastCM = 117;
@@ -1288,8 +1359,10 @@
           return r[k];
         });
       }
-      const pts = readSHP(shpBuf, names);
-      if (!pts.length) throw new Error('这个图层里没有点');
+      const res = readSHP(shpBuf, names);
+      const pts = res.pts;
+      if (!pts.length) throw new Error('这个图层里没有坐标点');
+      const gotType = res.type;
 
       const g = guessFromPRJ(prjTxt);
       const geo = g.geo != null ? g.geo : (Math.abs(pts[0].y) <= 90 && Math.abs(pts[0].x) <= 180);
@@ -1309,9 +1382,12 @@
         if (g.cm != null) cmIn.input.value = String(g.cm);
         inp.ta.value = pts.map(p => p.name + ',' + p.x.toFixed(3) + ',' + p.y.toFixed(3)).join('\n');
       }
+      expTypeSel.sel.value = gotType;   /* 导入什么类型，导出就默认同类型，方便往返 */
       sync();
       run();
-      info.append(note('已从 SHP 读入 ' + pts.length + ' 个点，判定为'
+      info.append(note('已从 SHP 读入 ' + pts.length + ' 个顶点（原图层是'
+        + (gotType === 'point' ? '点' : gotType === 'line' ? '线' : '面') + '，'
+        + (gotType === 'point' ? '' : '每个顶点按「点名_序号」拆成了独立点，导出时选「封闭线 / 封闭面」会按顺序再连起来') + '），判定为'
         + (geo ? '经纬度' : '平面坐标（X=东、Y=北' + (g.cm != null ? '，中央子午线 ' + g.cm + '°' : '') + '）')
         + '，源坐标系按 prj 猜为「' + SYS[srcSel.sel.value].label + '」，不对可在上面改。这些都是<b>转换前</b>的坐标。'));
     }
@@ -1335,18 +1411,23 @@
     /* 导出 Shapefile（点图层，打包成 zip） */
     function exportSHP(b) {
       if (!lastPts.length) { TT.flash(b, '先转出点再导出'); return; }
-      const { shp, shx, dbf } = buildShape(lastPts);
+      const kind = expTypeSel.sel.value;
+      let built;
+      try { built = buildShape(lastPts, kind); } catch (e) { TT.flash(b, e.message || '导出失败'); return; }
+      const { shp, shx, dbf } = built;
+      const nm = kind === 'point' ? 'points' : kind === 'line' ? 'line' : 'polygon';
       const prj = new TextEncoder().encode(wktOf(dstKey(), lastPlane, lastCM));
       const blob = zipStore([
-        { name: 'points.shp', data: shp }, { name: 'points.shx', data: shx },
-        { name: 'points.dbf', data: dbf }, { name: 'points.prj', data: prj }
+        { name: nm + '.shp', data: shp }, { name: nm + '.shx', data: shx },
+        { name: nm + '.dbf', data: dbf }, { name: nm + '.prj', data: prj }
       ]);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'points_' + (PRJ_SHORT[dstKey()] || 'out') + (lastPlane ? '_GK' + lastCM : '_geo') + '_shp.zip';
+      a.download = nm + '_' + (PRJ_SHORT[dstKey()] || 'out') + (lastPlane ? '_GK' + lastCM : '_geo') + '_shp.zip';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      TT.flash(b, '已导出 ' + lastPts.length + ' 点');
+      TT.flash(b, '已导出 ' + lastPts.length + ' 点 → '
+        + (kind === 'point' ? '点图层' : kind === 'line' ? '1 条封闭线' : '1 个封闭面'));
     }
 
     /* 中央子午线：手填优先；否则按带号（或输入点的经度）自动推 */
@@ -1386,7 +1467,7 @@
         const band = bandSel.sel.value === '6' ? '6' : '3';
         const f = tmForward(39.907, 116.391, eSrc, cmOf(zoneOf(116.391, band), band), 1);
         inp.ta.value = 'P1,' + f.x.toFixed(3) + ',' + f.y.toFixed(3) + '\nP2,' + f.x.toFixed(3) + ',' + (f.y + 1200).toFixed(3);
-      } else inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3, 116.391 39.907';
+      } else inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3,116.3982,39.9106\nP4,116.3905,39.9101';
       run();
     }
 
@@ -1419,7 +1500,7 @@
         btn('导出 CSV', exportCSV, 'ghost'),
         btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
       fileCSV, fileSHP,
-      routeInfo,
+      routeInfo, row(expTypeSel),
       row(inp), out, info,
       el('div', 'sep'),
       TT.lab('度分秒 / 度.分秒 ↔ 十进制度（三种写法互转，也能一键填进上面的批量框）'),
@@ -1429,7 +1510,9 @@
         + '<br>高斯投影按 k=1、Y 含 500 km 假东；3 度带中央子午线 = 3×带号，6 度带 = 6×带号−3。'
         + '<br><b>火星 GCJ-02</b>（高德、腾讯、谷歌中国）和 <b>百度 BD-09</b> 是在 WGS84 上加偏的国标算法，只认经纬度；'
         + '反算（火星/百度 → WGS84）用迭代逼近，误差 1e-10 度以内。它们不能和 54/80 直接互转，请经 WGS84 分两步。'
-        + '<br><b>导出 SHP</b>：点图层，压缩包里是 points.shp / .shx / .dbf / .prj，属性表只有一个 NAME 字段（点名，UTF-8 编码，QGIS/ArcGIS 里若中文乱码把字段编码改为 UTF-8 即可）；'
+        + '<br><b>导入 SHP</b>：点、线、面都认，线和面按「点名_序号」拆成顶点；面会自动去掉首尾重复的闭合点。多要素图层会全部拆成一串点，重新导出时只合成一个要素，要保留多个要素请分次导入。'
+        + '<br><b>导出 SHP</b>：几何可选<b>点</b>（每点一条记录）、<b>封闭线</b>（按批量框顺序连成一条折线并首尾闭合）、<b>封闭面</b>（按顺序围成多边形，自动闭合且外环顺时针）；'
+        + '压缩包里是 points / line / polygon 的 .shp / .shx / .dbf / .prj 四件套，属性表只有一个 NAME 字段（点名，UTF-8 编码，QGIS/ArcGIS 里若中文乱码把字段编码改为 UTF-8 即可）；'
         + '坐标按 Shapefile 规范写成 X=东、Y=北，和上面结果里「X 北 / Y 东」的显示顺序是相反的，不需要你自己换。')
     );
     sync();
@@ -1884,7 +1967,7 @@
     },
     {
       id: 'coord', cat: '数值与单位', icon: '🌐', title: '坐标系互转',
-      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面双向；内置度分秒、度.分秒 ↔ 十进制度互转；支持导入 CSV 与 SHP（自动读 prj 判断经纬度/平面、中央子午线与基准），导出 CSV 与 SHP 并标明目标坐标系。',
+      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面双向；内置度分秒、度.分秒 ↔ 十进制度互转；支持导入 CSV 与 SHP（点/线/面都认，自动读 prj 判断经纬度/平面、中央子午线与基准），导出 CSV 与 SHP（可选点 / 封闭线 / 封闭面）并标明目标坐标系。',
       kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线 shp shapefile 矢量 导出 图层 arcgis qgis 度分秒 dms 十进制度 度 分 秒 角度 换算',
       ui: coordUI
     },
