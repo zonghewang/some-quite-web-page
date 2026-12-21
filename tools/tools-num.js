@@ -1604,9 +1604,18 @@
     return ax >= ay ? 'xy-x-north' : 'xy-x-east';
   }
 
-  function parseCoordStr(text) {
+  /* 报盘坐标串：两种写法都认
+     A) n, 1N, F11, X11, Y11 …, S1, E1, KT1, f   （拐点带点标识）
+     B) n, 1N, X11, Y11, X12, Y12 …, S1, E1, KT1, f（不带点标识，靠 X/Y 成对往后走）
+     nameMode：'auto' 看拐点数后面那个词是不是数字来自动判断，也可强制 'yes' / 'no'。 */
+  function parseCoordStr(text, nameMode) {
+    const mode = nameMode || 'auto';
     const toks = String(text).split(/[,，;；\s]+/).filter(t => t !== '');
     if (!toks.length) throw new Error('没有内容');
+    const isNumTok = t => {
+      if (t == null) return false;
+      try { return isFinite(parseNumTok(t)); } catch (e) { return false; }
+    };
     let i = 0;
     const n = parseInt(toks[i++], 10);
     if (!isFinite(n) || n <= 0) throw new Error('第一个数应该是区域个数');
@@ -1615,15 +1624,17 @@
       if (i >= toks.length) { warns.push('写了 ' + n + ' 个区域，实际只读到 ' + r + ' 个'); break; }
       const k = parseInt(toks[i++], 10);
       if (!isFinite(k) || k <= 0) throw new Error('第 ' + (r + 1) + ' 个区域的拐点个数读不出来：' + toks[i - 1]);
+      const named = mode === 'yes' ? true : mode === 'no' ? false : !isNumTok(toks[i]);
       const verts = [];
       for (let j = 0; j < k; j++) {
-        if (i + 2 >= toks.length) throw new Error('第 ' + (r + 1) + ' 个区域第 ' + (j + 1) + ' 个拐点字段不够');
-        const f = toks[i++], xr = toks[i++], yr = toks[i++];
+        if (i + (named ? 2 : 1) >= toks.length) throw new Error('第 ' + (r + 1) + ' 个区域第 ' + (j + 1) + ' 个拐点字段不够');
+        const f = named ? toks[i++] : 'P' + (j + 1);
+        const xr = toks[i++], yr = toks[i++];
         verts.push({ f, x: parseNumTok(xr), y: parseNumTok(yr), xr, yr });
       }
       const s = toks[i++] || '', e = toks[i++] || '', kt = toks[i++] || '', flag = toks[i++] || '';
       if (s === '' || e === '' || kt === '') warns.push('第 ' + (r + 1) + ' 个区域少了起标高 / 止标高 / 矿体标识');
-      regions.push({ no: r + 1, k, verts, s, e, kt, flag });
+      regions.push({ no: r + 1, k, verts, s, e, kt, flag, named });
     }
     if (i < toks.length) warns.push('结尾还有 ' + (toks.length - i) + ' 个多余字段：' + toks.slice(i, i + 6).join(', '));
     return { regions, warns };
@@ -1763,6 +1774,11 @@
       { value: 'll', label: '经纬度（十进制度）' },
       { value: 'plane', label: '高斯平面坐标（米）' }
     ], 'keep');
+    const nameSel = selectField('拐点带点标识吗', [
+      { value: 'auto', label: '自动（看拐点数后面是不是数字）' },
+      { value: 'yes', label: '带点标识（标识, X, Y）' },
+      { value: 'no', label: '不带点标识（X, Y 成对）' }
+    ], 'auto');
     const datumSel = selectField('基准转换（54/80 与 84/2000 之间需要当地参数）', [
       { value: 'none', label: '不做（只换椭球与投影，点位不动）' },
       { value: '3', label: '三参数（dx dy dz）' },
@@ -1798,7 +1814,7 @@
       const text = inp.ta.value.trim();
       if (!text) { info.append(note('粘一段坐标串进来试试，点「填示例」可以看格式。')); return; }
       let parsed;
-      try { parsed = parseCoordStr(text); } catch (e) { info.append(note('解析失败：' + (e && e.message ? e.message : e))); return; }
+      try { parsed = parseCoordStr(text, nameSel.sel.value); } catch (e) { info.append(note('解析失败：' + (e && e.message ? e.message : e))); return; }
       const regions = parsed.regions;
       if (!regions.length) { info.append(note('没解析出区域')); return; }
 
@@ -1877,12 +1893,12 @@
         }
       });
 
-      /* 拼回原格式 */
+      /* 拼回原格式：输入的拐点带点标识就带，不带就不带 */
       const lines = [regions.length + ','];
       outRegions.forEach(({ rg, conv }) => {
         const parts = [rg.k + ','];
         conv.forEach(c => {
-          parts.push(c.f + ',');
+          if (rg.named !== false) parts.push(c.f + ',');
           if (outMode === 'll') { parts.push(fmtLL(c.X) + ',', fmtLL(c.Y) + ','); }
           else { parts.push(c.X.toFixed(3) + ',', c.Y.toFixed(3) + ','); }
         });
@@ -1892,9 +1908,12 @@
       out.ta.value = lines.join('\n');
       last = { feats, outMode, usedCM, rows };
 
+      const namedCnt = regions.filter(rg => rg.named !== false).length;
       info.append(note('共 ' + regions.length + ' 个区域、' + rows.length + ' 个拐点：成功 ' + (rows.length - errs.length) + '，失败 ' + errs.length + '。'
         + '判定输入是<b>' + (isLLIn ? (xIsLat ? '经纬度（X=纬度、Y=经度）' : '经纬度（X=经度、Y=纬度）') : (xIsNorth ? '平面（X=北、Y=东）' : '平面（X=东、Y=北）'))
-        + '</b>，输出是<b>' + (outMode === 'll' ? '经纬度' : '高斯平面坐标（米，中央子午线 ' + (usedCM || '?') + '°）') + '</b>。'
+        + '</b>，输出是<b>' + (outMode === 'll' ? '经纬度' : '高斯平面坐标（米，中央子午线 ' + (usedCM || '?') + '°）') + '</b>；拐点'
+        + (namedCnt === regions.length ? '带点标识' : namedCnt === 0 ? '不带点标识（X、Y 成对往后走）' : '有的区域带点标识、有的不带')
+        + '，输出照原样。'
         + (prm.mode === 'none' && srcKey !== dstKey && (srcKey === 'xian80' || srcKey === 'bj54' || dstKey === 'xian80' || dstKey === 'bj54')
           ? '<br>注意：现在<b>没做基准转换</b>，54 / 80 只换了椭球和投影，点位会和 84/2000 差几十到一百多米。' : '')));
       parsed.warns.forEach(w => info.append(note('提示：' + w)));
@@ -2096,13 +2115,13 @@
       ['rx', 'ry', 'rz', 'k'].forEach(k => { pf[k].parentElement.style.display = datumSel.sel.value === '7' ? '' : 'none'; });
     }
 
-    [srcSel.sel, dstSel.sel, meaningSel.sel, bandSel.sel, outSel.sel, datumSel.sel].forEach(s2 => s2.addEventListener('change', () => { syncP(); run(); }));
+    [srcSel.sel, dstSel.sel, meaningSel.sel, bandSel.sel, outSel.sel, nameSel.sel, datumSel.sel].forEach(s2 => s2.addEventListener('change', () => { syncP(); run(); }));
     [cmIn.input].concat(['dx', 'dy', 'dz', 'rx', 'ry', 'rz', 'k'].map(k => pf[k].input)).forEach(i => i.addEventListener('input', run));
     inp.ta.addEventListener('input', run);
 
     root.append(
       row(srcSel, dstSel, meaningSel),
-      row(bandSel, cmIn, outSel),
+      row(bandSel, cmIn, outSel, nameSel),
       row(datumSel, pf.dx, pf.dy, pf.dz),
       row(pf.rx, pf.ry, pf.rz, pf.k),
       row(inp),
@@ -2114,8 +2133,11 @@
         btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
       csvFile, shpFile,
       out, info, box,
-      note('格式：<code>区域个数, 拐点个数, 点标识, X, Y, 点标识, X, Y …, 起标高, 止标高, 矿体标识, 面积符号</code>，'
+      note('格式（两种都认）：<br>'
+        + '① <code>区域个数, 拐点个数, 点标识, X, Y, 点标识, X, Y …, 起标高, 止标高, 矿体标识, 面积符号</code><br>'
+        + '② <code>区域个数, 拐点个数, X, Y, X, Y …, 起标高, 止标高, 矿体标识, 面积符号</code>（不带点标识）<br>'
         + '按区域依次串下去，一个区域一条。点标识、矿体标识里不能带逗号；面积符号 1 / 0 / -1 原样保留，不参与计算。'
+        + '拐点带不带点标识默认自动判断，也可以在上面手动锁死。'
         + '<br>输入的坐标串和导入的 CSV / SHP 都是<b>转换前</b>的坐标（坐标系看上面的「源坐标系」）；输出的坐标串、导出的 CSV 与 SHP 是<b>转换后</b>的（看「目标坐标系」）。'
         + '<br>SHP 是每个区域一个面要素（环自动闭合、外环顺时针）。')
     );
