@@ -4796,7 +4796,7 @@
         const dY = dist * Math.sin(a * Math.PI / 180);
         const to = { name: name || ('P' + (pts.length + 2)), x: base.x + dX, y: base.y + dY };
         total += dist;
-        rows.push([base.name, to.name, fmt(dX), fmt(dY), toDMS(a), quadrantOf(dX, dY).name + ' ' + fmtAngle(+quadrantOf(dX, dY).r.toFixed(6)) + '°', fmt(dist), fmt(to.x), fmt(to.y)]);
+        rows.push([base.name, to.name, fmt(+dX.toFixed(4)), fmt(+dY.toFixed(4)), toDMS(a), quadrantOf(dX, dY).name + ' ' + fmtAngle(+quadrantOf(dX, dY).r.toFixed(6)) + '°', fmt(+dist.toFixed(4)), fmt(+to.x.toFixed(3)), fmt(+to.y.toFixed(3))]);
         pts.push(to);
         prev = to;
       });
@@ -4826,8 +4826,8 @@
         const az = ((Math.atan2(dY, dX) * 180 / Math.PI) + 360) % 360;
         const q = quadrantOf(dX, dY);
         total += dist;
-        rows.push([na || ('P' + (i + 1)), nb || ('P' + (i + 2)), fmt(dX), fmt(dY), toDMS(az),
-          q.name + ' ' + fmtAngle(+q.r.toFixed(6)) + '°', fmt(dist), fmt(az) + '°']);
+        rows.push([na || ('P' + (i + 1)), nb || ('P' + (i + 2)), fmt(+dX.toFixed(4)), fmt(+dY.toFixed(4)), toDMS(az),
+          q.name + ' ' + fmtAngle(+q.r.toFixed(6)) + '°', fmt(+dist.toFixed(4)), fmt(az) + '°']);
       });
       out.textContent = '';
       if (!rows.length) { out.append(note('没解析出可算的点对。反算每行至少要 4 个数：X1, Y1, X2, Y2。')); return; }
