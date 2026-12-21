@@ -2824,6 +2824,12 @@
   function coordAreaUI(root) {
     const inp = area('多边形顶点（每行一个：点名, 东坐标E, 北坐标N；只写 E,N 也行；也支持 经度,纬度）',
       'J1, 447838.214, 4419269.997\nJ2, 448265.773, 4419267.089\nJ3, 448269.534, 4419822.259\nJ4, 447842.007, 4419825.167', 9);
+    /* 小地块的施工坐标（0~100 m）和经纬度数值范围撞车，光靠「都 ≤180」会认错，给个手动挡 */
+    const kind = selectField('坐标类型', [
+      { label: '自动判断（按数值范围）', value: 'auto' },
+      { label: '经纬度（经度,纬度）', value: 'geo' },
+      { label: '平面（东坐标E,北坐标N）', value: 'plane' }
+    ], 'auto');
     const out = el('div');
     const rep = outArea('可复制的结论', 7);
 
@@ -2835,7 +2841,8 @@
         out.append(note(pts.length ? '至少要 3 个点才能围成面（现在 ' + pts.length + ' 个）' : '把顶点粘进来'));
         return;
       }
-      const geo = isGeoPts(pts);
+      const mode = kind.sel.value;
+      const geo = mode === 'geo' ? true : mode === 'plane' ? false : isGeoPts(pts);
       let xs, ys, perim = 0, area;
       if (geo) {
         const lons = pts.map(p => p.a), lats = pts.map(p => p.b);
@@ -2882,7 +2889,7 @@
       const cross = hasSelfCross(xs, ys);
 
       out.append(table(['项目', '值'], [
-        ['坐标类型', geo ? '经纬度（球面公式算面积）' : '平面直角坐标（鞋带公式）'],
+        ['坐标类型', (geo ? '经纬度（球面公式算面积）' : '平面直角坐标（鞋带公式）') + (kind.sel.value === 'auto' ? ' · 自动判断' : ' · 手动指定')],
         ['顶点数', String(pts.length) + (closed ? '（首尾重复，已按闭合处理）' : '（自动首尾相连）')],
         ['面积', area.toFixed(2) + ' m²'],
         ['换算', (area / MU).toFixed(4) + ' 亩 ｜ ' + (area / 1e4).toFixed(4) + ' 公顷 ｜ ' + (area / 1e6).toFixed(6) + ' km²'],
@@ -2911,7 +2918,8 @@
     }, 'ghost');
 
     inp.ta.addEventListener('input', run);
-    root.append(inp, btns(btn('计算', run, 'primary'), copyBtn(() => rep.ta.value), csv), out, rep);
+    kind.sel.addEventListener('change', run);
+    root.append(inp, kind, btns(btn('计算', run, 'primary'), copyBtn(() => rep.ta.value), csv), out, rep);
     run();
   }
 

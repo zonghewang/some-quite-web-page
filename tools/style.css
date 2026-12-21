@@ -237,6 +237,11 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 @media (max-width: 860px) {
   .mem { margin: -2px 0 14px; justify-content: flex-start; gap: 8px; }
   .mem-x { margin-left: auto; }
+  /* 手指点得着：手机上把按钮撑到 36~40px，原来的 26px 太小 */
+  .mem-btn { height: 34px; padding: 0 14px; font-size: 13px; }
+  .mem-x { font-size: 12.5px; padding: 9px 0; }
+  .hbtn { height: 32px; padding: 0 12px; }
+  .btn { height: 40px; }
   /* 手机上历史面板改成底部抽屉，拇指够得着，也不会被右边裁掉 */
   .histpop {
     position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); top: auto;
