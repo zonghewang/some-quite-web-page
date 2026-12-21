@@ -1382,7 +1382,19 @@
     /* ---------- 导入：CSV ---------- */
     async function importCSV(file) {
       const text = await file.text();
-      const lines = text.split(/\r?\n/).filter(l => l.trim() && !/^\s*#/.test(l));
+      const rawLines = text.split(/\r?\n/);
+      /* 认「# 坐标串转换导出 坐标系=… 类型=… 中央子午线=…」标记行，用来自动切好坐标系 */
+      const meta = {};
+      rawLines.forEach(l => {
+        if (!/^\s*#/.test(l)) return;
+        const k = l.match(/坐标系\s*=\s*([a-z0-9]+)/i);
+        const t = l.match(/类型\s*=\s*(ll|xy|dd)/i);
+        const cm = l.match(/中央子午线\s*=\s*(-?[\d.]+)/);
+        if (k && SYS[k[1].toLowerCase()]) meta.src = k[1].toLowerCase();
+        if (t) meta.kind = t[1].toLowerCase();
+        if (cm) meta.cm = parseFloat(cm[1]);
+      });
+      const lines = rawLines.filter(l => l.trim() && !/^\s*#/.test(l));
       if (!lines.length) throw new Error('这个 CSV 是空的');
       const cand = [',', '\t', ';', '，'].map(d => ({ d, n: lines[0].split(d).length })).sort((a, b) => b.n - a.n)[0];
       const delim = cand.n > 1 ? cand.d : ',';
@@ -1429,9 +1441,27 @@
       });
       if (!buf.length) throw new Error('没读出点：每行要有两列坐标（点名列可选）');
       inp.ta.value = buf.join('\n');
+      /* 有标记就自动把坐标系切到位：源=目标坐标系、按经纬度还是平面、中央子午线 */
+      let auto = '';
+      if (meta.src) {
+        srcSel.sel.value = meta.src;
+        dstSel.sel.value = meta.src;
+        if (meta.kind === 'xy') {
+          inKind.sel.value = 'xy';
+          xyOrderSel.sel.value = 'ne';
+          if (isFinite(meta.cm)) cmIn.input.value = String(meta.cm);
+        } else {
+          inKind.sel.value = 'dd';
+          orderSel.sel.value = 'latlon';
+        }
+        sync();
+        auto = '，并自动把源坐标系切到「' + SYS[meta.src].label + '」'
+          + (meta.kind === 'xy' ? '、按平面 X=北 Y=东 读' + (isFinite(meta.cm) ? '、中央子午线 ' + meta.cm + '°' : '') : '、按经纬度读（纬度在前）')
+          + '（目标坐标系也先设成同一套，要转哪儿改一下就行）';
+      }
       run();
       info.append(note('已从 CSV 读入 ' + buf.length + ' 个点（按<b>源坐标系</b>解释，属于<b>转换前</b>的坐标）'
-        + (usePost ? '；这份 CSV 带「转后」两列，用的是<b>转换后</b>的 X/Y，记得把源坐标系改成它对应的那套。' : '。')));
+        + (usePost ? '；这份 CSV 带「转后」两列，用的是<b>转换后</b>的 X/Y' : '') + auto + '。'));
     }
 
     /* ---------- 导入：SHP（或 zip 里的 shp/dbf/prj） ---------- */
@@ -1609,7 +1639,8 @@
         + '反算（火星/百度 → WGS84）用迭代逼近，误差 1e-10 度以内。它们不能和 54/80 直接互转，请经 WGS84 分两步。'
         + '<br><b>导入 SHP</b>：点、线、面都认，线和面按「点名_序号」拆成顶点；面会自动去掉首尾重复的闭合点。多要素图层会全部拆成一串点，重新导出时只合成一个要素，要保留多个要素请分次导入。'
         + '<br><b>导入 CSV</b>：认「点名,X,Y」三列，也认「区域,点标识,X,Y」，以及「坐标串转换」导出的 <code>区域,点标识,X(原),Y(原),X(转后),Y(转后)</code>（有表头就按表头找列，带「转后」的取转换后的值）。'
-        + '导入的都是<b>转换前</b>的坐标，按上面的源坐标系解释。'
+        + '导入的都是<b>转换前</b>的坐标，按上面的源坐标系解释；'
+        + '若文件第一行带 <code># 坐标系=cgcs2000 类型=xy 中央子午线=117</code> 这种标记（「坐标串转换」导出的 CSV 就带），会<b>自动</b>把源坐标系、经纬度/平面读法、中央子午线一起切好。'
         + '<br><b>导出 SHP</b>：几何可选<b>点</b>（每点一条记录）、<b>封闭线</b>（按批量框顺序连成一条折线并首尾闭合）、<b>封闭面</b>（按顺序围成多边形，自动闭合且外环顺时针）；'
         + '压缩包里是 points / line / polygon 的 .shp / .shx / .dbf / .prj 四件套，属性表只有一个 NAME 字段（点名，UTF-8 编码，QGIS/ArcGIS 里若中文乱码把字段编码改为 UTF-8 即可）；'
         + '坐标按 Shapefile 规范写成 X=东、Y=北，和上面结果里「X 北 / Y 东」的显示顺序是相反的，不需要你自己换。')
@@ -1984,9 +2015,14 @@
 
     function exportCSV() {
       if (!last || !last.rows.length) { info.append(note('先点「解析并转换」')); return; }
+      const isLL = last.outMode === 'll';
+      const cm = last.usedCM || parseFloat(cmIn.input.value);
+      /* 第一行带坐标系标记：坐标系互转导入时会认它，自动把源坐标系、读法、中央子午线切好 */
+      const mark = '# 坐标串转换导出 坐标系=' + dstSel.sel.value + ' 类型=' + (isLL ? 'll' : 'xy')
+        + (isLL ? '' : ' 中央子午线=' + (isFinite(cm) ? cm : ''));
       const head = ['区域', '点标识', 'X(原)', 'Y(原)', 'X(转后)', 'Y(转后)'];
-      const body = [head.join(',')].concat(last.rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')));
-      TT.download('坐标串转换_' + (last.outMode === 'll' ? '经纬度' : '平面') + '.csv', body.join('\n'), 'text/csv;charset=utf-8');
+      const body = [mark, head.join(',')].concat(last.rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')));
+      TT.download('坐标串转换_' + (isLL ? '经纬度' : '平面') + '.csv', body.join('\n'), 'text/csv;charset=utf-8');
     }
 
     function exportSHP(b) {
@@ -2222,7 +2258,8 @@
         + '<br>输入的坐标串和导入的 CSV / SHP 都是<b>转换前</b>的坐标（坐标系看上面的「源坐标系」）；输出的坐标串、导出的 CSV 与 SHP 是<b>转换后</b>的（看「目标坐标系」）。'
         + '<br>SHP 是每个区域一个面要素（环自动闭合、外环顺时针）。'
         + '<br>要继续换算？点「<b>→ 送到坐标系互转</b>」：把这批<b>转换后</b>的点连同坐标系、读法、中央子午线一起带过去，直接接着转，不用导出再导入；'
-        + '也可以导出 CSV 后在坐标系互转里「导入 CSV」，那份 CSV 带「转后」两列，会自动认出来取转换后的 X / Y。')
+        + '也可以导出 CSV 后在坐标系互转里「导入 CSV」：那份 CSV 带「转后」两列，第一行还带 <code># 坐标系=… 类型=… 中央子午线=…</code> 标记，'
+        + '导入时会自动取转换后的 X / Y，并把源坐标系、读法、中央子午线一起切好，不用手动改。')
     );
     syncP();
     run();
