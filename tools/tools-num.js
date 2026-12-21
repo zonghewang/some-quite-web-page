@@ -693,8 +693,8 @@
           const s1 = pi + 1 < numParts ? dv.getInt32(partsAt + (pi + 1) * 4, true) : numPoints;
           const ring = [];
           for (let i = Math.max(0, s0); i < Math.min(numPoints, s1); i++) ring.push([px(i), py(i)]);
-          /* 面：去掉首尾重复的闭合点，避免下次导出再补一个 */
-          if (k === 'polygon' && ring.length > 1) {
+          /* 线 / 面：去掉首尾重复的闭合点，避免下次导出再补一个（线和面统一处理） */
+          if ((k === 'polygon' || k === 'line') && ring.length > 2) {
             const a = ring[0], b = ring[ring.length - 1];
             if (Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9) ring.pop();
           }
@@ -964,7 +964,7 @@
       { value: '6', label: '6 度带' },
       { value: '0', label: '自定义中央子午线' }
     ], '3');
-    const cmIn = textField('中央子午线（留空按分带和点自动推）', '比如 117', '', 'number');
+    const cmIn = textField('中央子午线（经纬度输入留空会按点自动推；平面输入请填，或让 Y 带 8 位带号）', '比如 117', '', 'number');
     const zoneOut = selectField('输出 Y 是否带带号', [
       { value: '0', label: '不带（6 位，如 39712345.6）' },
       { value: '1', label: '带带号（8 位，如 3939712345.6）' }
@@ -1347,6 +1347,7 @@
           if (col < 0) col = find(/度分秒|dms|°′″/i);
         }
         const buf = [];
+        let loose = false;
         rows.forEach((r, i) => {
           const cells = r.filter(c => c !== '');
           if (!cells.length) return;
@@ -1355,7 +1356,23 @@
           if (!vals.length) return;
           /* 表头认得出列就用那列（导出的 CSV 是 点名,度分秒,十进制度,度.分秒，以前固定取最后一列，
              于是把 116.232760 的「度.分秒」当十进制度读，等于把人家的角度读错一层） */
-          const picked = col >= 0 && r[col] ? r[col].replace(/^["']|["']$/g, '') : vals[vals.length - 1];
+          let picked;
+          if (col >= 0 && r[col]) picked = r[col].replace(/^["']|["']$/g, '');
+          else {
+            /* 没表头、一行多个值时按内容形态挑：带 ° ′ ″ 的必然是度分秒；
+               读法选「度.分秒」就挑能按度.分秒解析（分秒都 < 60、4–6 位小数）的那个；其余取第一个纯数字 */
+            const withSym = vals.find(v => /[°′″]/.test(v));
+            if (withSym) picked = withSym;
+            else if (bKindSel.sel.value === 'dmss') {
+              picked = vals.find(v => {
+                if (!/^\d{1,3}\.\d{4,6}$/.test(v)) return false;
+                try { const pp = dmssToParts(v); return pp.m < 60 && pp.s < 60; } catch (e) { return false; }
+              }) || vals[vals.length - 1];
+            } else {
+              picked = vals.find(v => /^[+-]?\d+(\.\d+)?$/.test(v)) || vals[vals.length - 1];
+            }
+            loose = true;
+          }
           if (!picked) return;
           buf.push(name + ',' + picked);
         });
@@ -1363,7 +1380,8 @@
         bIn.ta.value = buf.join('\n');
         runBatch();
         bInfo.append(note('已从 CSV 读入 ' + buf.length + ' 个角度'
-          + (col >= 0 && head ? '（按表头取了「' + head[col] + '」这一列）' : '') + '。'));
+          + (col >= 0 && head ? '（按表头取了「' + head[col] + '」这一列）'
+            : loose ? '（没有表头，按内容形态挑了角度列；挑错了就在上面手动改）' : '') + '。'));
       }
 
       bFile.addEventListener('change', async () => {
@@ -1572,7 +1590,8 @@
         + (kind === 'point' ? '点图层' : kind === 'line' ? '1 条封闭线' : '1 个封闭面'));
     }
 
-    /* 中央子午线：手填优先；否则按带号（或输入点的经度）自动推 */
+    /* 中央子午线：手填优先；否则按带号（或输入点的经度）自动推。
+       Y 只有 6 位（没带带号）时，Y 本身只表示离中央子午线多远，反推不出是哪一带，只能让用户填 */
     function cmFor(zone, lon) {
       const custom = parseFloat(cmIn.input.value);
       if (isFinite(custom)) return custom;
@@ -1580,7 +1599,10 @@
       if (band === '0') throw new Error('选了自定义中央子午线，记得填数值');
       if (zone != null && isFinite(zone)) return cmOf(zone, band);
       if (lon != null && isFinite(lon)) return cmOf(zoneOf(lon, band), band);
-      throw new Error('平面坐标没带带号，请手动填中央子午线');
+      throw new Error('这批平面坐标的 Y 是 6 位、没带带号，从 Y 反推不出带号'
+        + '（Y 只表示离中央子午线多远）。二选一：① 在上面填中央子午线，'
+        + '3 度带 = 带号×3（如 39 带 → 117），6 度带 = 带号×6−3；'
+        + '② 把 Y 换成带 8 位带号的形式（如 39447924.483），程序会自动去掉带号。');
     }
 
     function sync() {
@@ -1872,7 +1894,7 @@
       { value: '6', label: '6 度带' },
       { value: '0', label: '自定义中央子午线' }
     ], '3');
-    const cmIn = textField('中央子午线（留空按带号/经度推）', '比如 117', '', 'number');
+    const cmIn = textField('中央子午线（留空按带号 / 经度推；Y 是 6 位没带号时请填）', '比如 117', '', 'number');
     const outSel = selectField('输出成', [
       { value: 'keep', label: '跟输入同类型（推荐的报盘做法）' },
       { value: 'll', label: '经纬度（十进制度）' },
@@ -1965,7 +1987,7 @@
               let L0;
               if (isFinite(custom)) L0 = custom;
               else if (zone != null && isFinite(zone)) L0 = cmOf(zone, bandSel.sel.value === '6' ? '6' : '3');
-              else throw new Error('平面坐标没带带号，请填中央子午线');
+              else throw new Error('平面坐标的 Y 是 6 位、没带带号，反推不出带号，请填中央子午线（3 度带 = 带号×3），或把 Y 写成 8 位带号');
               const g = tmInverse(north, east, ellObj(srcKey), L0, 1);
               lat = g.lat; lon = g.lon;
             }

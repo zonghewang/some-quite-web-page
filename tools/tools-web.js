@@ -566,33 +566,96 @@
   }
 
   /* ---------- Git 备忘 ---------- */
+  /* 四列：分类 / 场景 / 命令 / 说明。按分类排好，搜索框对四列一起匹配 */
   const GIT = [
-    ['撤销本地未提交改动', 'git restore .', '文件回到上次提交的样子'],
-    ['取消暂存', 'git restore --staged <文件>', '从暂存区拿出来，改动还在'],
-    ['改最后一次提交信息', 'git commit --amend', '还没 push 时用'],
-    ['暂存当前改动', 'git stash -u', '连未跟踪文件一起收起来'],
-    ['取回暂存', 'git stash pop', '恢复并删除这条 stash'],
-    ['看某文件历史', 'git log -p -- <文件>', '带 diff 的完整历史'],
-    ['谁改的这行', 'git blame -L 10,20 <文件>', '看第 10–20 行'],
-    ['找回误删分支', 'git reflog', '再 git checkout -b 名字 <hash>'],
-    ['同步远端并变基', 'git pull --rebase', '提交线更干净'],
-    ['只提交部分改动', 'git add -p', '按块挑选'],
-    ['查看将要推送的内容', 'git log origin/main..HEAD --oneline', 'push 前自查'],
-    ['回滚某个已推送提交', 'git revert <hash>', '生成反向提交，安全'],
-    ['临时切到某提交看看', 'git switch --detach <hash>', '看完 git switch - 回来'],
-    ['清理已合并分支', 'git branch --merged | grep -v "\\*" | xargs -n 1 git branch -d', '本地的']
+    ['提交', '把改动提交上去', 'git add -A && git commit -m "说明"', '一次暂存并提交全部改动'],
+    ['提交', '只提交已跟踪文件', 'git commit -am "说明"', '跳过 git add，但新文件不会被带上'],
+    ['提交', '改最后一次提交信息', 'git commit --amend', '还没 push 时用；已 push 会改写历史'],
+    ['提交', '把漏掉的文件并进上次提交', 'git add <文件> && git commit --amend --no-edit', '保持原提交信息不变'],
+    ['提交', '空提交（触发 CI）', 'git commit --allow-empty -m "触发构建"', '没有改动也能生成一个提交'],
+    ['提交', '查看将要提交的内容', 'git diff --staged', '暂存区 vs 上次提交，push 前自查'],
+    ['分支', '新建并切过去', 'git switch -c <分支名>', '老写法 git checkout -b 效果一样'],
+    ['分支', '列出分支和上游', 'git branch -vv', '看每个分支跟哪个远端分支对应'],
+    ['分支', '删掉已合并分支', 'git branch -d <分支名>', '没合并会拒绝，-D 强删'],
+    ['分支', '改分支名', 'git branch -m <新名字>', '当前分支改名'],
+    ['分支', '合并但保留分支形状', 'git merge --no-ff <分支名>', '总生成一个合并提交，历史看得清'],
+    ['分支', '把最近 3 个提交压成一个', 'git rebase -i HEAD~3', '把 pick 改成 squash 或 fixup'],
+    ['分支', '只摘一个提交过来', 'git cherry-pick <hash>', '别的分支的单个提交搬到当前分支'],
+    ['分支', '同仓库开第二个工作目录', 'git worktree add ../hotfix hotfix', '不用 stash 就能同时开两条线'],
+    ['远端', '看远端地址', 'git remote -v', '改地址用 git remote set-url'],
+    ['远端', '拉取并清理失效分支', 'git fetch --prune', '远端删掉的分支本地也清掉'],
+    ['远端', '首次推送并绑定上游', 'git push -u origin <分支名>', '之后直接 git push'],
+    ['远端', '安全强推', 'git push --force-with-lease', '别人有新提交时会拒绝，比 --force 安全'],
+    ['远端', '推标签', 'git push --tags', 'tag 不会跟着普通 push 走'],
+    ['远端', '不动本地先看远端状态', 'git ls-remote origin', '看远端各分支指向哪个提交'],
+    ['远端', '同步远端并变基', 'git pull --rebase', '提交线更干净；有本地改动加 --autostash'],
+    ['撤销', '撤销本地未提交改动', 'git restore .', '文件回到上次提交的样子，改动会没'],
+    ['撤销', '取消暂存', 'git restore --staged <文件>', '从暂存区拿出来，改动还在'],
+    ['撤销', '回退提交但保留改动', 'git reset --soft HEAD~1', '改动回到暂存区，最常用'],
+    ['撤销', '回退提交并取消暂存', 'git reset HEAD~1', '改动留在工作区，需要重新 add'],
+    ['撤销', '彻底丢弃最近一次提交', 'git reset --hard HEAD~1', '改动一起没，慎用'],
+    ['撤销', '回滚某个已推送提交', 'git revert <hash>', '生成反向提交，历史不改，安全'],
+    ['撤销', '回滚一次合并提交', 'git revert -m 1 <合并提交hash>', '-m 1 表示保留第一父线'],
+    ['撤销', '找回误删的分支/提交', 'git reflog', '再 git switch -c <名字> <hash>'],
+    ['暂存', '暂存当前改动', 'git stash push -u -m "说明"', '-u 连未跟踪文件一起收'],
+    ['暂存', '看暂存了哪些', 'git stash list', 'stash@{0} 是最新的一条'],
+    ['暂存', '取回暂存', 'git stash pop', '恢复并从列表里删掉；apply 则保留'],
+    ['暂存', '只取回不删除', 'git stash apply stash@{1}', '同一条 stash 可以用多次'],
+    ['排查', '图形化看历史', 'git log --oneline --graph --all -20', '所有分支的提交一张图看完'],
+    ['排查', '搜哪次提交改了这个词', 'git log -S "关键词" --oneline', 'pickaxe，按内容增删找提交'],
+    ['排查', '看某文件历史', 'git log -p -- <文件>', '带 diff 的完整历史'],
+    ['排查', '跨改名追文件历史', 'git log --follow -p <文件>', '文件被重命名也能追到'],
+    ['排查', '谁改的这行', 'git blame -L 10,20 <文件>', '看第 10–20 行是谁、哪次提交'],
+    ['排查', '忽略空白差异的 blame', 'git blame -w <文件>', '格式化导致的整片变更不干扰'],
+    ['排查', '两个分支差多少', 'git diff main...feature --stat', '只看文件级汇总'],
+    ['排查', '二分定位坏提交', 'git bisect start / good / bad', '自动折半，几十个提交几次就定位'],
+    ['排查', '找丢失的提交', 'git fsck --lost-found', '误删提交后去 .git/lost-found 捞'],
+    ['内容', '只提交部分改动', 'git add -p', '按块挑选，y/n/s 逐块决定'],
+    ['内容', '导出成补丁', 'git format-patch -1 <hash>', '生成 0001-xxx.patch，可邮件发送'],
+    ['内容', '打补丁', 'git am 0001-xxx.patch', '保留作者和提交信息；git apply 只改文件'],
+    ['内容', '仓库里搜内容', 'git grep "关键词" <分支>', '不用切分支就能搜别的分支'],
+    ['内容', '看某人提交统计', 'git shortlog -sn --all', '按人排行，年度总结好用'],
+    ['标签', '打带说明的标签', 'git tag -a v1.2.0 -m "发布说明"', '轻量标签用 git tag v1.2.0'],
+    ['标签', '看标签基于哪个提交', 'git describe --tags', '输出 v1.2.0-3-gabc1234 这种'],
+    ['清理', '先看会删什么', 'git clean -nd', '预览未跟踪文件，确认后再 -fd'],
+    ['清理', '压缩仓库体积', 'git gc --prune=now', '顺手清掉悬空对象'],
+    ['清理', '清理已合并分支', 'git branch --merged | grep -v "\\*" | xargs -n 1 git branch -d', '本地的，删前先看列表'],
+    ['高级', '子模块一次拉全', 'git submodule update --init --recursive', '克隆后子模块是空的就跑这个'],
+    ['高级', '只检出需要的目录', 'git sparse-checkout set <目录>', '大仓库省时间和磁盘'],
+    ['高级', '打一个可离线传的包', 'git bundle create repo.bundle --all', '对方 git clone repo.bundle 即可'],
+    ['高级', '导出某个版本的快照', 'git archive -o src.zip HEAD', '不带 .git，纯文件'],
+    ['高级', '设置常用别名', 'git config --global alias.lg "log --oneline --graph --all"', '之后 git lg 就能用'],
+    ['高级', '看当前最新提交号', 'git rev-parse HEAD', '脚本里取 hash 常用'],
+    ['高级', '当前改动的文件清单', 'git status --short', 'M 改动、A 新增、?? 未跟踪']
   ];
   function gitUI(root) {
-    const q = textField('搜索', '撤销 / stash / rebase', '');
+    const q = textField('搜索', '撤销 / stash / rebase / bisect', '');
+    const only = selectField('只看哪一类', [
+      { value: '', label: '全部' },
+      { value: '提交', label: '提交' },
+      { value: '分支', label: '分支' },
+      { value: '远端', label: '远端' },
+      { value: '撤销', label: '撤销 / 回滚' },
+      { value: '暂存', label: '暂存 stash' },
+      { value: '排查', label: '排查 / 找 bug' },
+      { value: '内容', label: '内容与补丁' },
+      { value: '标签', label: '标签' },
+      { value: '清理', label: '清理' },
+      { value: '高级', label: '高级 / 别名' }
+    ], '');
     const out = el('div');
+    const cnt = el('div', 'note');
     function run() {
       const k = q.input.value.trim().toLowerCase();
-      const rows = GIT.filter(g => !k || g.join(' ').toLowerCase().includes(k));
+      const c = only.sel.value;
+      const rows = GIT.filter(g => (!c || g[0] === c) && (!k || g.join(' ').toLowerCase().includes(k)));
       out.textContent = '';
-      out.append(rows.length ? table(['场景', '命令', '说明'], rows, [1, 2]) : note('没匹配到'));
+      out.append(rows.length ? table(['分类', '场景', '命令', '说明'], rows, [2]) : note('没匹配到，换个词试试（比如 stash、revert、bisect）'));
+      cnt.textContent = '共 ' + rows.length + ' 条 / 全部 ' + GIT.length + ' 条';
     }
     q.input.addEventListener('input', run);
-    root.append(q, out);
+    only.sel.addEventListener('change', run);
+    root.append(row(q, only), out, cnt);
     run();
   }
 
@@ -610,6 +673,6 @@
     { id: 'docker', cat: '网络与开发', icon: '🐳', title: 'docker run → compose', desc: '把一长串 docker run 参数变成 compose 文件。', kw: 'docker compose run 转换', ui: dockerUI },
     { id: 'device', cat: '网络与开发', icon: '💻', title: '设备信息', desc: '当前浏览器能拿到的屏幕、时区、UA、核数等。', kw: 'device 设备 屏幕 ua', ui: deviceUI },
     { id: 'meta', cat: '网络与开发', icon: '🏷', title: 'Meta 标签生成', desc: '标题、描述、分享图一次生成 OG / Twitter 标签。', kw: 'meta og seo 分享', ui: metaUI },
-    { id: 'git', cat: '网络与开发', icon: '⑂', title: 'Git 命令备忘', desc: '常见场景对应的命令，忘了就搜一下。', kw: 'git 命令 备忘 stash rebase', ui: gitUI }
+    { id: 'git', cat: '网络与开发', icon: '⑂', title: 'Git 命令备忘', desc: '按提交 / 分支 / 远端 / 撤销 / 排查分类的常用命令，附一句说明。', kw: 'git 命令 备忘 stash rebase revert bisect', ui: gitUI }
   ]);
 })();
