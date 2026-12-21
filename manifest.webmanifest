@@ -1,0 +1,41 @@
+{
+  "id": "/",
+  "name": "小网页集 · 有些网页，纯粹为了好玩",
+  "short_name": "小网页集",
+  "description": "一堆纯前端的小网页：人格心理、恋爱关系、塔罗玄学、小游戏、礼物整蛊、实用工具。打开就能玩，成绩存在本机。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./?src=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#fbf8f3",
+  "theme_color": "#fbf8f3",
+  "categories": ["entertainment", "lifestyle", "utilities"],
+  "icons": [
+    { "src": "assets/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/pwa/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日塔罗",
+      "short_name": "日签",
+      "url": "./tests/daily-tarot/index.html",
+      "icons": [{ "src": "assets/pwa/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "我的历史记录",
+      "short_name": "历史",
+      "url": "./tests/history/index.html",
+      "icons": [{ "src": "assets/pwa/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "随便开一个",
+      "short_name": "随机",
+      "url": "./?random=1",
+      "icons": [{ "src": "assets/pwa/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
