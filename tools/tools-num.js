@@ -4741,6 +4741,225 @@
     sync();
   }
 
+  /* ---------- 坐标正反算（方位角 / 距离 / 象限角） ----------
+     测量里的 X 指北、Y 指东，方位角从 X 轴（正北）顺时针量，跟数学习惯（X 东 Y 北、逆时针）差 90° 且换向，
+     这是最容易算错的点，所以工具里把「X = 北」直接写在标题上，并且给了交换两列的口径提示。 */
+  function quadrantOf(dX, dY) {
+    const R = Math.atan2(Math.abs(dY), Math.abs(dX)) * 180 / Math.PI;
+    const ns = dX >= 0 ? '北' : '南';
+    const ew = dY >= 0 ? '东' : '西';
+    return { r: R, name: ns + ew };
+  }
+
+  function azimuthUI(root) {
+    const dir = selectField('方向', [
+      { value: 'fwd', label: '正算：起点 + 方位角 + 距离 → 下一点' },
+      { value: 'inv', label: '反算：两点 → 方位角、距离、象限角' }
+    ], 'fwd');
+    const fwd = area('正算（每行「点名, X, Y, 方位角, 距离」；只写「方位角, 距离」就从上一点接着推，就是导线推算）',
+      'P1, 500000, 4000000\n52°15′00″, 120.5\n40.5, 80', 8);
+    const inv = area('反算（每行「起点, X1, Y1, 终点, X2, Y2」；也可以只写 4 个数，点名自动编号）',
+      'P1, 500000, 4000000, P2, 500100, 4000080\nP2, 500100, 4000080, P3, 500130, 4000200', 8);
+    const out = el('div');
+    fwd.ta.value = 'P1, 500000, 4000000\n52°15′00″, 120.5\n40.5, 80';
+    inv.ta.value = 'P1, 500000, 4000000, P2, 500100, 4000080\nP2, 500100, 4000080, P3, 500130, 4000200';
+
+    function fwdRun() {
+      const rows = [], pts = [];
+      let bad = 0, total = 0;
+      let prev = null;
+      fwd.ta.value.split(/\r?\n/).forEach((line, i) => {
+        const s = line.trim();
+        if (!s || s[0] === '#') return;
+        const t = s.split(/[,\s\t;]+/).filter(Boolean);
+        let name = '', azTxt = '', dTxt = '', base = prev;
+        if (t.length >= 5) {
+          name = t[0]; base = { name: t[0], x: Number(t[1]), y: Number(t[2]) };
+          azTxt = t[3]; dTxt = t[4];
+        } else if (t.length === 4) {
+          base = { name: 'P' + (i + 1), x: Number(t[0]), y: Number(t[1]) };
+          name = base.name; azTxt = t[2]; dTxt = t[3];
+        } else if (t.length === 3) {
+          /* 只有「点名, X, Y」= 重新指一个起点，本行不出段 */
+          prev = { name: t[0], x: Number(t[1]), y: Number(t[2]) };
+          if (!isFinite(prev.x) || !isFinite(prev.y)) { bad++; prev = null; }
+          return;
+        } else if (t.length === 2) {
+          azTxt = t[0]; dTxt = t[1];
+        } else { bad++; return; }
+        if (!base || !isFinite(base.x) || !isFinite(base.y)) { bad++; return; }
+        const az = parseAngleToDeg(azTxt);
+        const dist = parseFloat(String(dTxt).replace(/[,_\s]/g, ''));
+        if (!isFinite(az) || !isFinite(dist)) { bad++; return; }
+        const a = ((az % 360) + 360) % 360;
+        const dX = dist * Math.cos(a * Math.PI / 180);
+        const dY = dist * Math.sin(a * Math.PI / 180);
+        const to = { name: name || ('P' + (pts.length + 2)), x: base.x + dX, y: base.y + dY };
+        total += dist;
+        rows.push([base.name, to.name, fmt(dX), fmt(dY), toDMS(a), quadrantOf(dX, dY).name + ' ' + fmtAngle(+quadrantOf(dX, dY).r.toFixed(6)) + '°', fmt(dist), fmt(to.x), fmt(to.y)]);
+        pts.push(to);
+        prev = to;
+      });
+      out.textContent = '';
+      if (!rows.length) { out.append(note('没解析出可算的线。正算每行至少要有「方位角, 距离」，第一行还要带起点坐标。')); return; }
+      out.append(
+        table(['起点', '终点', 'ΔX', 'ΔY', '方位角', '象限角', '距离', '终点 X', '终点 Y'], rows, [2, 3, 4, 5, 6, 7, 8]),
+        note('共 ' + rows.length + ' 段 · 总长 ' + fmt(total) + ' m'
+          + (bad ? ' · 有 ' + bad + ' 行没解析出来' : '')
+          + '<br>正算 X = 起点X + 距离 × cos(方位角)，Y = 起点Y + 距离 × sin(方位角)。')
+      );
+    }
+
+    function invRun() {
+      const rows = [];
+      let bad = 0, total = 0;
+      inv.ta.value.split(/\r?\n/).forEach((line, i) => {
+        const s = line.trim();
+        if (!s || s[0] === '#') return;
+        const t = s.split(/[,\s\t;]+/).filter(Boolean);
+        let na = '', nb = '', v = t.map(Number);
+        if (t.length >= 6 && Number.isNaN(v[0])) { na = t[0]; nb = t[3]; v = [t[1], t[2], t[4], t[5]].map(Number); }
+        if (v.length < 4 || !v.slice(0, 4).every(isFinite)) { bad++; return; }
+        const [x1, y1, x2, y2] = v;
+        const dX = x2 - x1, dY = y2 - y1;
+        const dist = Math.hypot(dX, dY);
+        const az = ((Math.atan2(dY, dX) * 180 / Math.PI) + 360) % 360;
+        const q = quadrantOf(dX, dY);
+        total += dist;
+        rows.push([na || ('P' + (i + 1)), nb || ('P' + (i + 2)), fmt(dX), fmt(dY), toDMS(az),
+          q.name + ' ' + fmtAngle(+q.r.toFixed(6)) + '°', fmt(dist), fmt(az) + '°']);
+      });
+      out.textContent = '';
+      if (!rows.length) { out.append(note('没解析出可算的点对。反算每行至少要 4 个数：X1, Y1, X2, Y2。')); return; }
+      out.append(
+        table(['起点', '终点', 'ΔX', 'ΔY', '方位角', '象限角', '距离', '方位角（十进制）'], rows, [2, 3, 4, 5, 6, 7]),
+        note('共 ' + rows.length + ' 段 · 总长 ' + fmt(total) + ' m'
+          + (bad ? ' · 有 ' + bad + ' 行没解析出来' : '')
+          + '<br>方位角 = atan2(ΔY, ΔX)，归到 0–360°，从 X 轴（正北）顺时针量；象限角是从北/南端起算到目标方向的锐角（0–90°）。'
+          + '<br>如果你的坐标是 CAD 习惯的 X 指东、Y 指北，把两列交换一下再算（等价于方位角从 Y 轴量），或者直接输进来把 X、Y 互换。')
+      );
+    }
+
+    function run() {
+      if (dir.sel.value === 'fwd') fwdRun(); else invRun();
+    }
+
+    function sync() {
+      const f = dir.sel.value === 'fwd';
+      fwd.style.display = f ? '' : 'none';
+      inv.style.display = f ? 'none' : '';
+      run();
+    }
+
+    [fwd.ta, inv.ta].forEach(t => t.addEventListener('input', run));
+    dir.sel.addEventListener('change', sync);
+    root.append(dir, fwd, inv, btns(btn('计算', run, 'primary'), copyBtn(() => out.innerText)), out);
+    sync();
+  }
+
+  /* ---------- 坐标脱敏（可逆） ----------
+     对外交数据两种做法：整体挪一段（别人直接叠到既有底图上对不上位）、逐点抖一下（挪完形状还在，再抖掉细节）。
+     偏移必须是「密钥 + 点名」算出来的确定性值，不能用 Math.random：否则刷新一次、换个行序就还原不回来。
+     所以还原的前提写在页面上：同一个密钥、同样的点名（或同样的行序）。 */
+  function fnv1a(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function noiseOf(key, tag, mag) {
+    let s = (fnv1a(key + '|' + tag) || 0x9e3779b9) >>> 0;
+    const rnd = () => {
+      s ^= s << 13; s >>>= 0;
+      s ^= s >>> 17;
+      s ^= s << 5; s >>>= 0;
+      return s / 4294967296;
+    };
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd()) * mag;      /* 开根号 → 圆内均匀，不然点会挤在中心 */
+    return { dx: Math.cos(a) * r, dy: Math.sin(a) * r };
+  }
+
+  function coordMaskUI(root) {
+    const dir = selectField('操作', [
+      { value: 'mask', label: '脱敏（加平移 + 噪声）' },
+      { value: 'unmask', label: '还原（减掉同样的平移 + 噪声）' }
+    ], 'mask');
+    const kind = selectField('坐标类型', [
+      { value: 'plane', label: '平面 E, N（米）' },
+      { value: 'geo', label: '经纬度 经度, 纬度（十进制度）' }
+    ], 'plane');
+    const key = textField('密钥（脱敏与还原要用同一个）', '比如 gk-2026', 'gk-2026');
+    const sx = textField('整体平移 ΔX / 经度向（米）', '120', '120', 'number');
+    const sy = textField('整体平移 ΔY / 纬度向（米）', '-80', '-80', 'number');
+    const mag = textField('逐点噪声幅度（米，0 = 不加）', '15', '15', 'number');
+    const src = area('坐标（每行「点名, X, Y」；不写点名就按行号，还原时行序不能变）',
+      'J1, 500123.456, 4001234.567\nJ2, 500223.456, 4001334.567', 8);
+    src.ta.value = 'J1, 500123.456, 4001234.567\nJ2, 500223.456, 4001334.567\nJ3, 500323.100, 4001250.900\nJ4, 500180.000, 4001400.000';
+    const out = outArea('结果（点名, X, Y）', 8);
+    const info = el('p', 'note');
+    const state = { rows: [] };
+
+    function run() {
+      const k = key.input.value.trim();
+      const sign = dir.sel.value === 'mask' ? 1 : -1;
+      const mx = parseFloat(sx.input.value) || 0;
+      const my = parseFloat(sy.input.value) || 0;
+      const m = Math.max(0, parseFloat(mag.input.value) || 0);
+      const geo = kind.sel.value === 'geo';
+      state.rows = [];
+      if (!k) { out.ta.value = ''; info.textContent = '先填一个密钥：没密钥算不出偏移，脱敏后也还原不回来。'; return; }
+      let bad = 0, sum = 0, max = 0;
+      const lines = [];
+      src.ta.value.split(/\r?\n/).forEach((line, i) => {
+        const s = line.trim();
+        if (!s || s[0] === '#') return;
+        const t = s.split(/[,\s\t;]+/).filter(Boolean);
+        let name = '', v = t.map(Number);
+        if (Number.isNaN(v[0])) { name = t[0]; v = t.slice(1).map(x => Number(String(x).replace(/[,_]/g, ''))); }
+        if (v.length < 2 || !isFinite(v[0]) || !isFinite(v[1])) { bad++; return; }
+        const nm = name || ('P' + (i + 1));
+        const n = noiseOf(k, nm, m);
+        let x = v[0], y = v[1];
+        if (geo) {
+          const mPerLon = 111320 * Math.cos(y * Math.PI / 180) || 111320;
+          x += sign * (mx + n.dx) / mPerLon;
+          y += sign * (my + n.dy) / 111320;
+        } else {
+          x += sign * (mx + n.dx);
+          y += sign * (my + n.dy);
+        }
+        const d = geo ? 8 : 3;
+        const shift = Math.hypot(mx + n.dx, my + n.dy);
+        sum += shift; max = Math.max(max, shift);
+        lines.push(nm + ', ' + x.toFixed(d) + ', ' + y.toFixed(d));
+        state.rows.push([nm, x.toFixed(d), y.toFixed(d)]);
+      });
+      out.ta.value = lines.join('\n');
+      if (!lines.length) { info.textContent = '没解析出坐标：每行至少要有 X 和 Y 两个数。'; return; }
+      const weird = geo && state.rows.some(r => Math.abs(parseFloat(r[1])) > 180 || Math.abs(parseFloat(r[2])) > 90);
+      info.textContent = lines.length + ' 个点 · 平均位移 ' + fmt(+(sum / lines.length).toFixed(2)) + ' m · 最大 ' + fmt(+max.toFixed(2)) + ' m'
+        + (bad ? ' · 有 ' + bad + ' 行没解析出来' : '')
+        + (geo ? ' · 经纬度按每点自己的纬度换算（1° 纬度 ≈ 111.32 km）' : '')
+        + (weird ? ' · 注意：有坐标超出 ±180 / ±90，看着不像经纬度，平面坐标请把上面切回「平面」' : '');
+    }
+
+    [key.input, sx.input, sy.input, mag.input].forEach(i => i.addEventListener('input', run));
+    src.ta.addEventListener('input', run);
+    [dir.sel, kind.sel].forEach(s => s.addEventListener('change', run));
+    root.append(row(dir, kind, key), row(sx, sy, mag), src,
+      btns(btn('执行', run, 'primary'), copyBtn(() => out.ta.value),
+        btn('下载 CSV', () => download('脱敏坐标.csv', '点名,X,Y\n' + state.rows.map(r => r.join(',')).join('\n'), 'text/csv;charset=utf-8'), 'ghost')),
+      out, info,
+      note('偏移 = 整体平移 + 每个点自己的噪声，噪声由「密钥 + 点名」算出来，所以：同一个密钥、同样的点名（没有点名就同样的行序），就能原样还原。<br>'
+        + '换了密钥、改了点名、删了中间的点，还原都会错位——这不是 bug，是逐点噪声的固有代价。只做整体平移（噪声填 0）则与顺序无关，随便还原。<br>'
+        + '别把密钥和数据放在同一个文件里一起发出去，那样等于没脱敏。'));
+    run();
+  }
+
   TT.add([
     {
       id: 'crc', cat: '数值与单位', icon: '⊕', title: 'CRC 与校验和',
@@ -4783,6 +5002,18 @@
       desc: '方格网或三角网算填方、挖方、净方：填现状高程或散点，给设计标高，出每格/每三角的体积明细。',
       kw: '土方 土方量 挖方 填方 净方 场平 平整 场地 方格网 三角网 delaunay 断面 高程 方量 计算 结算',
       ui: earthworkUI
+    },
+    {
+      id: 'azimuth', cat: '数值与单位', icon: '🧭', title: '坐标正反算',
+      desc: '方位角 + 距离推坐标（导线推算），或两点反算方位角、距离、象限角，批量、认度分秒。',
+      kw: '方位角 距离 坐标正算 坐标反算 导线 推算 象限角 放样 测量 坐标增量 极坐标 dx dy',
+      ui: azimuthUI
+    },
+    {
+      id: 'coord-mask', cat: '数值与单位', icon: '🫥', title: '坐标脱敏',
+      desc: '对外交数据时整体平移 + 逐点加噪声，密钥可逆还原；经纬度和平面坐标都支持，可导 CSV。',
+      kw: '坐标 脱敏 偏移 噪声 保密 打散 还原 可逆 平移 加密 测绘 数据外发 隐私',
+      ui: coordMaskUI
     },
     {
       id: 'slope', cat: '数值与单位', icon: '🏔', title: '坡度与高差',

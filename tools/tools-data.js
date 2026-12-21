@@ -16490,12 +16490,625 @@ var qrcode = function() {
     paint();
   }
 
+  /* ---------- CSV 快查（筛选 / 去重 / 分组统计） ----------
+     面 Excel 里十秒钟的活，网页上以前只能靠「JSON ↔ CSV」来回倒。
+     条件写成「金额>1000 且 城市=北京」这种，中文运算符也认，比记语法快。 */
+  /* 数字显示：大数用科学计数、去掉浮点尾巴；shpAttrUI 里那个同名函数是局部的，这里给外层补一份 */
+  function fmtNum(v) {
+    if (!isFinite(v)) return String(v);
+    const a = Math.abs(v);
+    if (a >= 1e6 || (a > 0 && a < 1e-4)) return v.toExponential(6);
+    return String(Number(v.toPrecision(12)));
+  }
+
+  function csvNumOf(s) {
+    const t = String(s == null ? '' : s).replace(/[,¥$\s]/g, '');
+    if (!t || !/^-?\d+(\.\d+)?%?$/.test(t)) return NaN;
+    return Number(t.replace('%', ''));
+  }
+
+  function csvOneMatch(hdr, row, one) {
+    const m = String(one).trim().match(/^(.*?)\s*(>=|<=|!=|<>|==|=|>|<|包含|不含)\s*(.*)$/);
+    if (!m) throw new Error('看不懂这句条件：' + one);
+    const col = m[1].trim(), op = m[2], val = m[3].trim();
+    let idx = hdr.findIndex(h => String(h).trim() === col);
+    if (idx < 0) {
+      /* 列名写一半也行：模糊命中唯一一列就用它 */
+      const hits = hdr.map((h, i) => (String(h).trim() && col.includes(String(h).trim()) ? i : -1)).filter(i => i >= 0);
+      if (hits.length !== 1) throw new Error('找不到这一列：' + col);
+      idx = hits[0];
+    }
+    const cell = row[idx] == null ? '' : String(row[idx]);
+    if (op === '包含') return cell.includes(val);
+    if (op === '不含') return !cell.includes(val);
+    const a = csvNumOf(cell), b = csvNumOf(val);
+    if (isFinite(a) && isFinite(b)) {
+      switch (op) {
+        case '>': return a > b;
+        case '>=': return a >= b;
+        case '<': return a < b;
+        case '<=': return a <= b;
+        case '=': case '==': return a === b;
+        default: return a !== b;
+      }
+    }
+    const x = cell.trim().toLowerCase(), y = val.trim().toLowerCase();
+    switch (op) {
+      case '=': case '==': return x === y;
+      case '!=': case '<>': return x !== y;
+      case '>': return x > y;
+      case '>=': return x >= y;
+      case '<': return x < y;
+      case '<=': return x <= y;
+    }
+    return false;
+  }
+
+  function csvFilter(hdr, rows, expr) {
+    const ex = String(expr || '').trim();
+    if (!ex) return rows;
+    const ors = ex.split(/\s+(?:或|或者|\|\||OR|or)\s+/);
+    const groups = ors.map(p => p.split(/\s+(?:且|并且|同时|AND|and|&&)\s+/).filter(Boolean));
+    return rows.filter(r => groups.some(and => and.every(one => csvOneMatch(hdr, r, one))));
+  }
+
+  function csvQueryUI(root) {
+    const fp = filePick('.csv,.txt,.tsv,text/csv', false, '选择 CSV 文件');
+    const src = area('CSV 内容（第一行当表头；逗号 / 制表符都认）',
+      '名称,城市,金额\nA,北京,1200\nB,上海,800', 9);
+    src.ta.value = '名称,城市,金额,日期\n一号店,北京,1200,2026-11-03\n二号店,上海,860,2026-11-18\n三号店,北京,2380,2026-12-01\n四号店,北京,2380,2026-12-01\n五号店,深圳,540,2026-12-09\n六号店,上海,1580,2026-12-11';
+    const cond = textField('筛选条件（留空 = 全要；支持 且 / 或）', '金额>1000 且 城市=北京', '');
+    const dedup = textField('去重依据列（逗号分隔，留空 = 不去重）', '名称,城市', '');
+    const grp = textField('分组列（留空 = 不分组）', '城市', '城市');
+    const stat = textField('统计列（求和 / 平均 / 最值，得是数字列）', '金额', '金额');
+    const out = el('div');
+    const info = el('p', 'note');
+    const state = { text: '', count: 0 };
+
+    fp.files.onchange = list => {
+      const f = list[0];
+      if (!f) return;
+      fp.setName(f.name + ' · ' + f.size + ' 字节');
+      const fr = new FileReader();
+      fr.onload = () => {
+        const u8 = new Uint8Array(fr.result);
+        src.ta.value = decodeBytes ? decodeBytes(u8) : new TextDecoder().decode(u8);
+        run();
+      };
+      fr.readAsArrayBuffer(f);
+    };
+
+    function run() {
+      out.textContent = '';
+      state.text = '';
+      state.count = 0;
+      const rows = csvParse(src.ta.value.replace(/^\uFEFF/, ''));
+      if (rows.length < 2) { info.textContent = '至少要一行表头和一行数据。'; return; }
+      const hdr = rows[0].map(h => String(h).trim());
+      const body = rows.slice(1).map(r => {
+        const o = r.slice(0, hdr.length);
+        while (o.length < hdr.length) o.push('');
+        return o;
+      });
+      let kept;
+      try { kept = csvFilter(hdr, body, cond.input.value); }
+      catch (e) { info.textContent = e.message; return; }
+
+      let uniq = kept, dropped = 0;
+      const keys = dedup.input.value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      if (dedup.input.value.trim()) {
+        const idxs = keys.map(k => hdr.findIndex(h => h === k));
+        const bad = keys.filter((k, i) => idxs[i] < 0);
+        if (bad.length) { info.textContent = '去重列里这些名字不存在：' + bad.join('、'); return; }
+        const seen = new Set();
+        uniq = [];
+        kept.forEach(r => {
+          const key = idxs.map(i => String(r[i]).trim()).join('\u0001');
+          if (seen.has(key)) { dropped++; return; }
+          seen.add(key);
+          uniq.push(r);
+        });
+      }
+
+      state.text = csvDump([hdr].concat(uniq));
+      state.count = uniq.length;
+
+      info.textContent = '原始 ' + body.length + ' 行 → 筛选后 ' + kept.length + ' 行'
+        + (dropped ? ' → 去重后 ' + uniq.length + ' 行（去掉 ' + dropped + ' 行重复）' : '')
+        + ' · ' + hdr.length + ' 列';
+
+      const preview = uniq.slice(0, 200);
+      out.append(table(hdr, preview, preview.length ? preview[0].map((_, i) => i) : []));
+      if (uniq.length > preview.length) out.append(note('表里只画了前 200 行，导出 CSV 是全量。'));
+
+      const gcol = grp.input.value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      if (gcol.length) {
+        const gi = gcol.map(k => hdr.findIndex(h => h === k));
+        const bad = gcol.filter((k, i) => gi[i] < 0);
+        if (bad.length) { out.append(note('分组列里这些名字不存在：' + bad.join('、'))); return; }
+        const si = stat.input.value.trim() ? hdr.findIndex(h => h === stat.input.value.trim()) : -1;
+        const map = new Map();
+        uniq.forEach(r => {
+          const key = gi.map(i => String(r[i]).trim()).join(' / ');
+          let o = map.get(key);
+          if (!o) { o = { key, n: 0, sum: 0, min: Infinity, max: -Infinity, num: 0 }; map.set(key, o); }
+          o.n++;
+          if (si >= 0) {
+            const v = csvNumOf(r[si]);
+            if (isFinite(v)) { o.num++; o.sum += v; o.min = Math.min(o.min, v); o.max = Math.max(o.max, v); }
+          }
+        });
+        const list = [...map.values()].sort((a, b) => b.n - a.n);
+        const rowsG = list.map(o => [o.key, String(o.n),
+          si >= 0 ? (o.num ? fmtNum(o.sum) : '—') : '—',
+          si >= 0 ? (o.num ? fmtNum(+(o.sum / o.num).toFixed(6)) : '—') : '—',
+          si >= 0 ? (o.num ? fmtNum(o.min) : '—') : '—',
+          si >= 0 ? (o.num ? fmtNum(o.max) : '—') : '—']);
+        out.append(el('div', 'sep'),
+          table(['分组', '行数', '求和', '平均', '最小', '最大'], rowsG, [2, 3, 4, 5]),
+          note('按「' + gcol.join(' + ') + '」分组' + (si >= 0 ? '，对「' + hdr[si] + '」做统计（非数字的格子跳过）' : '，只数行数')));
+      }
+    }
+
+    [cond.input, dedup.input, grp.input, stat.input].forEach(i => i.addEventListener('input', run));
+    src.ta.addEventListener('input', run);
+    root.append(fp.pick, fp.wrap, fp.dz, src, row(cond), row(dedup, grp, stat),
+      btns(btn('查询', run, 'primary'), copyBtn(() => state.text),
+        btn('下载结果 CSV', () => download('csv-结果.csv', state.text, 'text/csv;charset=utf-8'), 'ghost')), out, info,
+      note('全部在本地算，CSV 不上传。条件写法：<b>金额&gt;1000 且 城市=北京</b>，运算符支持 &gt; &gt;= &lt; &lt;= = != 包含 不含，'
+        + '多条件用「且」「或」连；数字列自动按数值比（1200 &gt; 999），文本列按字典序比。<br>'
+        + '去重列留空 = 不去重（只影响「整行重复」的统计）；分组和统计可以只填一个。'));
+    run();
+  }
+
+  /* ---------- JSON → Schema / Mock ---------- */
+  /* 样例 → schema 是给后端对齐字段用的；schema / 样例 → mock 数据是给前端解耦用的。
+     「JSON 转实体类」只出代码，「JSON ↔ YAML」只管换格式，中间这块一直空着。 */
+  function inferSchema(v) {
+    if (v === null) return { type: 'null' };
+    if (Array.isArray(v)) {
+      if (!v.length) return { type: 'array', items: {} };
+      let items = inferSchema(v[0]);
+      for (let i = 1; i < Math.min(v.length, 20); i++) items = mergeSchema(items, inferSchema(v[i]));
+      return { type: 'array', items };
+    }
+    if (typeof v === 'object') {
+      const props = {}, required = [];
+      Object.keys(v).forEach(k => { props[k] = inferSchema(v[k]); required.push(k); });
+      return { type: 'object', properties: props, required };
+    }
+    if (typeof v === 'string') {
+      const s = { type: 'string' };
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) s.format = 'date-time';
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(v)) s.format = 'date';
+      else if (/^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(v)) s.format = 'email';
+      else if (/^https?:\/\//.test(v)) s.format = 'uri';
+      else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) s.format = 'uuid';
+      else if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) s.format = 'ipv4';
+      return s;
+    }
+    if (typeof v === 'number') return Number.isInteger(v) ? { type: 'integer' } : { type: 'number' };
+    if (typeof v === 'boolean') return { type: 'boolean' };
+    return {};
+  }
+
+  function mergeSchema(a, b) {
+    if (!a || !b) return a || b || {};
+    if (a.type !== b.type) return {};
+    if (a.type === 'object') {
+      const props = Object.assign({}, a.properties);
+      Object.keys(b.properties || {}).forEach(k => {
+        props[k] = props[k] ? mergeSchema(props[k], b.properties[k]) : b.properties[k];
+      });
+      const required = (a.required || []).filter(k => (b.required || []).includes(k));
+      return { type: 'object', properties: props, required };
+    }
+    if (a.type === 'array') return { type: 'array', items: mergeSchema(a.items || {}, b.items || {}) };
+    return a.format === b.format ? a : { type: a.type };
+  }
+
+  /* 字段名 → 假数据，中文名也认，免得 mock 出来全是 "string" */
+  function mockByKey(key, sch, rnd) {
+    const k = String(key || '').toLowerCase();
+    const has = arr => arr.some(x => k.includes(x));
+    if (has(['email', 'mail', '邮箱'])) return 'user' + Math.floor(rnd() * 900 + 100) + '@example.com';
+    if (has(['phone', 'mobile', 'tel', '手机', '电话'])) return '138' + String(Math.floor(rnd() * 1e8)).padStart(8, '0');
+    if (has(['url', 'link', '网址', '链接', 'avatar', '头像'])) return 'https://example.com/' + Math.floor(rnd() * 1000) + '.png';
+    if (has(['date', '日期']) || (sch && sch.format === 'date')) return '2026-' + String(Math.floor(rnd() * 12) + 1).padStart(2, '0') + '-' + String(Math.floor(rnd() * 28) + 1).padStart(2, '0');
+    if (has(['time', '时间', 'createdat', 'updatedat']) || (sch && sch.format === 'date-time')) return '2026-12-22T09:' + String(Math.floor(rnd() * 60)).padStart(2, '0') + ':00+08:00';
+    if (has(['name', '姓名', 'nick', '昵称', 'author', 'user'])) return ['张三', '李四', '王五', '赵六'][Math.floor(rnd() * 4)];
+    if (has(['city', '城市', 'address', '地址', 'addr'])) return ['北京市朝阳区', '上海市浦东新区', '深圳市南山区'][Math.floor(rnd() * 3)];
+    if (has(['title', '标题', 'subject', '标题'])) return '示例标题 ' + Math.floor(rnd() * 90 + 10);
+    if (has(['desc', 'remark', 'note', '备注', '说明', 'content', '内容'])) return '这是一段示例文本';
+    if (has(['price', 'amount', 'money', '金额', '价格', '单价', 'total'])) return +(rnd() * 1000).toFixed(2);
+    if (has(['id', '编号', 'no'])) return Math.floor(rnd() * 9000 + 1000);
+    if (has(['count', '数量', 'num', 'qty', 'age', '年龄'])) return Math.floor(rnd() * 50 + 1);
+    if (has(['ok', 'valid', 'enabled', 'active', '是否'])) return rnd() > 0.5;
+    return null;   /* 交给按类型的兜底 */
+  }
+
+  function mockFrom(sch, key, rnd, depth) {
+    if ((depth || 0) > 6) return null;
+    if (!sch || !sch.type) {
+      const g = mockByKey(key, sch, rnd);
+      return g == null ? '示例' : g;
+    }
+    if (sch.type === 'object') {
+      const o = {};
+      Object.keys(sch.properties || {}).forEach(k => { o[k] = mockFrom(sch.properties[k], k, rnd, (depth || 0) + 1); });
+      return o;
+    }
+    if (sch.type === 'array') {
+      const n = 1 + Math.floor(rnd() * 2);
+      const out = [];
+      for (let i = 0; i < n; i++) out.push(mockFrom(sch.items || {}, key, rnd, (depth || 0) + 1));
+      return out;
+    }
+    const g = mockByKey(key, sch, rnd);
+    if (g != null) return g;
+    if (sch.type === 'integer') return Math.floor(rnd() * 100);
+    if (sch.type === 'number') return +(rnd() * 100).toFixed(2);
+    if (sch.type === 'boolean') return rnd() > 0.5;
+    if (sch.type === 'null') return null;
+    return '示例文本';
+  }
+
+  function jsonSchemaUI(root) {
+    const src = area('JSON 样例（对象或数组都行，数组会合并前 20 个元素的字段）',
+      '{"id":1,"name":"张三","tags":["a"]}', 10);
+    src.ta.value = '{\n  "id": 1001,\n  "name": "张三",\n  "email": "zs@example.com",\n  "createdAt": "2026-12-22T09:12:00+08:00",\n  "score": 92.5,\n  "active": true,\n  "tags": ["测量", "外业"],\n  "address": { "city": "北京市朝阳区", "zip": "100020" }\n}';
+    const what = selectField('要什么', [
+      { value: 'schema', label: 'JSON Schema（draft-07）' },
+      { value: 'mock', label: 'Mock 数据（假数据，字段名会挑中文）' }
+    ], 'schema');
+    const cnt = textField('Mock 条数', '3', '3', 'number');
+    const out = outArea('结果', 14);
+    const info = el('p', 'note');
+
+    function parse() {
+      const t = src.ta.value.trim();
+      if (!t) throw new Error('先贴一段 JSON');
+      return JSON.parse(t);
+    }
+
+    function run() {
+      let obj;
+      try { obj = parse(); } catch (e) { out.ta.value = ''; info.textContent = '不是合法 JSON：' + e.message; return; }
+      const sch = inferSchema(obj);
+      if (what.sel.value === 'schema') {
+        const s = Object.assign({ $schema: 'http://json-schema.org/draft-07/schema#' }, sch);
+        out.ta.value = JSON.stringify(s, null, 2);
+        let fields = 0;
+        (function walk(x) {
+          if (!x) return;
+          if (x.type === 'object') Object.keys(x.properties || {}).forEach(k => { fields++; walk(x.properties[k]); });
+          if (x.type === 'array') walk(x.items);
+        })(sch);
+        info.textContent = '字段 ' + fields + ' 个 · 根类型 ' + (sch.type || '未知')
+          + (sch.type === 'array' ? '（数组，items 描述元素）' : '');
+      } else {
+        const n = Math.max(1, Math.min(50, parseInt(cnt.input.value, 10) || 1));
+        let seed = 20261222;
+        const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+        const base = sch.type === 'array' ? (sch.items || {}) : sch;
+        const list = [];
+        for (let i = 0; i < n; i++) list.push(mockFrom(base, '', rnd, 0));
+        out.ta.value = JSON.stringify(n === 1 && sch.type !== 'object' ? list[0] : list, null, 2);
+        info.textContent = n + ' 条 · 固定种子，同一段样例每次生成的假数据一样（方便对着写前端）';
+      }
+    }
+
+    src.ta.addEventListener('input', run);
+    what.sel.addEventListener('change', run);
+    cnt.input.addEventListener('input', run);
+    root.append(src, row(what, cnt), btns(btn('生成', run, 'primary'), copyBtn(() => out.ta.value),
+      btn('下载 .json', () => download(what.sel.value === 'schema' ? 'schema.json' : 'mock.json', out.ta.value, 'application/json'), 'ghost')), out, info,
+      note('类型推断是启发式的：整数 → integer、带小数 → number、字符串按内容猜 date / date-time / email / uri / uuid / ipv4；'
+        + '数组取所有元素合并（字段类型冲突的字段会放宽成 {}，也就是「任意」）。<br>'
+        + '生成出来的是<b>骨架</b>：要求「必填」「长度范围」「枚举」这些约束得自己补，工具不从数据里瞎猜业务规则。'));
+    run();
+  }
+
+  /* ---------- SVG 压缩（去编辑器垃圾） ---------- */
+  /* 设计师从 Figma / Illustrator / Inkscape 导出的 SVG，一半体积是 <metadata>、编辑器命名空间和 12 位小数。
+     这里只做「确定不改形状」的清理：注释、编辑器私有属性、空白、数字精度。 */
+  function svgRoundNums(val, p) {
+    return val.replace(/-?\d*\.?\d+(?:[eE][-+]?\d+)?/g, m => {
+      const n = Number(m);
+      if (!isFinite(n)) return m;
+      let s = String(+n.toFixed(p));
+      if (s.startsWith('0.')) s = s.slice(1);
+      else if (s.startsWith('-0.')) s = '-' + s.slice(2);
+      return s;
+    });
+  }
+
+  function svgMinify(svg, opt) {
+    const GEOM = new Set(['d', 'points', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
+      'width', 'height', 'viewBox', 'transform', 'gradientTransform', 'patternTransform',
+      'stroke-width', 'stroke-dasharray', 'font-size', 'offset']);
+    let s = String(svg).trim();
+    s = s.replace(/<\?xml[\s\S]*?\?>/gi, '').replace(/<!DOCTYPE[\s\S]*?>/gi, '');
+    if (opt.comment) {
+      s = s.replace(/<!--[\s\S]*?-->/g, '');
+      s = s.replace(/<metadata[\s\S]*?<\/metadata>/gi, '');
+      s = s.replace(/<sodipodi:namedview[\s\S]*?(\/>|<\/sodipodi:namedview>)/gi, '');
+    }
+    if (opt.editor) {
+      s = s.replace(/\s+(?:inkscape|sodipodi|sketch|figma|serif|graph|adobe|vectornator):[\w.-]+\s*=\s*"[^"]*"/gi, '');
+      s = s.replace(/\s+xmlns:(?:inkscape|sodipodi|sketch|figma|serif|graph|adobe|vectornator)\s*=\s*"[^"]*"/gi, '');
+    }
+    if (opt.precision >= 0) {
+      s = s.replace(/\s([\w:.-]+)\s*=\s*"([^"]*)"/g, (m, name, val) => {
+        if (!GEOM.has(name)) return ' ' + name + '="' + val + '"';
+        let v = svgRoundNums(val, opt.precision).replace(/\s+/g, ' ').trim();
+        if (name === 'd') v = v.replace(/([a-zA-Z])\s+/g, '$1');   /* M 12 34 → M12 34 */
+        return ' ' + name + '="' + v + '"';
+      });
+    }
+    if (opt.space && !/xml:space\s*=\s*"preserve"/.test(s)) {
+      s = s.replace(/>\s+</g, '><').replace(/\s{2,}/g, ' ').trim();
+    }
+    return s;
+  }
+
+  function svgMinUI(root) {
+    const fp = filePick('.svg,image/svg+xml', false, '选择 .svg 文件');
+    const src = area('SVG 源码', '<svg xmlns="http://www.w3.org/2000/svg">…</svg>', 9);
+    src.ta.value = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80">\n  <!-- Illustrator 导出留的注释 -->\n  <metadata>一堆没用的元数据</metadata>\n  <g inkscape:label="图层 1" inkscape:groupmode="layer" id="layer1">\n    <circle cx="60.123456789" cy="40.987654321" r="30.123456" fill="#d0664f" stroke-width="2.0000001"/>\n    <path d="M 10.1234567 70.9876543 L 30.5 20.25 L 55.75 70.5 Z" fill="none" stroke="#1b1917"/>\n  </g>\n</svg>';
+    const prec = textField('数字精度（小数位，-1 = 不动）', '2', '2', 'number');
+    const c1 = el('input'); c1.type = 'checkbox'; c1.checked = true;
+    const l1 = el('label', 'lab'); l1.append(c1, document.createTextNode(' 去注释与 metadata'));
+    const c2 = el('input'); c2.type = 'checkbox'; c2.checked = true;
+    const l2 = el('label', 'lab'); l2.append(c2, document.createTextNode(' 去编辑器私有属性（inkscape / figma / sketch…）'));
+    const c3 = el('input'); c3.type = 'checkbox'; c3.checked = true;
+    const l3 = el('label', 'lab'); l3.append(c3, document.createTextNode(' 折叠空白'));
+    const out = outArea('压缩后', 9);
+    const info = el('p', 'note');
+    const prev = el('img');
+    prev.style.maxWidth = '100%';
+    prev.style.maxHeight = '220px';
+    prev.style.display = 'none';
+    prev.style.borderRadius = '10px';
+    prev.style.background = '#fff';
+    prev.style.padding = '8px';
+    prev.alt = '预览';
+    const state = { url: '' };
+
+    fp.files.onchange = list => {
+      const f = list[0];
+      if (!f) return;
+      fp.setName(f.name + ' · ' + f.size + ' 字节');
+      const fr = new FileReader();
+      fr.onload = () => { src.ta.value = String(fr.result || ''); run(); };
+      fr.readAsText(f);
+    };
+
+    function run() {
+      const t = src.ta.value.trim();
+      if (!t) { out.ta.value = ''; info.textContent = ''; prev.style.display = 'none'; return; }
+      let s;
+      try {
+        s = svgMinify(t, {
+          comment: c1.checked,
+          editor: c2.checked,
+          space: c3.checked,
+          precision: isFinite(parseFloat(prec.input.value)) ? Math.max(-1, Math.min(6, parseInt(prec.input.value, 10))) : 2
+        });
+      } catch (e) { out.ta.value = ''; info.textContent = '压缩失败：' + e.message; return; }
+      out.ta.value = s;
+      const before = new TextEncoder().encode(t).length;
+      const after = new TextEncoder().encode(s).length;
+      const pct = before ? (100 - after / before * 100) : 0;
+      info.textContent = fmtNum(before) + ' B → ' + fmtNum(after) + ' B · 少了 ' + pct.toFixed(1) + '%'
+        + (after > before ? '（变大了：这段本来就没有可删的东西，别存这个版本）' : '');
+      if (state.url) URL.revokeObjectURL(state.url);
+      state.url = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }));
+      prev.src = state.url;
+      prev.style.display = '';
+    }
+
+    [c1, c2, c3, prec.input].forEach(n => n.addEventListener('change', run));
+    prec.input.addEventListener('input', run);
+    src.ta.addEventListener('input', run);
+    root.append(fp.pick, fp.wrap, fp.dz, src, row(prec, l1, l2, l3),
+      btns(btn('压缩', run, 'primary'), copyBtn(() => out.ta.value),
+        btn('下载 .svg', () => download('min.svg', out.ta.value, 'image/svg+xml'), 'ghost')), out, info, prev,
+      note('只做形状不变的清理：XML 声明 / DOCTYPE / 注释 / metadata / 编辑器命名空间与属性 / 多余空白 / 数字位数。'
+        + '数字精度是改形状的：默认 2 位小数，图标类基本看不出，带精细贝塞尔的插画要调高或填 -1。<br>'
+        + '不做 path 语法重写（命令合并、相对化那些），那类压缩容易在某些渲染器上翻车，收益也就一两个百分点。'));
+    run();
+  }
+
+  /* ---------- 二维码批量排版（A4 打印页） ----------
+     现有「二维码生成」是逐张看、逐张下；贴设备、贴工位是要整页印出来的，
+     所以这里做的是排版：几列几行、每格一行标签、整页 PNG 直接进 Word / 打印。 */
+  function qrSheetUI(root) {
+    const src = area('内容（每行一张；写「内容,标签」会印一行小字在码下面）',
+      'https://example.com/1\nhttps://example.com/2', 6);
+    src.ta.value = 'https://web-page.879229764.xyz/tools/index.html,工具箱\n设备 A-01,一号配电箱\n设备 A-02,二号配电箱\n设备 B-07,三层水泵房\nhttps://example.com/巡检表,巡检表\nWIFI:S:Office;T:WPA;P:12345678;,办公 WiFi';
+    const grid = selectField('排版（A4 纵向）', [
+      { value: '3x4', label: '3 列 × 4 行 · 12 张/页' },
+      { value: '4x5', label: '4 列 × 5 行 · 20 张/页' },
+      { value: '2x2', label: '2 列 × 2 行 · 4 张大码' },
+      { value: '5x6', label: '5 列 × 6 行 · 30 张/页' }
+    ], '3x4');
+    const ecc = selectField('容错级别', [
+      { value: 'L', label: 'L（7%）' }, { value: 'M', label: 'M（15%）' },
+      { value: 'Q', label: 'Q（25%）' }, { value: 'H', label: 'H（30%）' }
+    ], 'M');
+    const cLab = el('input'); cLab.type = 'checkbox'; cLab.checked = true;
+    const lLab = el('label', 'lab'); lLab.append(cLab, document.createTextNode(' 码下面印标签'));
+    const out = el('div');
+    const info = el('p', 'note');
+    const state = { items: [], pages: [], cols: 3, rows: 4 };
+
+    /* 一行 = 「内容」或「内容,标签」；内容里本身带逗号（WIFI: 那串）就以最后一个逗号分 */
+    function parseItems() {
+      const list = [];
+      src.ta.value.split(/\r?\n/).forEach(line => {
+        const s = line.replace(/\s+$/, '');
+        if (!s.trim()) return;
+        let text = s.trim(), label = '';
+        const m = s.match(/^(.+),([^,]*)$/);
+        if (m && !/^WIFI:/i.test(s.trim()) || (m && /^WIFI:.*;$/.test(m[1].trim()))) { text = m[1].trim(); label = m[2].trim(); }
+        list.push({ text, label });
+      });
+      return list.slice(0, 200);
+    }
+
+    function qrModules(text) {
+      const q = qrcode(0, ecc.sel.value);
+      q.addData(text);
+      q.make();
+      return q;
+    }
+
+    function build() {
+      out.textContent = '';
+      state.items = parseItems();
+      state.pages = [];
+      if (!state.items.length) { info.textContent = '写点内容，每行一张。'; return; }
+      const [cols, rows] = grid.sel.value.split('x').map(Number);
+      state.cols = cols; state.rows = rows;
+      const S = 4;                              /* 1 mm = 4 px → A4 840×1188 */
+      const mm = v => Math.round(v * S);
+      const W = mm(210), H = mm(297), M = mm(8), GAP = mm(4);
+      const cellW = (W - M * 2 - GAP * (cols - 1)) / cols;
+      const cellH = (H - M * 2 - GAP * (rows - 1)) / rows;
+      const per = cols * rows;
+      const pages = [];
+      for (let i = 0; i < state.items.length; i += per) pages.push(state.items.slice(i, i + per));
+      const drawn = [];
+      pages.forEach((pageItems, pi) => {
+        const cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+        pageItems.forEach((it, i) => {
+          const c = i % cols, r = Math.floor(i / cols);
+          const x = M + c * (cellW + GAP), y = M + r * (cellH + GAP);
+          const labH = cLab.checked && it.label ? Math.round(cellH * 0.14) : 0;
+          const boxSize = Math.min(cellW, cellH - labH) - mm(2);
+          let q = null;
+          try { q = qrModules(it.text); } catch (e) { q = null; }
+          if (q) {
+            const n = q.getModuleCount();
+            const px = Math.max(1, Math.floor(boxSize / (n + 2)));
+            const orgX = x + (cellW - px * n) / 2;
+            const orgY = y + (cellH - labH - px * n) / 2;
+            ctx.fillStyle = '#000000';
+            for (let rr = 0; rr < n; rr++) {
+              for (let cc = 0; cc < n; cc++) {
+                if (q.isDark(rr, cc)) ctx.fillRect(Math.round(orgX + cc * px), Math.round(orgY + rr * px), px, px);
+              }
+            }
+          } else {
+            ctx.strokeStyle = '#d0664f';
+            ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - labH - 4);
+          }
+          if (labH) {
+            const fs = Math.max(9, Math.round(labH * 0.62));
+            ctx.fillStyle = '#1b1917';
+            ctx.font = '500 ' + fs + 'px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            let t = it.label;
+            while (t.length > 2 && ctx.measureText(t).width > cellW - mm(2)) t = t.slice(0, -1);
+            if (t !== it.label) t = t.slice(0, -1) + '…';
+            ctx.fillText(t, x + cellW / 2, y + cellH - labH / 2, cellW - mm(2));
+          }
+        });
+        cv.style.width = '100%';
+        cv.style.height = 'auto';
+        cv.style.borderRadius = '10px';
+        cv.style.boxShadow = '0 1px 3px rgba(0,0,0,.14), 0 10px 26px rgba(0,0,0,.07)';
+        cv.style.background = '#fff';
+        drawn.push(cv);
+        /* 预览里的 code 也要能单独下 */
+        const item = el('div');
+        item.append(cv);
+        const bar = el('div', 'btns');
+        bar.append(el('span', 'note', '第 ' + (pi + 1) + ' / ' + pages.length + ' 页 · ' + pageItems.length + ' 张'),
+          btn('下载本页 PNG', () => cv.toBlob(b => saveBlob('二维码-' + (pi + 1) + '.png', b, 'image/png')), 'ghost'));
+        item.append(bar);
+        out.append(item);
+      });
+      state.pages = drawn;
+      info.textContent = state.items.length + ' 张 · ' + pages.length + ' 页 · 每页 ' + cols + '×' + rows
+        + ' · A4 纵向 210×297 mm（预览按屏幕宽度缩，导出是 840×1188 = 150 dpi 够打印）';
+    }
+
+    function zipAll() {
+      if (!state.items.length) return;
+      const files = [];
+      const index = ['序号,内容,标签'];
+      state.items.forEach((it, i) => {
+        let q;
+        try { q = qrModules(it.text); } catch (e) { return; }
+        const n = q.getModuleCount();
+        const px = 12, mg = 2;
+        const size = (n + mg * 2) * px;
+        const cv = document.createElement('canvas');
+        cv.width = size; cv.height = size;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = '#000';
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+          if (q.isDark(r, c)) ctx.fillRect((c + mg) * px, (r + mg) * px, px, px);
+        }
+        const url = cv.toDataURL('image/png');
+        const bin = atob(url.split(',')[1]);
+        const u8 = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+        files.push({ name: 'qr-' + String(i + 1).padStart(3, '0') + '.png', data: u8 });
+        index.push([String(i + 1), it.text, it.label].map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(','));
+      });
+      files.push({ name: '清单.csv', data: new TextEncoder().encode('\ufeff' + index.join('\n')) });
+      saveBlob('二维码-' + state.items.length + '张.zip', zipStore(files), 'application/zip');
+    }
+
+    src.ta.addEventListener('input', build);
+    [grid.sel, ecc.sel].forEach(s => s.addEventListener('change', build));
+    cLab.addEventListener('change', build);
+    root.append(src, row(grid, ecc, lLab), btns(btn('重新排版', build, 'primary'), btn('打包下载全部 PNG（zip）', zipAll, 'ghost')), info, out,
+      note('码本身还是「二维码生成」那套编码器（MIT，离线可用）。标签会自动截断到格子宽度，要印长名字就把排版调稀一点。<br>'
+        + '整页 PNG 是 840×1188（150 dpi），插进 Word 一页一张、打印预览里设「无边距」就对得上 A4；要更高的印刷精度用 zip 里的单张 PNG（每张 12 px/格）。'));
+    build();
+  }
+
   TT.add([
     {
       id: 'shp-attr', cat: '数据与格式', icon: '🧾', title: 'SHP 属性查看',
       desc: '读 .shp / .dbf：几何类型、要素数、外包框、字段定义和属性表，中文字段自动认 UTF-8 与 GBK，可导出 CSV。',
       kw: 'shp shapefile dbf 属性表 字段 查看 读取 记录 arcgis qgis 要素 几何 类型 外包框 导出 csv 编码 gbk',
       ui: shpAttrUI
+    },
+    {
+      id: 'csv-query', cat: '数据与格式', icon: '🔎', title: 'CSV 快查',
+      desc: '拖进 CSV 做筛选、去重、分组统计（求和/平均/最值），出结果表并能导回 CSV，全本地。',
+      kw: 'csv 查询 筛选 过滤 去重 分组 统计 求和 平均 计数 excel 表格 filter distinct group',
+      ui: csvQueryUI
+    },
+    {
+      id: 'json-schema', cat: '数据与格式', icon: '🧬', title: 'JSON → Schema / Mock',
+      desc: '贴一段 JSON，出 draft-07 Schema（自动认 email/日期/uri），或按字段名生成中文假数据。',
+      kw: 'json schema mock 假数据 生成 接口 字段 类型 推断 契约 draft-07 faker api 联调',
+      ui: jsonSchemaUI
+    },
+    {
+      id: 'qr-sheet', cat: '图片与媒体', icon: '🏷', title: '二维码批量排版',
+      desc: '一批内容排成 A4 打印页（4/12/20/30 张可选），码下带标签，整页 PNG 或全部打包 zip。',
+      kw: '二维码 批量 排版 打印 a4 标签 贴纸 资产 设备 巡检 二维码贴 一页多码 打包 zip',
+      ui: qrSheetUI
+    },
+    {
+      id: 'svg-min', cat: '图片与媒体', icon: '🪶', title: 'SVG 压缩',
+      desc: '删注释、metadata 与编辑器私有属性，压缩数字精度和空白，出体积对比与预览，形状不变。',
+      kw: 'svg 压缩 瘦身 优化 minify 去注释 metadata inkscape figma illustrator 图标 体积',
+      ui: svgMinUI
     },
     {
       id: 'img-exif', cat: '图片与媒体', icon: '🔍', title: '照片元数据清理',
