@@ -1387,20 +1387,51 @@
       const cand = [',', '\t', ';', '，'].map(d => ({ d, n: lines[0].split(d).length })).sort((a, b) => b.n - a.n)[0];
       const delim = cand.n > 1 ? cand.d : ',';
       const rows = lines.map(l => l.split(delim).map(c => c.trim().replace(/^["']|["']$/g, '')));
-      if (rows[0] && rows[0].some(c => /[a-z\u4e00-\u9fa5]/i.test(c) && !/[°′″]/.test(c))) rows.shift();
+      /* 认表头：能认「点名,X,Y」「区域,点标识,X,Y」，也能认本工具箱自己导出的「X(原),Y(原),X(转后),Y(转后)」 */
+      let head = null;
+      const isNumCell = c => /^[-+]?\d+(\.\d+)?$/.test(c);
+      const first = rows[0] || [];
+      if (first.some(c => /[a-z\u4e00-\u9fa5]/i.test(c) && !/[°′″]/.test(c)) && !first.some(isNumCell)) {
+        head = rows.shift().map(h => h.toLowerCase());
+      }
+      const col = re => (head ? head.findIndex(h => re.test(h)) : -1);
+      const postX = head ? head.map((h, i) => ({ h, i })).filter(o => /转后/.test(o.h) && /x/.test(o.h)) : [];
+      const postY = head ? head.map((h, i) => ({ h, i })).filter(o => /转后/.test(o.h) && /y/.test(o.h)) : [];
+      const rawX = head ? head.map((h, i) => ({ h, i })).filter(o => /x/.test(o.h) && !/转后/.test(o.h)) : [];
+      const rawY = head ? head.map((h, i) => ({ h, i })).filter(o => /y/.test(o.h) && !/转后/.test(o.h)) : [];
+      const iName = col(/标识|点名|名称|name/);
+      const usePost = postX.length && postY.length;
+      const iX = usePost ? postX[0].i : (rawX.length ? rawX[0].i : -1);
+      const iY = usePost ? postY[0].i : (rawY.length ? rawY[0].i : -1);
+
       const buf = [];
       rows.forEach((r, i) => {
-        const cells = r.filter(c => c !== '');
+        let cells = r.map(c => c.trim()).filter(c => c !== '');
         if (cells.length < 2) return;
-        const name = cells.find(c => !/^[-+\d.]/.test(c)) || ('P' + (i + 1));
-        const vals = cells.filter(c => c !== name);
+        let name = '';
+        if (head) {
+          name = iName >= 0 ? (r[iName] || '') : (cells.find(c => !/^[-+\d.]/.test(c)) || '');
+          if (iX >= 0 && iY >= 0) {
+            const x = r[iX], y = r[iY];
+            if (!isNumCell(x) || !isNumCell(y)) return;
+            buf.push((name || 'P' + (i + 1)) + ',' + x + ',' + y);
+            return;
+          }
+        }
+        /* 没有表头：本工具箱导出的 CSV 第一列是「区域」序号，先去掉了再用后两列 */
+        if (!head && cells.length >= 5 && /^\d+$/.test(cells[0])) cells = cells.slice(1);
+        if (!name) name = cells.find(c => !/^[-+\d.]/.test(c)) || ('P' + (i + 1));
+        const vals = cells.filter(c => c !== name && /^[-+]?\d/.test(c));
         if (vals.length < 2) return;
-        buf.push(name + ',' + vals.slice(0, 2).join(','));
+        const vx = usePost ? vals[vals.length - 2] : vals[0];
+        const vy = usePost ? vals[vals.length - 1] : vals[1];
+        buf.push(name + ',' + vx + ',' + vy);
       });
       if (!buf.length) throw new Error('没读出点：每行要有两列坐标（点名列可选）');
       inp.ta.value = buf.join('\n');
       run();
-      info.append(note('已从 CSV 读入 ' + buf.length + ' 个点（按<b>源坐标系</b>解释，属于<b>转换前</b>的坐标）。'));
+      info.append(note('已从 CSV 读入 ' + buf.length + ' 个点（按<b>源坐标系</b>解释，属于<b>转换前</b>的坐标）'
+        + (usePost ? '；这份 CSV 带「转后」两列，用的是<b>转换后</b>的 X/Y，记得把源坐标系改成它对应的那套。' : '。')));
     }
 
     /* ---------- 导入：SHP（或 zip 里的 shp/dbf/prj） ---------- */
@@ -1577,11 +1608,38 @@
         + '<br><b>火星 GCJ-02</b>（高德、腾讯、谷歌中国）和 <b>百度 BD-09</b> 是在 WGS84 上加偏的国标算法，只认经纬度；'
         + '反算（火星/百度 → WGS84）用迭代逼近，误差 1e-10 度以内。它们不能和 54/80 直接互转，请经 WGS84 分两步。'
         + '<br><b>导入 SHP</b>：点、线、面都认，线和面按「点名_序号」拆成顶点；面会自动去掉首尾重复的闭合点。多要素图层会全部拆成一串点，重新导出时只合成一个要素，要保留多个要素请分次导入。'
+        + '<br><b>导入 CSV</b>：认「点名,X,Y」三列，也认「区域,点标识,X,Y」，以及「坐标串转换」导出的 <code>区域,点标识,X(原),Y(原),X(转后),Y(转后)</code>（有表头就按表头找列，带「转后」的取转换后的值）。'
+        + '导入的都是<b>转换前</b>的坐标，按上面的源坐标系解释。'
         + '<br><b>导出 SHP</b>：几何可选<b>点</b>（每点一条记录）、<b>封闭线</b>（按批量框顺序连成一条折线并首尾闭合）、<b>封闭面</b>（按顺序围成多边形，自动闭合且外环顺时针）；'
         + '压缩包里是 points / line / polygon 的 .shp / .shx / .dbf / .prj 四件套，属性表只有一个 NAME 字段（点名，UTF-8 编码，QGIS/ArcGIS 里若中文乱码把字段编码改为 UTF-8 即可）；'
         + '坐标按 Shapefile 规范写成 X=东、Y=北，和上面结果里「X 北 / Y 东」的显示顺序是相反的，不需要你自己换。')
     );
     sync();
+    /* 「坐标串转换」送过来的点：自动填进批量框，并切好源坐标系、读法、顺序、中央子午线 */
+    const hand = window.__coordHandoff;
+    if (hand) {
+      window.__coordHandoff = null;
+      try {
+        srcSel.sel.value = hand.src;
+        dstSel.sel.value = hand.src;   /* 目标先跟源一致，结果就等于送进来的值，避免一进来就被默认的火星偏了一层 */
+        if (hand.geo) {
+          inKind.sel.value = 'dd';
+          orderSel.sel.value = 'latlon';
+        } else {
+          inKind.sel.value = 'xy';
+          xyOrderSel.sel.value = 'ne';
+          if (hand.cm != null) cmIn.input.value = String(hand.cm);
+        }
+        inp.ta.value = hand.lines;
+        sync();
+        run();
+        info.append(note('已从「坐标串转换」送进 <b>' + hand.n + '</b> 个点，源坐标系自动设成「' + SYS[hand.src].label + '」，'
+          + (hand.geo ? '按经纬度读、纬度在前' : '按平面读、X=北 Y=东' + (hand.cm != null ? '，中央子午线 ' + hand.cm + '°' : ''))
+          + '。这批是<b>转换后</b>的坐标，接着换目标坐标系再点「批量转换」就行。'));
+      } catch (e) {
+        info.append(note('接「坐标串转换」的数据失败：' + (e.message || e)));
+      }
+    }
     run();
   }
 
@@ -2105,6 +2163,28 @@
       try { await importSHP(f); } catch (e) { info.textContent = ''; info.append(note('SHP 读取失败：' + (e.message || e))); }
     });
 
+    /* 把转换后的点直接送进「坐标系互转」，省得导出再导入 */
+    function toCoord(btnEl) {
+      if (!last || !last.rows.length) { TT.flash(btnEl, '先转换再送'); return; }
+      const geo = last.outMode === 'll';
+      const lines = [];
+      last.rows.forEach(r => {
+        if (String(r[4]).charAt(0) === '!' || !isFinite(parseFloat(r[4])) || !isFinite(parseFloat(r[5]))) return;
+        /* 点名用「区域n-点标识」：坐标系互转的批量行要求点名以字母或汉字开头，纯数字会被当成坐标 */
+        lines.push('区域' + r[0] + '-' + String(r[1]).replace(/[,，]/g, '') + ',' + r[4] + ',' + r[5]);
+      });
+      if (!lines.length) { TT.flash(btnEl, '没有可送的点'); return; }
+      window.__coordHandoff = {
+        lines: lines.join('\n'),
+        n: lines.length,
+        geo,
+        src: dstSel.sel.value,
+        cm: last.usedCM != null ? last.usedCM : (isFinite(parseFloat(cmIn.input.value)) ? parseFloat(cmIn.input.value) : null)
+      };
+      location.hash = '#coord';
+      TT.flash(btnEl, '已送 ' + lines.length + ' 点到坐标系互转');
+    }
+
     function fillSample() { inp.ta.value = SAMPLE; run(); }
 
     function syncP() {
@@ -2128,6 +2208,7 @@
       btns(btn('解析并转换', run, 'primary'), btn('填示例', fillSample, 'ghost'),
         btn('导入 CSV', () => csvFile.click(), 'ghost'),
         btn('导入 SHP', () => shpFile.click(), 'ghost'),
+        btn('→ 送到坐标系互转', function () { toCoord(this); }, 'ghost'),
         copyBtn(() => out.ta.value),
         btn('导出 CSV', exportCSV, 'ghost'),
         btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
@@ -2139,7 +2220,9 @@
         + '按区域依次串下去，一个区域一条。点标识、矿体标识里不能带逗号；面积符号 1 / 0 / -1 原样保留，不参与计算。'
         + '拐点带不带点标识默认自动判断，也可以在上面手动锁死。'
         + '<br>输入的坐标串和导入的 CSV / SHP 都是<b>转换前</b>的坐标（坐标系看上面的「源坐标系」）；输出的坐标串、导出的 CSV 与 SHP 是<b>转换后</b>的（看「目标坐标系」）。'
-        + '<br>SHP 是每个区域一个面要素（环自动闭合、外环顺时针）。')
+        + '<br>SHP 是每个区域一个面要素（环自动闭合、外环顺时针）。'
+        + '<br>要继续换算？点「<b>→ 送到坐标系互转</b>」：把这批<b>转换后</b>的点连同坐标系、读法、中央子午线一起带过去，直接接着转，不用导出再导入；'
+        + '也可以导出 CSV 后在坐标系互转里「导入 CSV」，那份 CSV 带「转后」两列，会自动认出来取转换后的 X / Y。')
     );
     syncP();
     run();
