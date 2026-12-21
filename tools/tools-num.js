@@ -640,6 +640,109 @@
     return kind === '6' ? zone * 6 - 3 : zone * 3;
   }
 
+  /* ---- 读取 Shapefile / DBF / ZIP（给「导入 SHP」用） ---- */
+  function readSHP(buf, names) {
+    if (buf && !(buf instanceof ArrayBuffer)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const dv = new DataView(buf);
+    const fileWords = dv.getInt32(24, false);
+    const end = Math.min(buf.byteLength, fileWords * 2);
+    let off = 100, rec = 0;
+    const pts = [];
+    while (off + 8 <= end) {
+      const clen = dv.getInt32(off + 4, false) * 2;
+      const c = off + 8;
+      const st = dv.getInt32(c, true);
+      const nm = () => (names[rec] || ('R' + (rec + 1)));
+      if (st === 1 || st === 11 || st === 21) {
+        pts.push({ name: nm(), x: dv.getFloat64(c + 4, true), y: dv.getFloat64(c + 12, true) });
+      } else if ([3, 5, 8, 13, 15, 18, 23, 25, 28].includes(st)) {
+        const numParts = dv.getInt32(c + 36, true), numPoints = dv.getInt32(c + 40, true);
+        const p0 = c + 44 + numParts * 4;
+        for (let i = 0; i < numPoints; i++) {
+          pts.push({
+            name: nm() + '_' + (i + 1),
+            x: dv.getFloat64(p0 + i * 16, true), y: dv.getFloat64(p0 + i * 16 + 8, true)
+          });
+        }
+      } else if (st === 0) { /* 空记录 */ }
+      else throw new Error('这个 shp 的几何类型（' + st + '）暂不支持，目前支持点、线、面');
+      rec++;
+      off = c + clen;
+    }
+    return pts;
+  }
+
+  function readDBF(buf) {
+    if (buf && !(buf instanceof ArrayBuffer)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    const n = dv.getUint32(4, true), headLen = dv.getUint16(8, true), recLen = dv.getUint16(10, true);
+    const fields = [];
+    for (let o = 32; o < headLen - 1; o += 32) {
+      let name = '';
+      for (let i = 0; i < 11; i++) {
+        const c = u8[o + i];
+        if (!c) break;
+        name += String.fromCharCode(c);
+      }
+      fields.push({ name: name.trim() || 'NAME', len: u8[o + 16] || 1 });
+    }
+    const dec = new TextDecoder('utf-8');
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const base = headLen + i * recLen;
+      let p = base + 1;
+      const rec = {};
+      fields.forEach(f => {
+        rec[f.name] = dec.decode(new Uint8Array(buf, p, f.len)).replace(/[\u0000\s]+$/g, '');
+        p += f.len;
+      });
+      rows.push(rec);
+    }
+    return { fields, rows };
+  }
+
+  async function readZIP(buf) {
+    const dv = new DataView(buf);
+    let eocd = -1;
+    for (let i = buf.byteLength - 22; i >= 0 && i > buf.byteLength - 66000; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('这不是 zip（找不到目录结尾）');
+    const count = dv.getUint16(eocd + 10, true), cdOff = dv.getUint32(eocd + 16, true);
+    let p = cdOff;
+    const map = {};
+    for (let i = 0; i < count; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true);
+      const csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      const lho = dv.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nlen)).toLowerCase();
+      const lnlen = dv.getUint16(lho + 26, true), lelen = dv.getUint16(lho + 28, true);
+      const start = lho + 30 + lnlen + lelen;
+      map[name] = { method, raw: new Uint8Array(buf, start, csize) };
+      p += 46 + nlen + elen + clen;
+    }
+    for (const k of Object.keys(map)) {
+      const e = map[k];
+      if (e.method === 8) {
+        const st = new Blob([e.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        e.data = new Uint8Array(await new Response(st).arrayBuffer());
+      } else if (e.method === 0) e.data = e.raw;
+      else throw new Error('zip 里 ' + k + ' 的压缩方式（' + e.method + '）不支持，请用普通 zip');
+      e.text = () => new TextDecoder('utf-8').decode(e.data);
+    }
+    return map;
+  }
+
+  /* 从 prj 里猜：是不是地理坐标、中央子午线多少 */
+  function guessFromPRJ(txt) {
+    if (!txt) return { geo: null, cm: null };
+    const geo = /GEOGCS/i.test(txt) && !/PROJCS|PROJECTION/i.test(txt);
+    const m = txt.match(/Central_Meridian"?\s*,\s*(-?[\d.]+)/i) || txt.match(/longitude_of_center"?\s*,\s*(-?[\d.]+)/i);
+    return { geo, cm: m ? parseFloat(m[1]) : null };
+  }
+
   /* ---- 极简 ZIP（仅存储不压缩）+ Shapefile 写出，给「导出 SHP」用 ---- */
   const CRC_TABLE = (() => {
     const t = new Uint32Array(256);
@@ -813,12 +916,21 @@
       { value: 'latlon', label: '纬度 在前' }
     ], 'lonlat');
 
+    const xyOrderSel = selectField('平面坐标顺序', [
+      { value: 'ne', label: 'X=北、Y=东（国内测量习惯）' },
+      { value: 'en', label: 'X=东、Y=北（GIS / CAD / SHP 习惯）' }
+    ], 'ne');
+
     const inp = area('批量坐标（一行一个点；可带点名，用逗号/制表符/空格分开）', 'P1,116.391,39.907', 8);
     inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3, 116.391 39.907';
     const out = outArea('转换结果', 8);
     const info = el('div');
+    const routeInfo = el('p', 'note');
+    const fileCSV = el('input'); fileCSV.type = 'file'; fileCSV.accept = '.csv,.txt,text/csv'; fileCSV.style.display = 'none';
+    const fileSHP = el('input'); fileSHP.type = 'file'; fileSHP.accept = '.shp,.zip,.dbf'; fileSHP.style.display = 'none';
     let lastPts = [], lastPlane = false, lastCM = 117;
     const dstKey = () => dstSel.sel.value;
+    const srcKeyOf = () => srcSel.sel.value;
 
     function params() {
       const mode = datumSel.sel.value;
@@ -873,7 +985,7 @@
           if (inKind.sel.value === 'xy') {
             if (!eS) throw new Error('火星 / 百度坐标请用经纬度输入（它们没有自己的投影）');
             let x = rec.nums[0], y = rec.nums[1];
-            if (orderSel.sel.value === 'latlon') { const t = x; x = y; y = t; }
+            if (xyOrderSel.sel.value === 'en') { const t = x; x = y; y = t; }  /* 统一成 x=北 y=东 */
             let zone = null;
             if (Math.abs(y) > 1e6) {
               zone = Math.floor(Math.abs(y) / 1e6);
@@ -922,7 +1034,9 @@
             const f = tmForward(g2.lat, g2.lon, eD, L0, 1);
             let yy = f.y;
             if (zoneOut.sel.value === '1') yy = zoneOf(g2.lon, bandSel.sel.value === '6' ? '6' : '3') * 1e6 + yy;
-            text = f.x.toFixed(3) + '\t' + yy.toFixed(3);
+            text = xyOrderSel.sel.value === 'en'
+              ? yy.toFixed(3) + '\t' + f.x.toFixed(3)
+              : f.x.toFixed(3) + '\t' + yy.toFixed(3);
             usedCM = L0;
             planeOut = true;
             pts.push({ name: rec.name, x: f.y, y: f.x });
@@ -1043,6 +1157,96 @@
       return wrap;
     }
 
+    /* ---------- 导入：CSV ---------- */
+    async function importCSV(file) {
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).filter(l => l.trim() && !/^\s*#/.test(l));
+      if (!lines.length) throw new Error('这个 CSV 是空的');
+      const cand = [',', '\t', ';', '，'].map(d => ({ d, n: lines[0].split(d).length })).sort((a, b) => b.n - a.n)[0];
+      const delim = cand.n > 1 ? cand.d : ',';
+      const rows = lines.map(l => l.split(delim).map(c => c.trim().replace(/^["']|["']$/g, '')));
+      if (rows[0] && rows[0].some(c => /[a-z\u4e00-\u9fa5]/i.test(c) && !/[°′″]/.test(c))) rows.shift();
+      const buf = [];
+      rows.forEach((r, i) => {
+        const cells = r.filter(c => c !== '');
+        if (cells.length < 2) return;
+        const name = cells.find(c => !/^[-+\d.]/.test(c)) || ('P' + (i + 1));
+        const vals = cells.filter(c => c !== name);
+        if (vals.length < 2) return;
+        buf.push(name + ',' + vals.slice(0, 2).join(','));
+      });
+      if (!buf.length) throw new Error('没读出点：每行要有两列坐标（点名列可选）');
+      inp.ta.value = buf.join('\n');
+      run();
+      info.append(note('已从 CSV 读入 ' + buf.length + ' 个点（按<b>源坐标系</b>解释，属于<b>转换前</b>的坐标）。'));
+    }
+
+    /* ---------- 导入：SHP（或 zip 里的 shp/dbf/prj） ---------- */
+    async function importSHP(file) {
+      let shpBuf = null, dbfBuf = null, prjTxt = null;
+      if (/\.zip$/i.test(file.name)) {
+        const z = await readZIP(await file.arrayBuffer());
+        Object.keys(z).forEach(k => {
+          if (k.endsWith('.shp')) shpBuf = z[k].data;
+          else if (k.endsWith('.dbf')) dbfBuf = z[k].data;
+          else if (k.endsWith('.prj')) prjTxt = z[k].text();
+        });
+      } else if (/\.shp$/i.test(file.name)) shpBuf = await file.arrayBuffer();
+      else throw new Error('请选 .shp 或含 shp 的 .zip（.dbf 单独的文件读不出坐标）');
+      if (!shpBuf) throw new Error('压缩包里没找到 .shp');
+
+      let names = [];
+      if (dbfBuf) {
+        const d = readDBF(dbfBuf);
+        names = d.rows.map(r => {
+          const k = Object.keys(r).find(k => /name|名称|点名|id/i.test(k)) || Object.keys(r)[0];
+          return r[k];
+        });
+      }
+      const pts = readSHP(shpBuf, names);
+      if (!pts.length) throw new Error('这个图层里没有点');
+
+      const g = guessFromPRJ(prjTxt);
+      const geo = g.geo != null ? g.geo : (Math.abs(pts[0].y) <= 90 && Math.abs(pts[0].x) <= 180);
+      /* 按 prj 里的基准名猜源坐标系 */
+      if (prjTxt) {
+        if (/Beijing_1954|Krasovsky/i.test(prjTxt)) srcSel.sel.value = 'bj54';
+        else if (/Xian_1980|IAG/i.test(prjTxt)) srcSel.sel.value = 'xian80';
+        else if (/China_2000|CGCS2000/i.test(prjTxt)) srcSel.sel.value = 'cgcs2000';
+        else if (/WGS_1984|WGS84/i.test(prjTxt)) srcSel.sel.value = 'wgs84';
+      }
+      if (geo) {
+        inKind.sel.value = 'dd';
+        inp.ta.value = pts.map(p => p.name + ',' + fmtAngle(p.x) + ',' + fmtAngle(p.y)).join('\n');
+      } else {
+        inKind.sel.value = 'xy';
+        xyOrderSel.sel.value = 'en';  /* shp 里 X=东、Y=北 */
+        if (g.cm != null) cmIn.input.value = String(g.cm);
+        inp.ta.value = pts.map(p => p.name + ',' + p.x.toFixed(3) + ',' + p.y.toFixed(3)).join('\n');
+      }
+      sync();
+      run();
+      info.append(note('已从 SHP 读入 ' + pts.length + ' 个点，判定为'
+        + (geo ? '经纬度' : '平面坐标（X=东、Y=北' + (g.cm != null ? '，中央子午线 ' + g.cm + '°' : '') + '）')
+        + '，源坐标系按 prj 猜为「' + SYS[srcSel.sel.value].label + '」，不对可在上面改。这些都是<b>转换前</b>的坐标。'));
+    }
+
+    /* 导出 CSV：带一行坐标系说明，方便下次导回来 */
+    function exportCSV() {
+      if (!lastPts.length) { info.append(note('还没有转换结果，先点「批量转换」。')); return; }
+      const head = ['# 坐标系：' + SYS[dstKey()].label + (lastPlane ? '（高斯投影，中央子午线 ' + lastCM + '°，k=1）' : '（经纬度）') + ' —— 这是转换后的结果',
+        '# 顺序：' + (lastPlane ? (xyOrderSel.sel.value === 'en' ? 'X=东,Y=北' : 'X=北,Y=东') : '经度,纬度'),
+        '点名,X,Y'];
+      const body = lastPts.map(p => {
+        if (!lastPlane) return [p.name, fmtAngle(p.x), fmtAngle(p.y)].join(',');
+        return xyOrderSel.sel.value === 'en'
+          ? [p.name, p.x.toFixed(3), p.y.toFixed(3)].join(',')
+          : [p.name, p.y.toFixed(3), p.x.toFixed(3)].join(',');
+      });
+      TT.download('points_' + (PRJ_SHORT[dstKey()] || 'out') + (lastPlane ? '_GK' + lastCM : '_geo') + '.csv',
+        head.concat(body).join('\n'), 'text/csv;charset=utf-8');
+    }
+
     /* 导出 Shapefile（点图层，打包成 zip） */
     function exportSHP(b) {
       if (!lastPts.length) { TT.flash(b, '先转出点再导出'); return; }
@@ -1054,7 +1258,7 @@
       ]);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = '坐标点-shp.zip';
+      a.download = 'points_' + (PRJ_SHORT[dstKey()] || 'out') + (lastPlane ? '_GK' + lastCM : '_geo') + '_shp.zip';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       TT.flash(b, '已导出 ' + lastPts.length + ' 点');
@@ -1080,7 +1284,14 @@
       cmIn.parentElement.style.display = isXY ? '' : 'none';
       zoneOut.sel.parentElement.style.display = outKind.sel.value === 'xy' ? '' : 'none';
       zoneIn.sel.parentElement.style.display = inKind.sel.value === 'xy' ? '' : 'none';
-      orderSel.sel.parentElement.style.display = '';
+      const planeSide = inKind.sel.value === 'xy' || outKind.sel.value === 'xy';
+      xyOrderSel.sel.parentElement.style.display = planeSide ? '' : 'none';
+      orderSel.sel.parentElement.style.display = planeSide ? '' : '';
+      routeInfo.innerHTML = '导入的坐标一律按<b>源坐标系</b>读入（<b>转换前</b>）：现在读作 '
+        + SYS[srcSel.sel.value].label + (inKind.sel.value === 'xy' ? '，平面坐标按 ' + (xyOrderSel.sel.value === 'en' ? 'X=东、Y=北' : 'X=北、Y=东') : '，经纬度写法见下')
+        + '；导出的 CSV / SHP 一律写<b>目标坐标系</b>的结果（<b>转换后</b>）：现在写作 ' + SYS[dstSel.sel.value].label
+        + (outKind.sel.value === 'xy' ? '，高斯投影 ' + (bandSel.sel.value === '0' ? '自定义' : bandSel.sel.value + ' 度带') + '、中央子午线 ' + (parseFloat(cmIn.input.value) || '按点自动') + '°、k=1' : '，经纬度')
+        + '。文件名里也会带上目标坐标系，避免拿错。';
     }
 
     function fillSample() {
@@ -1094,19 +1305,36 @@
       run();
     }
 
-    [srcSel.sel, dstSel.sel, inKind.sel, outKind.sel, bandSel.sel, zoneIn.sel, zoneOut.sel, datumSel.sel, orderSel.sel]
+    [srcSel.sel, dstSel.sel, inKind.sel, outKind.sel, bandSel.sel, zoneIn.sel, zoneOut.sel, datumSel.sel, orderSel.sel, xyOrderSel.sel]
       .forEach(s2 => s2.addEventListener('change', () => { sync(); run(); }));
     [cmIn.input, p.dx.input, p.dy.input, p.dz.input, p.rx.input, p.ry.input, p.rz.input, p.k.input]
       .forEach(i => i.addEventListener('input', run));
     inp.ta.addEventListener('input', run);
+    fileCSV.addEventListener('change', async () => {
+      const f = fileCSV.files && fileCSV.files[0];
+      fileCSV.value = '';
+      if (!f) return;
+      try { await importCSV(f); } catch (e) { info.append(note('CSV 读取失败：' + (e.message || e))); }
+    });
+    fileSHP.addEventListener('change', async () => {
+      const f = fileSHP.files && fileSHP.files[0];
+      fileSHP.value = '';
+      if (!f) return;
+      try { await importSHP(f); } catch (e) { info.append(note('SHP 读取失败：' + (e.message || e))); }
+    });
 
     root.append(
-      row(srcSel, dstSel), row(inKind, outKind), row(bandSel, cmIn, orderSel),
+      row(srcSel, dstSel), row(inKind, outKind, orderSel), row(bandSel, cmIn, xyOrderSel),
       row(zoneIn, zoneOut, datumSel), pRow1, pRow2,
-      btns(btn('批量转换', run, 'primary'), btn('填示例', fillSample, 'ghost'),
+      btns(btn('批量转换', run, 'primary'),
+        btn('导入 CSV', () => fileCSV.click(), 'ghost'),
+        btn('导入 SHP', () => fileSHP.click(), 'ghost'),
+        btn('填示例', fillSample, 'ghost'),
         copyBtn(() => out.ta.value),
-        btn('下载 CSV', () => TT.download('坐标转换.csv', out.ta.value.replace(/\t/g, ','), 'text/csv;charset=utf-8'), 'ghost'),
+        btn('导出 CSV', exportCSV, 'ghost'),
         btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
+      fileCSV, fileSHP,
+      routeInfo,
       row(inp), out, info,
       el('div', 'sep'),
       TT.lab('度分秒 / 度.分秒 ↔ 十进制度（三种写法互转，也能一键填进上面的批量框）'),
@@ -1568,7 +1796,7 @@
     },
     {
       id: 'coord', cat: '数值与单位', icon: '🌐', title: '坐标系互转',
-      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面双向；内置度分秒、度.分秒 ↔ 十进制度互转，可导出 SHP。',
+      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面双向；内置度分秒、度.分秒 ↔ 十进制度互转；支持导入 CSV 与 SHP（自动读 prj 判断经纬度/平面、中央子午线与基准），导出 CSV 与 SHP 并标明目标坐标系。',
       kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线 shp shapefile 矢量 导出 图层 arcgis qgis 度分秒 dms 十进制度 度 分 秒 角度 换算',
       ui: coordUI
     },
