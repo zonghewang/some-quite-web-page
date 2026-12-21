@@ -339,7 +339,7 @@
       kw: 'json format 美化 压缩 校验',
       ui(root) {
         const a = area('JSON', '{"a":1}', 12);
-        a.ta.value = '{"name":"小网页集","tools":53,"tags":["工具","离线"],"nested":{"ok":true}}';
+        a.ta.value = '{"name":"小网页集","tools":58,"tags":["工具","离线"],"nested":{"ok":true}}';
         const ind = selectField('缩进', [{ value: '2', label: '2 空格' }, { value: '4', label: '4 空格' }, { value: 'tab', label: 'Tab' }], '2');
         const out = outArea('结果', 12);
         const info = el('div', 'note');
@@ -361,13 +361,22 @@
         function minify() {
           out.ta.value = JSON.stringify(parse());
         }
+        /* 按钮也要兜住解析失败：以前点「美化 / 压缩」遇到坏 JSON 会直接抛异常，页面只报错不提示 */
+        function safe(fn) {
+          return function () {
+            try { fn(); return; } catch (e) {
+              out.ta.value = '';
+              info.textContent = '不是合法 JSON：' + e.message;
+            }
+          };
+        }
         function run() {
           info.textContent = '';
           try { pretty(); } catch (e) { out.ta.value = ''; info.textContent = '不是合法 JSON：' + e.message; }
         }
         a.ta.addEventListener('input', run);
         ind.sel.addEventListener('change', run);
-        root.append(row(ind), a, btns(btn('美化', pretty, 'primary'), btn('压缩', minify), copyBtn(() => out.ta.value), btn('下载 .json', () => download('data.json', out.ta.value, 'application/json'), 'ghost')), out, info);
+        root.append(row(ind), a, btns(btn('美化', safe(pretty), 'primary'), btn('压缩', safe(minify)), copyBtn(() => out.ta.value), btn('下载 .json', () => download('data.json', out.ta.value, 'application/json'), 'ghost')), out, info);
         run();
       }
     },
@@ -468,10 +477,15 @@
         a.ta.value = '<root><item id="1">A</item><item id="2">B</item></root>';
         const out = outArea('结果', 10);
         function run() {
-          try { out.ta.value = xmlFormat(a.ta.value); } catch (e) { out.ta.value = ''; }
+          /* 以前这里把异常静默吞掉：非法 XML 只是结果框空白，看不出为什么，现在把原因写出来 */
+          try { out.ta.value = xmlFormat(a.ta.value); }
+          catch (e) { out.ta.value = '格式化失败：' + (e.message || e); }
         }
         a.ta.addEventListener('input', run);
-        root.append(a, btns(btn('美化', run, 'primary'), btn('压缩', () => { out.ta.value = a.ta.value.replace(/>\s+</g, '><').trim(); }), copyBtn(() => out.ta.value)), out);
+        root.append(a, btns(btn('美化', run, 'primary'), btn('压缩', () => {
+          try { xmlFormat(a.ta.value); } catch (e) { out.ta.value = '格式化失败：' + (e.message || e); return; }
+          out.ta.value = a.ta.value.replace(/>\s+</g, '><').trim();
+        }), copyBtn(() => out.ta.value)), out);
         run();
       }
     },

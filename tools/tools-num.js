@@ -1335,7 +1335,17 @@
         const cand = [',', '\t', ';', '，'].map(d => ({ d, n: lines[0].split(d).length })).sort((a, b) => b.n - a.n)[0];
         const delim = cand.n > 1 ? cand.d : ',';
         const rows = lines.map(l => l.split(delim).map(c => c.trim().replace(/^["']|["']$/g, '')));
-        if (rows[0] && rows[0].some(c => /[a-zA-Z\u4e00-\u9fa5]{2,}/.test(c) && !/[°′″]/.test(c))) rows.shift();
+        /* 认清表头，按当前「按什么写法读」挑对应的那一列；没有表头就按老办法取最后一个值 */
+        const head = rows[0] && rows[0].some(c => /[a-zA-Z\u4e00-\u9fa5]{2,}/.test(c) && !/[°′″]/.test(c)) ? rows.shift() : null;
+        let col = -1;
+        if (head) {
+          const want = bKindSel.sel.value;
+          const find = (re) => head.findIndex(h => re.test(h));
+          col = want === 'dd' ? find(/十进[制度]|decimal|dd/i)
+            : want === 'dmss' ? find(/度\.分|dmss|分秒(?!.*°)/i)
+              : find(/度分秒|dms|°′″/i);
+          if (col < 0) col = find(/度分秒|dms|°′″/i);
+        }
         const buf = [];
         rows.forEach((r, i) => {
           const cells = r.filter(c => c !== '');
@@ -1343,12 +1353,17 @@
           const name = cells.find(c => /[A-Za-z_\u4e00-\u9fa5]/.test(c) && !/[°′″]/.test(c)) || ('P' + (i + 1));
           const vals = cells.filter(c => c !== name);
           if (!vals.length) return;
-          buf.push(name + ',' + vals[vals.length - 1]);
+          /* 表头认得出列就用那列（导出的 CSV 是 点名,度分秒,十进制度,度.分秒，以前固定取最后一列，
+             于是把 116.232760 的「度.分秒」当十进制度读，等于把人家的角度读错一层） */
+          const picked = col >= 0 && r[col] ? r[col].replace(/^["']|["']$/g, '') : vals[vals.length - 1];
+          if (!picked) return;
+          buf.push(name + ',' + picked);
         });
         if (!buf.length) throw new Error('没读出角度：每行要有一个角度值（可带点名）');
         bIn.ta.value = buf.join('\n');
         runBatch();
-        bInfo.append(note('已从 CSV 读入 ' + buf.length + ' 个角度。'));
+        bInfo.append(note('已从 CSV 读入 ' + buf.length + ' 个角度'
+          + (col >= 0 && head ? '（按表头取了「' + head[col] + '」这一列）' : '') + '。'));
       }
 
       bFile.addEventListener('change', async () => {
@@ -2616,10 +2631,13 @@
       const x = parseFloat(a.input.value), y = parseFloat(b.input.value);
       out.textContent = '';
       if (!isFinite(x) || !isFinite(y)) { out.append(note('两个数都填上')); return; }
-      const pct = y === 0 ? NaN : x / y * 100;
+      /* B 为 0 时比例、增减幅都无意义：以前会印出 NaN % 和 (x/1) 的假百分比，现在直接说明 */
+      const zeroB = y === 0;
+      const ratioTxt = zeroB ? '—（B 为 0，比例没有意义）' : fmt(x / y * 100) + ' %';
+      const diffTxt = zeroB ? '—（B 为 0，无法算增减幅）' : fmt((x - y) / y * 100) + ' %';
       out.append(table(['问法', '答案'], [
-        ['A 占 B 的比例', fmt(pct) + ' %'],
-        ['A 比 B 多 / 少', fmt((x - y) / (y || 1) * 100) + ' %'],
+        ['A 占 B 的比例', ratioTxt],
+        ['A 比 B 多 / 少', diffTxt],
         ['B 的 A%', fmt(y * x / 100)],
         ['A 的 B%', fmt(x * y / 100)],
         ['A 增加 B%', fmt(x * (1 + y / 100))],

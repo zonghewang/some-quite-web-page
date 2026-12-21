@@ -489,8 +489,8 @@
   /* ---------- URL 编解码 ---------- */
   function urlUI(root) {
     const mode = selectField('方式', [
-      { value: 'enc-c', label: '编码（单段，保留 / 等）' },
-      { value: 'enc-all', label: '编码（整段 URL，全转义）' },
+      { value: 'enc-c', label: '编码（单个参数值，全转义：& = / 也转）' },
+      { value: 'enc-all', label: '编码（整段 URL，保留 / ? & = 这些分隔符）' },
       { value: 'dec', label: '解码' }
     ], 'enc-c');
     const a = area('URL 或参数', 'https://example.com/搜索?q=你好 世界', 6);
@@ -499,8 +499,8 @@
       const s = a.ta.value;
       try {
         if (mode.sel.value === 'dec') out.ta.value = decodeURIComponent(s);
-        else if (mode.sel.value === 'enc-all') out.ta.value = encodeURIComponent(s);
-        else out.ta.value = encodeURI(s);
+        else if (mode.sel.value === 'enc-all') out.ta.value = encodeURI(s);
+        else out.ta.value = encodeURIComponent(s);
       } catch (e) {
         out.ta.value = '转换失败：' + e.message;
       }

@@ -411,13 +411,21 @@
     const back = textField('符号权限', 'rwxr-xr-x', '');
     const backOut = el('div');
     const perm = (d) => (d & 4 ? 'r' : '-') + (d & 2 ? 'w' : '-') + (d & 1 ? 'x' : '-');
+    /* 带 suid/sgid/sticky 时，符号串的第三位要变成 s/S/t/T（1777 是 rwxrwxrwt，不是 rwxrwxrwx） */
+    const permX = (d, bit, ch) => {
+      if (bit === 's') return (d & 4 ? 'r' : '-') + (d & 2 ? 'w' : '-') + (d & 1 ? 's' : 'S');
+      return (d & 4 ? 'r' : '-') + (d & 2 ? 'w' : '-') + (d & 1 ? 't' : 'T');
+    };
     function run() {
       out.textContent = '';
       const s = num.input.value.trim();
       if (!/^[0-7]{3,4}$/.test(s)) { out.append(note('写 3 或 4 位八进制数字，如 755')); return; }
       const d = s.split('').map(Number);
       const special = s.length === 4 ? d.shift() : 0;
-      const sym = perm(d[0]) + perm(d[1]) + perm(d[2]);
+      const suid = special & 4, sgid = special & 2, sticky = special & 1;
+      const sym = (suid ? permX(d[0], 's') : perm(d[0]))
+        + (sgid ? permX(d[1], 's') : perm(d[1]))
+        + (sticky ? permX(d[2], 't') : perm(d[2]));
       const rows = [
         ['数字', s], ['符号', sym],
         ['所有者', perm(d[0])], ['同组', perm(d[1])], ['其他', perm(d[2])],
@@ -429,9 +437,12 @@
     function backRun() {
       backOut.textContent = '';
       const t = back.input.value.trim();
-      if (!/^[rwx-]{9}$/.test(t)) { backOut.append(note('写 9 位，如 rwxr-xr-x')); return; }
-      const val = (seg) => (seg[0] === 'r' ? 4 : 0) + (seg[1] === 'w' ? 2 : 0) + (seg[2] === 'x' ? 1 : 0);
-      backOut.append(table(['数字权限'], [[String(val(t.slice(0, 3)) + '' + val(t.slice(3, 6)) + '' + val(t.slice(6, 9)))]], [0]));
+      if (!/^[rwxsStT-]{9}$/.test(t)) { backOut.append(note('写 9 位，如 rwxr-xr-x（特殊位可写 s / S / t / T）')); return; }
+      const val = (seg) => (seg[0] === 'r' ? 4 : 0) + (seg[1] === 'w' ? 2 : 0) + (/[xst]/.test(seg[2]) ? 1 : 0);
+      const sp = (seg, bit) => (/[sS]/.test(seg[2]) && bit === 's' ? 4 : 0) || (/[tT]/.test(seg[2]) && bit === 't' ? 1 : 0);
+      const spv = sp(t.slice(0, 3), 's') + sp(t.slice(3, 6), 's') + sp(t.slice(6, 9), 't');
+      const digits = String(val(t.slice(0, 3))) + String(val(t.slice(3, 6))) + String(val(t.slice(6, 9)));
+      backOut.append(table(['数字权限'], [[spv ? spv + digits : digits]], [0]));
     }
     num.input.addEventListener('input', run);
     back.input.addEventListener('input', backRun);

@@ -98,6 +98,7 @@ python3 -m http.server 8000
 
 ## 最近改动
 
+- 2026-12-21 工具箱全量巡检修 6 处：URL 编解码两个编码选项文案与行为对调（单段该用 encodeURIComponent、整段用 encodeURI）；JSON「美化 / 压缩」遇非法 JSON 抛未捕获异常→改为提示；百分比 B=0 时出现 `NaN %` 与假的 3000%→改为说明；chmod 特殊位（suid/sgid/sticky）不进符号串（1777 现为 `rwxrwxrwt`）、符号框支持 s/S/t/T；批量角度 CSV 导入按表头取列（以前固定取最后一列，把「度.分秒」当十进制度读错一层）；XML 格式化非法输入给出失败原因
 - 2026-12-21 工具箱做成独立 PWA：`tools/manifest.webmanifest` + `tools/sw.js`（scope `/tools/`）、专用四格图标、页面内「安装到桌面」按钮、四个工具快捷方式；装完断网可用
 - 2026-12-21 图标换成透明底眨眼笑脸（陶土红圆脸 + 米白五官 + 小星），PWA 与扩展统一；16px 自动简化为双圆眼，iOS 用米白底、maskable 用满幅陶土底；地址栏安装图标可用，页面内不再放安装按钮
 - 2026-12-21 站点升级为可安装 PWA（manifest + Service Worker + 离线首屏）
