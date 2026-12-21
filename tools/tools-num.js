@@ -1026,7 +1026,12 @@
           nums.push(v);
         }
       } else {
-        nums = rest.replace(/[，;；]/g, ',').replace(/[\t,]/g, ' ').trim().split(/\s+/).map(parseFloat);
+        nums = rest.replace(/[，;；]/g, ',').replace(/[\t,]/g, ' ').trim().split(/\s+/)
+          /* 十进制度模式下也认度分秒：带 ° ′ ″ 的按度分秒算，别被 parseFloat 截成整数度 */
+          .map(tok => {
+            if (!/[°′″'"]/.test(tok)) return parseFloat(tok);
+            try { return parseDeg(tok, 'dms'); } catch (e) { return NaN; }
+          });
       }
       if (!name) name = 'P' + (splitLine.n = (splitLine.n || 0) + 1);
       return { name, nums };
@@ -1148,19 +1153,7 @@
 
       /* 按选定写法解析；解析不动时再按其余写法兜底，不抛错 */
       function one(text) {
-        const t = String(text).trim();
-        if (!t) return NaN;
-        const looksDms = /[°′″'"度分秒:：]/.test(t);
-        const kind = fmtSel.sel.value;
-        const tries = kind === 'auto' ? [looksDms ? 'dms' : 'dd', looksDms ? 'dd' : 'dms', 'dmss']
-          : [kind, looksDms ? 'dms' : 'dd', 'dmss'];
-        for (const k of tries) {
-          try {
-            const v = parseDeg(t, k);
-            if (isFinite(v)) return v;
-          } catch (e) { /* 换一种写法再试 */ }
-        }
-        return NaN;
+        return readAngle(text, fmtSel.sel.value).v;
       }
 
       function triple(v) {
@@ -1244,27 +1237,42 @@
       const bFile = el('input'); bFile.type = 'file'; bFile.accept = '.csv,.txt,text/csv'; bFile.style.display = 'none';
 
       function runBatch() {
-        const rows = [], bad = [];
+        const rows = [], bad = [], mixed = [];
+        const kind = bKindSel.sel.value;
         bIn.ta.value.split(/\r?\n/).forEach((line, i) => {
           const t = line.trim();
           if (!t) return;
           let name = 'P' + (i + 1), body = t;
           const m = t.match(/^([A-Za-z_\u4e00-\u9fa5][\w\-\u4e00-\u9fa5]*)\s*[,，;\t]\s*(.+)$/);
           if (m) { name = m[1]; body = m[2]; }
-          let v = NaN;
-          const kind = bKindSel.sel.value;
-          if (kind !== 'auto') {
-            try { const x = parseDeg(body, kind); if (isFinite(x)) v = x; } catch (e) { /* 落到自动识别 */ }
-          }
-          if (!isFinite(v)) v = one(body);
-          if (!isFinite(v)) { rows.push([name, '! 读不出', '', '']); bad.push(name); return; }
-          const p2 = ddToParts(v);
-          rows.push([name, partsToDms(p2), fmtAngle(v), partsToDmss(p2)]);
+          /* 一行可能写「点名,经度,纬度」：按逗号拆开逐个读，两个值就出两行（经 / 纬） */
+          const cells = body.split(/[,，;\t]+/).map(c => c.trim()).filter(c => c !== '');
+          const picked = [];
+          cells.forEach(c => {
+            /* 批量区自己按「按什么写法读」解析，不再借用上面单点面板的下拉 */
+            const rd = readAngle(c, kind);
+            if (isFinite(rd.v)) picked.push({ v: rd.v, used: rd.used });
+          });
+          if (!picked.length) { rows.push([name, '! 读不出', '', '']); bad.push(name); return; }
+          picked.forEach((it, k) => {
+            const suffix = picked.length === 2 ? (k === 0 ? '（经）' : '（纬）')
+              : picked.length > 2 ? '（' + (k + 1) + '）' : '';
+            const label = name + suffix;
+            if (kind !== 'auto' && it.used && it.used !== kind) {
+              mixed.push(label + '（按' + (it.used === 'dms' ? '度分秒' : it.used === 'dd' ? '十进制度' : '度.分秒') + '读）');
+            }
+            const p2 = ddToParts(it.v);
+            rows.push([label, partsToDms(p2), fmtAngle(it.v), partsToDmss(p2)]);
+          });
         });
         bOut.ta.value = rows.map(r => r.join('\t')).join('\n');
         bInfo.textContent = '';
         bInfo.append(note('共 ' + rows.length + ' 行' + (bad.length ? '，' + bad.length + ' 行读不出（带叹号）' : '')
           + '。度.分秒是「度.分分秒秒」：<code>116.232760</code> ＝ 116°23′27.60″。'));
+        if (mixed.length) {
+          bInfo.append(note('这几行和选定写法对不上，已按内容本身读，避免算错：<br>' + mixed.join('、')
+            + '<br>如果结果看着不对，把它们改成选定的那种写法，或把上面下拉切换到对应写法。'));
+        }
       }
 
       /* 把批量角度换算的结果送进上方坐标批量框：一行两个角度（经度,纬度）直接成点；
@@ -1283,7 +1291,8 @@
           let name = 'P' + (i + 1);
           if (/[A-Za-z_\u4e00-\u9fa5]/.test(cells[0])) name = cells.shift();
           const vs = [];
-          cells.forEach(c => { const v = one(c); if (isFinite(v)) vs.push(v); });
+          const bk = bKindSel.sel.value;   /* 跟着批量区的写法读，别再借用单点面板的下拉 */
+          cells.forEach(c => { const v = readAngle(c, bk).v; if (isFinite(v)) vs.push(v); });
           groups.push({ name, vs });
         });
 
@@ -1984,6 +1993,8 @@
   /* 度.分秒（d.mmss）→ 度分秒：整数是度，后面每两位依次是分、秒，再往后是秒的小数 */
   function dmssToParts(str) {
     const t = String(str).trim();
+    /* 已经带 ° ′ ″ 的就是度分秒写法，别再按「度.分分秒秒」拆，否则 116°23′27.6″ 会被读成 116°23′27.6 之外的值 */
+    if (/[°′″'"度分秒:：]/.test(t)) return dmsTextToParts(t);
     const m = t.match(/^([NSEWnsew])?\s*([+-]?)(\d+)(?:\.(\d*))?\s*([NSEWnsew])?$/);
     if (!m) throw new Error('读不出度.分秒：' + str);
     const sign = (m[2] === '-' || /[SswWw]/.test(m[1] || '') || /[SswWw]/.test(m[5] || '')) ? -1 : 1;
@@ -2013,13 +2024,39 @@
 
   function parseDeg(str, kind) {
     if (kind === 'dd') {
-      const v = parseFloat(String(str).replace(/[NSEWnsew°度]/g, ''));
+      const s = String(str).trim();
+      /* 带 ′ ″ 的是度分秒写法：以前直接 parseFloat 会把 116°23′27.6″ 读成 11623，这里一律判错，让它回退到度分秒解析 */
+      if (/[′″'"分秒]/.test(s)) throw new Error('这是度分秒写法，不是十进制度：' + str);
+      const core = s.replace(/[NSEWnsew°度\s]/g, '');
+      if (!/^[+-]?\d+(\.\d+)?$/.test(core)) throw new Error('读不出十进制度：' + str);
+      const v = parseFloat(core);
       if (!isFinite(v)) throw new Error('读不出十进制度：' + str);
-      const neg = /[SswWw]/.test(String(str));
+      const neg = /[SswWw]/.test(s);
       return neg ? -Math.abs(v) : v;
     }
     const parts = kind === 'dmss' ? dmssToParts(str) : dmsTextToParts(str);
     return partsToDd(parts);
+  }
+
+  /* 按指定写法读一个角度：先按选定写法严格读，读不出再退回自动识别；
+     返回 { v, used }，used 是真正生效的写法（和选定写法不一致时说明内容其实是另一种写法） */
+  function readAngle(text, kind) {
+    const t = String(text).trim();
+    if (!t) return { v: NaN, used: null };
+    const looksDms = /[°′″'"度分秒:：]/.test(t);
+    const order = kind === 'auto'
+      ? [looksDms ? 'dms' : 'dd', looksDms ? 'dd' : 'dms', 'dmss']
+      : [kind, looksDms ? 'dms' : 'dd', 'dmss'];
+    const seen = [];
+    for (const k of order) {
+      if (seen.indexOf(k) >= 0) continue;
+      seen.push(k);
+      try {
+        const v = parseDeg(t, k);
+        if (isFinite(v)) return { v, used: k };
+      } catch (e) { /* 换一种写法再试 */ }
+    }
+    return { v: NaN, used: null };
   }
 
   /* 独立版「度分秒换算」UI：已并入 coord 面板，注册处注释掉了；保留代码以便随时恢复入口 */
