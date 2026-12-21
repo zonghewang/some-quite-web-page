@@ -2287,10 +2287,15 @@
   }
 
   function partsToDms(p) {
-    const ss = (Math.round(p.s * 100) / 100);
-    const ssStr = String(ss).replace(/\.?0+$/, '');
-    return (p.sign < 0 ? '-' : '') + p.d + '°' + DMS_PAD(p.m, 2) + '′' + DMS_PAD(ssStr.split('.')[0], 2)
-      + (ssStr.indexOf('.') >= 0 ? '.' + ssStr.split('.')[1] : '') + '″';
+    /* 先把秒进位处理好，再拼字符串：秒是整十（10、20、30…）时不能把末尾的 0 当小数零吃掉，否则 10″ 会印成 01″ */
+    let d = p.d, m = p.m;
+    let ss = Math.round(p.s * 100) / 100;
+    if (ss >= 60) { ss -= 60; m += 1; }
+    if (m >= 60) { m -= 60; d += 1; }
+    const si = Math.floor(ss);
+    const sf = Math.round((ss - si) * 100);          /* 小数秒，两位 */
+    const frac = sf ? '.' + String(sf).padStart(2, '0').replace(/0+$/, '') : '';
+    return (p.sign < 0 ? '-' : '') + d + '°' + DMS_PAD(m, 2) + '′' + DMS_PAD(si, 2) + frac + '″';
   }
 
   function partsToDmss(p) {
