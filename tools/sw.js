@@ -3,10 +3,12 @@
    - 第一次打开后把工具本体（HTML / CSS / 六个 js / 图标）存起来，断网也能用
    策略：
    - 页面导航：先网络、顺带更新缓存；断网回落缓存的 index.html
-   - 静态资源：缓存优先（比较时忽略 ?v= 版本串），后台静默更新
+   - 静态资源：先网络（1.8 秒没回就先用缓存），网络回来顺手更新缓存
+     为什么不再「缓存优先」：装成 App 之后，缓存优先会一直喂旧 js，页面永远是老版本，
+     新功能（比如输入还原）在 PWA 里就永远出不来。
    - 站外请求不管 */
 
-const VER = 'tools-pwa-1221aj';
+const VER = 'tools-pwa-1221ak';
 const CORE = [
   './',
   './index.html',
@@ -76,17 +78,16 @@ self.addEventListener('fetch', e => {
 
   e.respondWith((async () => {
     const cache = await cacheP;
-    const hit = await cache.match(req, { ignoreSearch: true });
-    if (hit) {
-      fetch(req).then(res => { if (res && res.ok) cache.put(req, res.clone()).catch(() => {}); }).catch(() => {});
-      return hit;
-    }
+    const hit = () => cache.match(req).then(h => h || cache.match(req, { ignoreSearch: true }));
     try {
-      const res = await fetch(req);
+      const res = await Promise.race([
+        fetch(req),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 1800))
+      ]);
       if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
       return res;
     } catch (err) {
-      return (await cache.match(req, { ignoreSearch: true })) || Response.error();
+      return (await hit()) || Response.error();
     }
   })());
 });

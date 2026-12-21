@@ -249,28 +249,58 @@
   }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
+  /* localStorage 在个别手机 WebView / 隐私模式 / iOS 长期不用会被清掉，
+     所以「上次打开的工具」再往 cookie 里存一份做兜底（只存一个 id，很小）。 */
+  function ckSet(k, v) {
+    try { document.cookie = k + '=' + encodeURIComponent(v) + '; path=/tools/; max-age=31536000; SameSite=Lax'; } catch (e) {}
+  }
+  function ckGet(k) {
+    try {
+      const m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)'));
+      return m ? decodeURIComponent(m[1]) : '';
+    } catch (e) { return ''; }
+  }
+  function storageOK() {
+    try {
+      localStorage.setItem('tt:probe', '1');
+      const ok = localStorage.getItem('tt:probe') === '1';
+      localStorage.removeItem('tt:probe');
+      return ok;
+    } catch (e) { return false; }
+  }
+
   /** 参与记忆的控件：文件框、按钮、只读结果框都不算 */
   function ctrls(pane) {
     return [...pane.querySelectorAll('input, textarea, select')].filter(n =>
       n.type !== 'file' && n.type !== 'button' && n.type !== 'submit' &&
       !(n.tagName === 'TEXTAREA' && n.readOnly));
   }
-  function snap(pane) {
-    return ctrls(pane).map(n => (n.type === 'checkbox' || n.type === 'radio') ? (n.checked ? 1 : 0) : n.value);
+  function sigOf(list) {
+    return list.slice(0, 24).map(n => n.tagName + '/' + (n.type || '')).join(',');
   }
+  function snap(pane) {
+    const list = ctrls(pane);
+    return list.map(n => (n.type === 'checkbox' || n.type === 'radio') ? (n.checked ? 1 : 0) : n.value);
+  }
+  function snapMeta(pane) {
+    return { sig: sigOf(ctrls(pane)), n: ctrls(pane).length };
+  }
+  /** 还原：控件数量对不上也不整个放弃，按顺序尽量还原前 N 个（小的工具常会在末尾动态加行） */
   function applySnap(pane, v) {
     const list = ctrls(pane);
-    if (!v || !v.length || list.length !== v.length) return false;
-    list.forEach((n, i) => {
-      if (n.type === 'checkbox' || n.type === 'radio') n.checked = !!v[i];
-      else n.value = v[i] == null ? '' : v[i];
-    });
+    if (!v || !v.length || !list.length) return 0;
+    const n = Math.min(list.length, v.length);
+    for (let i = 0; i < n; i++) {
+      const c = list[i];
+      if (c.type === 'checkbox' || c.type === 'radio') c.checked = !!v[i];
+      else c.value = v[i] == null ? '' : v[i];
+    }
     /* 值塞好以后统一广播一次，让工具自己重算 */
-    list.forEach(n => {
-      n.dispatchEvent(new Event('input', { bubbles: true }));
-      n.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    return true;
+    for (let i = 0; i < n; i++) {
+      list[i].dispatchEvent(new Event('input', { bubbles: true }));
+      list[i].dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return n;
   }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function preview(v, k, p) {
@@ -317,7 +347,7 @@
     const save = () => {
       const v = snap(pane);
       if (JSON.stringify(v).length > SMAX) { flash(cnt, '内容太大，这条没记'); return v; }
-      lsWrite(LK.st(id), v);
+      lsWrite(LK.st(id), { v, sig: snapMeta(pane).sig, n: v.length });
       const hs = hist();
       if (same(hs[0] && hs[0].v, v)) return v;
       hs.unshift({ t: Date.now(), v, k: [...touched].filter(i => i >= 0), p: hint || undefined });
@@ -330,7 +360,7 @@
     };
     const saveQuiet = () => {
       const v = snap(pane);
-      if (JSON.stringify(v).length <= SMAX) lsWrite(LK.st(id), v);
+      if (JSON.stringify(v).length <= SMAX) lsWrite(LK.st(id), { v, sig: snapMeta(pane).sig, n: v.length });
     };
     /* 只认人手触发的事件：工具内部自己 dispatch 的 change（挂载时算一次）不算用户输入 */
     const touch = e => {
@@ -347,7 +377,7 @@
     /* 切走工具时：没动过就只存不记历史，动过才留一条 */
     leaveHook = () => {
       clearTimeout(t);
-      if (!dirty) { const v = snap(pane); if (JSON.stringify(v).length <= SMAX) lsWrite(LK.st(id), v); return; }
+      if (!dirty) { saveQuiet(); return; }
       save();
     };
 
@@ -366,8 +396,10 @@
       const hs = hist();
 
       const head = el('div', 'histhead');
+      const okStore = storageOK();
       head.append(el('b', null, '输入历史'),
-        el('span', 'hsub', hs.length ? '共 ' + hs.length + ' 条 · 只在你这台机器上' : '还没有记录'));
+        el('span', 'hsub', (hs.length ? '共 ' + hs.length + ' 条 · 只在你这台机器上' : '还没有记录') +
+          (okStore ? '' : ' · 浏览器禁用了本地存储，记录存不住')));
       pop.append(head);
 
       if (!hs.length) {
@@ -478,11 +510,15 @@
 
     /* 打开工具时先把上次的值填回去（这一步不算用户改过） */
     const st = lsGet(LK.st(id), null);
-    if (st && applySnap(pane, st)) {
+    const saved = st && (Array.isArray(st) ? st : st.v);
+    if (saved && saved.length) {
+      const n = applySnap(pane, saved);
       dirty = false;
-      cnt.hidden = false;
-      flash(cnt, '已恢复上次输入');
-      cnt.hidden = false;
+      if (n) {
+        const short = n < saved.length;
+        flash(cnt, short ? '已还原 ' + n + ' 个框（工具布局变了）' : '已恢复上次输入');
+        cnt.hidden = false;
+      }
     }
     paint();
   }
@@ -539,7 +575,7 @@
     let raw = location.hash.replace('#', '');
     if (!raw) {
       /* 没带锚点：自动跳回上次用的工具 */
-      const last = lsGet(LK.last, '');
+      const last = lsGet(LK.last, '') || ckGet('ttlast');
       if (last && tools.some(x => x.id === last)) {
         raw = last;
         history.replaceState(null, '', '#' + raw);
@@ -561,6 +597,7 @@
       body.append(note('这个工具加载出错了：' + (e && e.message ? e.message : e)));
     }
     lsSet(LK.last, t.id);
+    ckSet('ttlast', t.id);
     try { memHook(t.id, pane, body); } catch (e) {}
     mark();
     document.title = t.title + ' · 小网页集工具箱';
@@ -576,6 +613,8 @@
     renderList('');
     show();
     window.addEventListener('hashchange', show);
+    /* 手机返回 / 切后台再回来时，页面可能从 bfcache 直接恢复，这时按当前锚点重建一次 */
+    window.addEventListener('pageshow', e => { if (e.persisted) show(); });
     $('#q').addEventListener('input', e => renderList(e.target.value));
     $('#menuBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
     document.addEventListener('click', e => {

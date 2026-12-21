@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="工具箱">
 <meta name="application-name" content="工具箱">
-<link rel="stylesheet" href="style.css?v=1221aj">
+<link rel="stylesheet" href="style.css?v=1221ak">
 </head>
 <body>
 
@@ -44,21 +44,34 @@
 </div>
 
 <footer class="foot">
-  工具箱 · 88 个工具 · 版本 1221aj · 全部在本地浏览器里跑，不上传任何内容
+  工具箱 · 88 个工具 · 版本 1221ak · 全部在本地浏览器里跑，不上传任何内容
 </footer>
 
-<script src="core.js?v=1221aj"></script>
-<script src="tools-num.js?v=1221aj"></script>
-<script src="tools-text.js?v=1221aj"></script>
-<script src="tools-code.js?v=1221aj"></script>
-<script src="tools-data.js?v=1221aj"></script>
-<script src="tools-web.js?v=1221aj"></script>
+<script src="core.js?v=1221ak"></script>
+<script src="tools-num.js?v=1221ak"></script>
+<script src="tools-text.js?v=1221ak"></script>
+<script src="tools-code.js?v=1221ak"></script>
+<script src="tools-data.js?v=1221ak"></script>
+<script src="tools-web.js?v=1221ak"></script>
 <script>TT.start();</script>
 <script>
 /* 工具箱专用 PWA：manifest = tools/manifest.webmanifest，Service Worker 作用域 /tools/，
    和首页那个 PWA 各自独立，桌面/手机上可以单独装一个「工具箱」图标 */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
+  var hadCtrl = !!navigator.serviceWorker.controller;
+  /* updateViaCache:'none' —— sw.js 本身也不要吃 HTTP 缓存，否则更新都下不来 */
+  navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' })
+    .then(function (reg) { reg.update && reg.update().catch(function () {}); })
+    .catch(function () {});
+  /* 有旧版本在跑、新版本接管后自动刷新一次（只刷一次，避免来回循环） */
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadCtrl) return;
+    try {
+      if (sessionStorage.getItem('tt:sw:reloaded')) return;
+      sessionStorage.setItem('tt:sw:reloaded', '1');
+    } catch (e) {}
+    location.reload();
+  });
 }
 
 /* 「安装到桌面」按钮：能装就直接弹系统安装框，装不了（iOS / 已装过）就给一句手动添加的提示 */

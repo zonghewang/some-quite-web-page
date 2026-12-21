@@ -2,7 +2,7 @@
   "id": "/tools/",
   "name": "工具箱 · 小网页集",
   "short_name": "工具箱",
-  "description": "58 个顺手的小工具：坐标系互转、坐标串转换、单位换算、进制、编码、哈希、JSON、时间戳……纯前端，离线也能用。",
+  "description": "88 个顺手的小工具：坐标系互转、坐标串转换、坐标格式、单位换算、编码、哈希、JSON、图片、二维码、PDF……纯前端，离线也能用，输入会自动记住。",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "./index.html?src=pwa",
