@@ -454,8 +454,8 @@
       exp1.title = '把这个工具的 ' + hs.length + ' 条记录存成 JSON';
       exp1.addEventListener('click', () => {
         if (!hist().length) { flash(exp1, '还没东西可导'); return; }
-        exportHist([id], '工具箱历史-' + id);
-        flash(exp1, '已下载');
+        closePop();
+        openExport([id], '本工具');
       });
       const expAll = el('button', 'hbtn', '导出全部工具');
       expAll.type = 'button';
@@ -463,8 +463,8 @@
       expAll.addEventListener('click', () => {
         const ids = tools.filter(x => lsGet(LK.hs(x.id), []).length).map(x => x.id);
         if (!ids.length) { flash(expAll, '还没东西可导'); return; }
-        exportHist(ids, '工具箱历史-全部');
-        flash(expAll, '已下载 ' + ids.length + ' 个工具');
+        closePop();
+        openExport(ids, '全部工具');
       });
       const imp = el('button', 'hbtn', '导入备份');
       imp.type = 'button';
@@ -524,20 +524,79 @@
   }
 
   /* ---------- 历史记录的导出 / 导入 ---------- */
-  function exportHist(ids, base) {
+  function histBundle(ids) {
     const out = {
       app: '小网页集 · 工具箱', kind: 'tool-history', v: 1,
       exportedAt: new Date().toISOString(), tools: {}
     };
+    let total = 0;
     ids.forEach(i => {
       const hs = lsGet(LK.hs(i), []);
       if (!hs.length) return;
       const t = tools.find(x => x.id === i);
       out.tools[i] = { id: i, title: t ? t.title : i, count: hs.length, history: hs };
+      total += hs.length;
     });
+    return { data: out, total: total, tools: Object.keys(out.tools).length };
+  }
+
+  function stamp() {
     const d = new Date(), p = n => String(n).padStart(2, '0');
-    const stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
-    download(base + '-' + stamp + '.json', JSON.stringify(out, null, 1), 'application/json');
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  /* 导出弹窗：先看清楚有多大、多少条，再自己选「复制」还是「下载」——
+     手机上直接触发下载经常落不了地，复制反而更靠谱。 */
+  function openExport(ids, label) {
+    const b = histBundle(ids);
+    if (!b.total) return false;
+
+    const json = JSON.stringify(b.data, null, 1);
+    const kb = (new Blob([json]).size / 1024).toFixed(1);
+    const name = '工具箱历史-' + label + '-' + stamp() + '.json';
+
+    const back = el('div', 'mask');
+    const sheet = el('div', 'sheet');
+    const head = el('div', 'sheet-head');
+    head.append(el('b', null, '导出历史记录'), el('button', 'sheet-x', '×'));
+    head.lastChild.type = 'button';
+
+    const meta = el('p', 'sheet-sub',
+      label + '：' + b.tools + ' 个工具 · ' + b.total + ' 条记录 · ' + kb + ' KB');
+    meta.append(el('br'));
+    meta.append(el('span', 'sheet-warn', '内容是明文（可能含坐标、身份证号等），发出去前想清楚。'));
+
+    const ta = el('textarea', 'ta sheet-json');
+    ta.readOnly = true;
+    ta.spellcheck = false;
+    ta.value = json.length > 400000 ? json.slice(0, 400000) + '\n…（太长，这里只预览一部分，复制和下载都是完整内容）' : json;
+
+    const foot = el('div', 'sheet-foot');
+    const cp = el('button', 'btn primary', '复制 JSON');
+    cp.type = 'button';
+    cp.addEventListener('click', async () => {
+      const ok = await copyText(json);
+      flash(cp, ok ? '已复制' : '复制失败，长按下面文本全选');
+    });
+    const dl = el('button', 'btn', '下载 .json');
+    dl.type = 'button';
+    dl.addEventListener('click', () => { download(name, json, 'application/json'); flash(dl, '已开始下载'); });
+    const close = el('button', 'btn ghost', '关闭');
+    close.type = 'button';
+    foot.append(cp, dl, close);
+
+    const tip = el('p', 'note', '手机装成 App 后，点「下载」有时会存进「文件」里不好找，用「复制 JSON」更稳：粘贴到微信/备忘录/邮件都行。');
+    sheet.append(head, meta, ta, foot, tip);
+    back.append(sheet);
+    document.body.append(back);
+
+    const kill = () => { back.remove(); document.removeEventListener('keydown', esc); };
+    const esc = e => { if (e.key === 'Escape') kill(); };
+    close.addEventListener('click', kill);
+    head.lastChild.addEventListener('click', kill);
+    back.addEventListener('click', e => { if (e.target === back) kill(); });
+    document.addEventListener('keydown', esc);
+    return true;
   }
 
   function importHist(file, done, fail) {
