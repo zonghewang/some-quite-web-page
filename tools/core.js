@@ -223,8 +223,191 @@
   /* 旧的深链一律转到合并后的工具，避免别人存的书签失效 */
   const ALIAS = { dms: 'coord' };
 
+  /* ---------- 本地记忆：上次打开的工具 + 每个工具自己的输入 ----------
+     localStorage 里三把键：
+       tt:last      上次看的工具 id
+       tt:st:<id>   这个工具最近一次的输入快照
+       tt:hs:<id>   这个工具的输入历史（最多 8 条）
+     快照按「可见输入控件的 DOM 顺序」存值，控件数量变了就不还原（动态加行的工具不冒险）。
+     全部只在本机，不上传。 */
+  const LK = { last: 'tt:last', st: id => 'tt:st:' + id, hs: id => 'tt:hs:' + id };
+  const HMAX = 8, SMAX = 200000;
+  let leaveHook = null;   /* 切走当前工具前，先把它的输入落盘 */
+
+  function lsGet(k, d) {
+    try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; }
+  }
+  function lsSet(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
+  }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  /** 参与记忆的控件：文件框、按钮、只读结果框都不算 */
+  function ctrls(pane) {
+    return [...pane.querySelectorAll('input, textarea, select')].filter(n =>
+      n.type !== 'file' && n.type !== 'button' && n.type !== 'submit' &&
+      !(n.tagName === 'TEXTAREA' && n.readOnly));
+  }
+  function snap(pane) {
+    return ctrls(pane).map(n => (n.type === 'checkbox' || n.type === 'radio') ? (n.checked ? 1 : 0) : n.value);
+  }
+  function applySnap(pane, v) {
+    const list = ctrls(pane);
+    if (!v || !v.length || list.length !== v.length) return false;
+    list.forEach((n, i) => {
+      if (n.type === 'checkbox' || n.type === 'radio') n.checked = !!v[i];
+      else n.value = v[i] == null ? '' : v[i];
+    });
+    /* 值塞好以后统一广播一次，让工具自己重算 */
+    list.forEach(n => {
+      n.dispatchEvent(new Event('input', { bubbles: true }));
+      n.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    return true;
+  }
+  function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  function preview(v, k) {
+    /* 优先显示「用户真动过的那几个框」，没有记录就挑最长的两个（长的通常是粘进来的正文） */
+    let arr = (k || []).map(i => String(v && v[i] != null ? v[i] : '')).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (!arr.length) {
+      arr = (v || []).map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim())
+        .filter(Boolean).sort((a, b) => b.length - a.length);
+    }
+    arr = arr.slice(0, 2);
+    const s = arr.join(' ｜ ');
+    return s ? (s.length > 74 ? s.slice(0, 74) + '…' : s) : '（空）';
+  }
+  function ftime(t) {
+    const d = new Date(t), p = n => String(n).padStart(2, '0');
+    const hm = p(d.getHours()) + ':' + p(d.getMinutes());
+    return (new Date().toDateString() === d.toDateString())
+      ? '今天 ' + hm : (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + hm;
+  }
+
+  /** 给当前工具挂上「自动记住 + 历史」 */
+  function memHook(id, pane, wrap) {
+    const cnt = el('span', 'mem-cnt');
+    const hb = btn('历史输入', () => toggleHist(), 'ghost mem-btn');
+    const clr = el('button', 'mem-x', '忘掉本工具记录');
+    clr.type = 'button';
+    const bar = el('div', 'mem');
+    bar.append(cnt, hb, clr);
+    wrap.prepend(bar);   /* 放在工具最上面，不用滚到底才看得见 */
+
+    let pop = null, t = 0, dirty = false;   /* dirty = 用户真的动过输入 */
+    const touched = new Set();              /* 动过哪几个框，历史条目里就预览哪几个 */
+
+    const countHist = () => lsGet(LK.hs(id), []).length;
+    const paint = () => {
+      const n = countHist();
+      cnt.textContent = n ? '已记住 ' + n + ' 条输入' : '';
+      cnt.hidden = !n;
+      hb.hidden = !n;
+    };
+
+    const save = () => {
+      const v = snap(pane);
+      if (JSON.stringify(v).length > SMAX) return v;
+      lsSet(LK.st(id), v);
+      const hs = lsGet(LK.hs(id), []);
+      if (!same(hs[0] && hs[0].v, v)) {
+        hs.unshift({ t: Date.now(), v, k: [...touched].filter(i => i >= 0) });
+        lsSet(LK.hs(id), hs.slice(0, HMAX));
+        paint();
+      }
+      return v;
+    };
+    const saveQuiet = () => {
+      const v = snap(pane);
+      if (JSON.stringify(v).length <= SMAX) lsSet(LK.st(id), v);
+    };
+    /* 只认人手触发的事件：工具内部自己 dispatch 的 change（挂载时算一次）不算用户输入 */
+    const touch = e => {
+      if (!e.isTrusted || !e.target || !e.target.tagName) return false;
+      if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return false;
+      touched.add(ctrls(pane).indexOf(e.target));
+      return true;
+    };
+    const onEdit = e => { if (!touch(e)) return; dirty = true; clearTimeout(t); t = setTimeout(saveQuiet, 400); };
+    const onCommit = e => { if (!touch(e)) return; dirty = true; clearTimeout(t); save(); };
+
+    /* 切走工具时：没动过就只存不记历史，动过才留一条 */
+    leaveHook = () => {
+      clearTimeout(t);
+      if (!dirty) { const v = snap(pane); if (JSON.stringify(v).length <= SMAX) lsSet(LK.st(id), v); return; }
+      save();
+    };
+
+    pane.addEventListener('input', onEdit);
+    pane.addEventListener('change', onCommit);
+    window.addEventListener('pagehide', () => { if (leaveHook) try { leaveHook(); } catch (e) {} });
+
+    function toggleHist() {
+      if (pop) { pop.remove(); pop = null; hb.classList.remove('on'); return; }
+      pop = el('div', 'histpop');
+      const hs = lsGet(LK.hs(id), []);
+      if (!hs.length) {
+        pop.append(note('还没有记录。改几个输入框，或者点一次按钮，就会存下第一条。'));
+      } else {
+        hs.forEach((it, i) => {
+          const r = el('div', 'histrow');
+          const m = el('button', 'hist-main');
+          m.type = 'button';
+          m.title = '恢复这一条输入';
+          m.append(el('span', 'ht', ftime(it.t)), el('span', 'hp', preview(it.v, it.k)));
+          m.addEventListener('click', () => {
+            if (!applySnap(pane, it.v)) { flash(m, '这条记录的输入框数量对不上'); return; }
+            pop.remove(); pop = null; hb.classList.remove('on');
+            flash(cnt, '已恢复 ' + ftime(it.t));
+            cnt.hidden = false;
+          });
+          const d = el('button', 'hist-del', '×');
+          d.type = 'button';
+          d.title = '删掉这条';
+          d.addEventListener('click', () => {
+            const arr = lsGet(LK.hs(id), []);
+            arr.splice(i, 1);
+            lsSet(LK.hs(id), arr);
+            pop.remove(); pop = null; paint(); toggleHist();
+          });
+          r.append(m, d);
+          pop.append(r);
+        });
+      }
+      bar.append(pop);
+      hb.classList.add('on');
+    }
+
+    clr.addEventListener('click', () => {
+      lsDel(LK.st(id));
+      lsDel(LK.hs(id));
+      if (pop) { pop.remove(); pop = null; hb.classList.remove('on'); }
+      paint();
+      flash(clr, '已清掉');
+    });
+
+    /* 打开工具时先把上次的值填回去（这一步不算用户改过） */
+    const st = lsGet(LK.st(id), null);
+    if (st && applySnap(pane, st)) {
+      dirty = false;
+      cnt.hidden = false;
+      flash(cnt, '已恢复上次输入');
+      cnt.hidden = false;
+    }
+    paint();
+  }
+
   function show() {
-    const raw = location.hash.replace('#', '');
+    if (leaveHook) { try { leaveHook(); } catch (e) {} leaveHook = null; }
+    let raw = location.hash.replace('#', '');
+    if (!raw) {
+      /* 没带锚点：自动跳回上次用的工具 */
+      const last = lsGet(LK.last, '');
+      if (last && tools.some(x => x.id === last)) {
+        raw = last;
+        history.replaceState(null, '', '#' + raw);
+      }
+    }
     const id = ALIAS[raw] || raw;
     if (ALIAS[raw]) history.replaceState(null, '', '#' + id);
     const t = tools.find(x => x.id === id) || tools[0];
@@ -240,6 +423,8 @@
     } catch (e) {
       body.append(note('这个工具加载出错了：' + (e && e.message ? e.message : e)));
     }
+    lsSet(LK.last, t.id);
+    try { memHook(t.id, pane, body); } catch (e) {}
     mark();
     document.title = t.title + ' · 小网页集工具箱';
     $('#side').classList.remove('open');
