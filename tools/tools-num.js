@@ -3161,7 +3161,681 @@
     run();
   }
 
+  /* ---------- DWG / DXF 转 SHP ---------- */
+  const DXF_UNITS = { 0: '未指定单位', 1: '英寸', 2: '英尺', 4: '毫米', 5: '厘米', 6: '米', 14: '分米', 15: '十米', 16: '百米' };
+  const DWG_VERS = {
+    AC1009: 'R11/R12', AC1012: 'R13', AC1014: 'R14', AC1015: '2000', AC1018: '2004',
+    AC1021: '2007', AC1024: '2010', AC1027: '2013', AC1032: '2018'
+  };
+
+  /* DXF 是「组码 + 值」两行一组；按行读，遇到纯数字行就当组码，下一行是值 */
+  function dxfPairs(text) {
+    const lines = text.split(/\r\n|\r|\n/);
+    const pairs = [];
+    for (let i = 0; i < lines.length; i++) {
+      const c = lines[i].trim();
+      if (/^-?\d+$/.test(c)) {
+        pairs.push([parseInt(c, 10), lines[i + 1] == null ? '' : lines[i + 1]]);
+        i++;
+      }
+    }
+    return pairs;
+  }
+
+  function dxfSections(pairs) {
+    const out = {};
+    let name = null, buf = null;
+    pairs.forEach(p => {
+      const c = p[0], t = String(p[1]).trim();
+      if (c === 0 && t === 'SECTION') { buf = []; name = null; return; }
+      if (c === 0 && t === 'ENDSEC') { if (buf && name) out[name] = buf; buf = null; name = null; return; }
+      if (!buf) return;
+      if (name === null) { if (c === 2) name = t; return; }
+      buf.push(p);
+    });
+    return out;
+  }
+
+  /* 把一段 pairs 按 (0, 类型) 切成记录 */
+  function dxfRecords(pairs) {
+    const recs = [];
+    let cur = null;
+    pairs.forEach(p => {
+      if (p[0] === 0) {
+        if (cur) recs.push(cur);
+        cur = { type: String(p[1]).trim(), d: [] };
+      } else if (cur) cur.d.push(p);
+    });
+    if (cur) recs.push(cur);
+    return recs;
+  }
+
+  const dGet = (rec, code, def) => {
+    for (let i = 0; i < rec.d.length; i++) if (rec.d[i][0] === code) return rec.d[i][1];
+    return def;
+  };
+  const dNum = (rec, code, def) => {
+    const v = parseFloat(dGet(rec, code, ''));
+    return isFinite(v) ? v : def;
+  };
+
+  /* POLYLINE 后面跟着一串 VERTEX，再一个 SEQEND，先把它们归到父记录上 */
+  function dxfGroup(recs) {
+    const out = [];
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      if (r.type === 'POLYLINE') {
+        const verts = [];
+        let j = i + 1;
+        while (j < recs.length && recs[j].type === 'VERTEX') { verts.push(recs[j]); j++; }
+        if (j < recs.length && recs[j].type === 'SEQEND') j++;
+        r.verts = verts;
+        out.push(r);
+        i = j - 1;
+      } else if (r.type === 'VERTEX' || r.type === 'SEQEND' || r.type === 'ATTRIB') continue;
+      else out.push(r);
+    }
+    return out;
+  }
+
+  /* 圆弧近似：从 a 到 b 的凸度段（bulge = tan(θ/4)，正数逆时针） */
+  function arcBetween(a, b, bulge, per) {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d < 1e-12) return [b];
+    const theta = 4 * Math.atan(bulge);
+    const r = d * (1 + bulge * bulge) / (4 * Math.abs(bulge));
+    const off = d * (1 - bulge * bulge) / (4 * bulge);
+    const cx = (a.x + b.x) / 2 + (-dy / d) * off;
+    const cy = (a.y + b.y) / 2 + (dx / d) * off;
+    const a0 = Math.atan2(a.y - cy, a.x - cx);
+    const seg = Math.max(2, Math.min(180, Math.ceil(Math.abs(theta) / (Math.PI / (per || 16)))));
+    const res = [];
+    for (let i = 1; i <= seg; i++) {
+      const ang = a0 + theta * (i / seg);
+      res.push({ x: cx + r * Math.cos(ang), y: cy + r * Math.sin(ang) });
+    }
+    res[res.length - 1] = { x: b.x, y: b.y };
+    return res;
+  }
+
+  function arcPts(cx, cy, r, a0, a1, per) {
+    let sweep = a1 - a0;
+    while (sweep <= 0) sweep += Math.PI * 2;
+    const seg = Math.max(6, Math.min(360, Math.ceil(sweep / (Math.PI / (per || 16)))));
+    const res = [];
+    for (let i = 0; i <= seg; i++) {
+      const ang = a0 + sweep * (i / seg);
+      res.push({ x: cx + r * Math.cos(ang), y: cy + r * Math.sin(ang) });
+    }
+    return res;
+  }
+
+  function dedupePts(pts) {
+    const out = [];
+    pts.forEach(p => {
+      const l = out[out.length - 1];
+      if (!l || Math.abs(l.x - p.x) > 1e-9 || Math.abs(l.y - p.y) > 1e-9) out.push(p);
+    });
+    return out;
+  }
+
+  /* LWPOLYLINE / POLYLINE 的顶点与凸度按出现顺序配对 */
+  function polyFromRec(rec, verts) {
+    const closed = (parseInt(dGet(rec, 70, '0'), 10) & 1) === 1;
+    const pts = [], bulges = [];
+    if (verts) {
+      verts.forEach(v => {
+        pts.push({ x: dNum(v, 10, 0), y: dNum(v, 20, 0) });
+        bulges.push(dNum(v, 42, 0));
+      });
+    } else {
+      let cx = null, bg = 0;
+      rec.d.forEach(p => {
+        if (p[0] === 10) {
+          if (cx) { pts.push(cx); bulges.push(bg); }
+          cx = { x: parseFloat(p[1]) || 0, y: 0 };
+          bg = 0;
+        } else if (p[0] === 20 && cx) cx.y = parseFloat(p[1]) || 0;
+        else if (p[0] === 42) bg = parseFloat(p[1]) || 0;
+      });
+      if (cx) { pts.push(cx); bulges.push(bg); }
+    }
+    return { pts, bulges, closed };
+  }
+
+  function tessPoly(pts, bulges, closed, per) {
+    const n = pts.length;
+    if (!n) return [];
+    const out = [pts[0]];
+    const last = closed ? n : n - 1;
+    for (let i = 0; i < last; i++) {
+      const a = pts[i], b = pts[(i + 1) % n], bg = bulges[i] || 0;
+      if (!bg) out.push(b);
+      else arcBetween(a, b, bg, per).forEach(p => out.push(p));
+    }
+    if (closed) out.push({ x: pts[0].x, y: pts[0].y });
+    return dedupePts(out);
+  }
+
+  /* 插入块：先减基点、再缩放、再旋转、最后平移到插入点 */
+  function xformPts(pts, t) {
+    const c = Math.cos(t.rot), s = Math.sin(t.rot);
+    return pts.map(p => {
+      const x = (p.x - t.bx) * t.sx, y = (p.y - t.by) * t.sy;
+      return { x: t.ox + x * c - y * s, y: t.oy + x * s + y * c };
+    });
+  }
+
+  /* 把一个 CAD 实体翻成 {kind, layer, name, parts}；块参照递归展开 */
+  function dxfEntToFeats(rec, blocks, depth, per, opts, out) {
+    const layer = dGet(rec, 8, '0');
+    const nm = (dGet(rec, 2, '') || '').toString().trim();
+    const name = nm || layer;
+    const P = (x, y) => ({ x: x, y: y });
+    const push = (kind, parts) => out.push({ kind: kind, layer: layer, name: name, parts: parts });
+
+    switch (rec.type) {
+      case 'POINT':
+        push('point', [[P(dNum(rec, 10, 0), dNum(rec, 20, 0))]]);
+        break;
+      case 'LINE':
+        push('line', [[P(dNum(rec, 10, 0), dNum(rec, 20, 0)), P(dNum(rec, 11, 0), dNum(rec, 21, 0))]]);
+        break;
+      case 'LWPOLYLINE':
+      case 'POLYLINE': {
+        const pl = polyFromRec(rec, rec.verts);
+        if (pl.pts.length < 2) break;
+        const pts = tessPoly(pl.pts, pl.bulges, pl.closed, per);
+        if (pts.length < 2) break;
+        push(pl.closed && pts.length >= 4 ? 'polygon' : 'line', [pts]);
+        break;
+      }
+      case 'CIRCLE': {
+        const cx = dNum(rec, 10, 0), cy = dNum(rec, 20, 0), r = dNum(rec, 40, 0);
+        if (r > 0) push('polygon', [arcPts(cx, cy, r, 0, Math.PI * 2 - 1e-9, per)]);
+        break;
+      }
+      case 'ARC': {
+        const cx = dNum(rec, 10, 0), cy = dNum(rec, 20, 0), r = dNum(rec, 40, 0);
+        const a0 = dNum(rec, 50, 0) * D2R, a1 = dNum(rec, 51, 0) * D2R;
+        if (r > 0) push('line', [arcPts(cx, cy, r, a0, a1, per)]);
+        break;
+      }
+      case 'ELLIPSE': {
+        const cx = dNum(rec, 10, 0), cy = dNum(rec, 20, 0);
+        const mx = dNum(rec, 11, 1), my = dNum(rec, 21, 0), ratio = dNum(rec, 40, 1);
+        let t0 = dNum(rec, 41, 0), t1 = dNum(rec, 42, Math.PI * 2);
+        const full = Math.abs(t1 - t0) >= Math.PI * 2 - 1e-9;
+        const sweep = full ? Math.PI * 2 - 1e-9 : t1 - t0;
+        const seg = Math.max(24, Math.min(360, Math.ceil(Math.abs(sweep) / (Math.PI / (per || 16)))));
+        const pts = [];
+        for (let i = 0; i <= seg; i++) {
+          const t = t0 + sweep * (i / seg);
+          pts.push(P(cx + mx * Math.cos(t) - my * ratio * Math.sin(t), cy + my * Math.cos(t) + mx * ratio * Math.sin(t)));
+        }
+        push(full ? 'polygon' : 'line', [dedupePts(pts)]);
+        break;
+      }
+      case 'SPLINE': {
+        /* 有拟合点就用拟合点，没有就用控制多边形，够画出来就行 */
+        const fit = [], ctl = [];
+        let cur = null;
+        rec.d.forEach(p => {
+          if (p[0] === 10) { cur = { x: parseFloat(p[1]) || 0, y: 0 }; ctl.push(cur); }
+          else if (p[0] === 20 && cur) cur.y = parseFloat(p[1]) || 0;
+          else if (p[0] === 11) { cur = { x: parseFloat(p[1]) || 0, y: 0, fit: true }; fit.push(cur); }
+          else if (p[0] === 21 && cur && cur.fit) cur.y = parseFloat(p[1]) || 0;
+        });
+        const pts = dedupePts(fit.length >= 2 ? fit : ctl);
+        if (pts.length >= 2) push('line', [pts]);
+        break;
+      }
+      case 'SOLID':
+      case 'TRACE':
+      case '3DFACE': {
+        const pts = dedupePts([
+          P(dNum(rec, 10, 0), dNum(rec, 20, 0)), P(dNum(rec, 11, 0), dNum(rec, 21, 0)),
+          P(dNum(rec, 13, 0), dNum(rec, 23, 0)), P(dNum(rec, 12, 0), dNum(rec, 22, 0))
+        ]);
+        if (pts.length >= 3) push('polygon', [pts.concat([pts[0]])]);
+        break;
+      }
+      case 'TEXT':
+      case 'MTEXT': {
+        if (!opts.textToPoint) break;
+        let txt = (dGet(rec, 1, '') || '').toString();
+        rec.d.forEach(p => { if (p[0] === 3) txt += p[1]; });
+        txt = txt.replace(/\\P/g, ' ').replace(/\\[A-Za-z][^;]*;/g, '').replace(/[{}]/g, '').trim();
+        if (txt) out.push({ kind: 'point', layer: layer, name: txt.slice(0, 250), parts: [[P(dNum(rec, 10, 0), dNum(rec, 20, 0))]] });
+        break;
+      }
+      case 'INSERT': {
+        if (depth > 6) break;
+        const blkName = (dGet(rec, 2, '') || '').trim();
+        const blk = blocks[blkName];
+        if (!blk) break;
+        const t = {
+          ox: dNum(rec, 10, 0), oy: dNum(rec, 20, 0),
+          sx: dNum(rec, 41, 1) || 1, sy: dNum(rec, 42, 1) || 1,
+          rot: dNum(rec, 50, 0) * D2R,
+          bx: dNum(blk.base, 10, 0), by: dNum(blk.base, 20, 0)
+        };
+        const before = out.length;
+        blk.ents.forEach(kid => dxfEntToFeats(kid, blocks, depth + 1, per, opts, out));
+        for (let i = before; i < out.length; i++) {
+          out[i].parts = out[i].parts.map(pp => xformPts(pp, t));
+          if (out[i].layer === '0') out[i].layer = layer;   /* 块里 0 层跟随插入层 */
+          out[i].name = out[i].name === '0' ? name : out[i].name;
+        }
+        break;
+      }
+      default:
+        break;   /* HATCH、DIMENSION、LEADER 这些先不转，会计数提示 */
+    }
+  }
+
+  function dxfParse(text, opts) {
+    const pairs = dxfPairs(text);
+    const sec = dxfSections(pairs);
+    const res = { units: 0, ver: '', layers: {}, feats: [], skipped: {}, blocks: 0, ents: 0 };
+
+    /* 版本与单位 */
+    (sec.HEADER || []).forEach((p, i, arr) => {
+      if (p[0] === 9 && String(p[1]).trim() === '$ACADVER' && arr[i + 1]) res.ver = String(arr[i + 1][1]).trim();
+      if (p[0] === 9 && String(p[1]).trim() === '$INSUNITS' && arr[i + 1]) res.units = parseInt(arr[i + 1][1], 10) || 0;
+    });
+
+    /* 块定义 */
+    const blocks = {};
+    if (sec.BLOCKS) {
+      const recs = dxfRecords(sec.BLOCKS);
+      let curName = null, curBase = null, curEnts = null;
+      recs.forEach(r => {
+        if (r.type === 'BLOCK') {
+          curName = (dGet(r, 2, '') || '').trim();
+          curBase = r;
+          curEnts = [];
+        } else if (r.type === 'ENDBLK') {
+          if (curName) { blocks[curName] = { base: curBase, ents: dxfGroup(curEnts || []) }; res.blocks++; }
+          curName = null; curEnts = null;
+        } else if (curEnts) curEnts.push(r);
+      });
+    }
+
+    const ents = dxfGroup(dxfRecords(sec.ENTITIES || []));
+    res.ents = ents.length;
+    const feats = [];
+    ents.forEach(r => {
+      const before = feats.length;
+      dxfEntToFeats(r, blocks, 0, opts.seg, opts, feats);
+      if (feats.length === before) res.skipped[r.type] = (res.skipped[r.type] || 0) + 1;
+    });
+    res.feats = feats;
+    feats.forEach(f => {
+      res.layers[f.layer] = res.layers[f.layer] || { point: 0, line: 0, polygon: 0 };
+      res.layers[f.layer][f.kind]++;
+    });
+    return res;
+  }
+
+  /* 多要素 Shapefile：一个记录一个要素，线 / 面可以多段 */
+  function buildShpMulti(feats, kind) {
+    const recs = [];
+    if (kind === 'point') {
+      feats.forEach(f => f.parts.forEach(pp => { if (pp.length) recs.push({ name: f.name, parts: [[pp[0]]] }); }));
+    } else {
+      feats.forEach(f => {
+        const parts = [];
+        f.parts.forEach(pp => {
+          let arr = dedupePts(pp);
+          if (kind === 'polygon' && arr.length >= 3) {
+            const a0 = arr[0], a1 = arr[arr.length - 1];
+            if (Math.abs(a0.x - a1.x) > 1e-12 || Math.abs(a0.y - a1.y) > 1e-12) arr = arr.concat([{ x: a0.x, y: a0.y }]);
+          }
+          if (arr.length >= (kind === 'polygon' ? 4 : 2)) parts.push(arr);
+        });
+        if (parts.length) recs.push({ name: f.name, parts: parts });
+      });
+    }
+    if (!recs.length) throw new Error(kind === 'point' ? '没有点要素' : kind === 'line' ? '没有线要素' : '没有面要素（封闭多段线 / 圆 / 多边形的才会算面）');
+
+    /* 面：外环顺时针、内环逆时针（Shapefile 规范），不然 ArcGIS 会把洞当成外环 */
+    if (kind === 'polygon') {
+      recs.forEach(r => {
+        r.parts = r.parts.map((pp, pi) => {
+          let s = 0;
+          for (let i = 0; i < pp.length - 1; i++) s += pp[i].x * pp[i + 1].y - pp[i + 1].x * pp[i].y;
+          const ccw = s > 0;
+          if ((pi === 0 && ccw) || (pi > 0 && !ccw)) return pp.slice().reverse();
+          return pp;
+        });
+      });
+    }
+
+    const shapeType = kind === 'point' ? 1 : kind === 'line' ? 3 : 5;
+    const all = [];
+    recs.forEach(r => r.parts.forEach(pp => pp.forEach(p => all.push(p))));
+    const bbox = {
+      xmin: Math.min.apply(null, all.map(p => p.x)), xmax: Math.max.apply(null, all.map(p => p.x)),
+      ymin: Math.min.apply(null, all.map(p => p.y)), ymax: Math.max.apply(null, all.map(p => p.y))
+    };
+    const contents = recs.map(r => {
+      if (kind === 'point') return { bytes: 20, npart: 0, npt: 1, pts: r.parts[0] };
+      let npt = 0;
+      r.parts.forEach(pp => { npt += pp.length; });
+      return { bytes: 44 + 4 * r.parts.length + 16 * npt, npart: r.parts.length, npt: npt, parts: r.parts };
+    });
+    const shpLen = 100 + contents.reduce((a, c) => a + 8 + c.bytes, 0);
+    const shxLen = 100 + contents.length * 8;
+    const shp = new Uint8Array(shpLen), shx = new Uint8Array(shxLen);
+    const sd = new DataView(shp.buffer), xd = new DataView(shx.buffer);
+    [sd, xd].forEach(dv => {
+      dv.setInt32(0, 9994, false);
+      dv.setInt32(24, (dv === sd ? shpLen : shxLen) / 2, false);
+      dv.setInt32(28, 1000, true);
+      dv.setInt32(32, shapeType, true);
+      dv.setFloat64(36, bbox.xmin, true); dv.setFloat64(44, bbox.ymin, true);
+      dv.setFloat64(52, bbox.xmax, true); dv.setFloat64(60, bbox.ymax, true);
+    });
+    let off = 100;
+    contents.forEach((c, i) => {
+      sd.setInt32(off, i + 1, false);
+      sd.setInt32(off + 4, c.bytes / 2, false);
+      sd.setInt32(off + 8, shapeType, true);
+      if (kind === 'point') {
+        sd.setFloat64(off + 12, c.pts[0].x, true);
+        sd.setFloat64(off + 20, c.pts[0].y, true);
+      } else {
+        let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
+        c.parts.forEach(pp => pp.forEach(p => {
+          if (p.x < xmin) xmin = p.x; if (p.x > xmax) xmax = p.x;
+          if (p.y < ymin) ymin = p.y; if (p.y > ymax) ymax = p.y;
+        }));
+        sd.setFloat64(off + 12, xmin, true); sd.setFloat64(off + 20, ymin, true);
+        sd.setFloat64(off + 28, xmax, true); sd.setFloat64(off + 36, ymax, true);
+        sd.setInt32(off + 44, c.npart, true);
+        sd.setInt32(off + 48, c.npt, true);
+        let k = 0, pOff = off + 52;
+        c.parts.forEach(pp => { sd.setInt32(pOff, k, true); pOff += 4; k += pp.length; });
+        c.parts.forEach(pp => pp.forEach(p => {
+          sd.setFloat64(pOff, p.x, true); sd.setFloat64(pOff + 8, p.y, true); pOff += 16;
+        }));
+      }
+      xd.setInt32(100 + i * 8, off / 2, false);
+      xd.setInt32(100 + i * 8 + 4, c.bytes / 2, false);
+      off += 8 + c.bytes;
+    });
+
+    /* DBF：一条记录一个要素，只有一个 NAME 字段 */
+    const enc = new TextEncoder();
+    const nameLen = 60, recLen = 1 + nameLen, headLen = 32 + 32 + 1;
+    const dbf = new Uint8Array(headLen + recLen * recs.length + 1);
+    const dd = new DataView(dbf.buffer);
+    const now = new Date();
+    dbf[0] = 0x03;
+    dbf[1] = now.getFullYear() - 1900; dbf[2] = now.getMonth() + 1; dbf[3] = now.getDate();
+    dd.setUint32(4, recs.length, true); dd.setUint16(8, headLen, true); dd.setUint16(10, recLen, true);
+    dbf.set(enc.encode('NAME'), 32);
+    dbf[32 + 11] = 0x43;
+    dbf[32 + 16] = nameLen;
+    dbf[headLen - 1] = 0x0D;
+    recs.forEach((r, i) => {
+      const o = headLen + i * recLen;
+      dbf[o] = 0x20;
+      let bytes = enc.encode(r.name || 'F' + (i + 1));
+      if (bytes.length > nameLen) {
+        bytes = bytes.slice(0, nameLen);
+        while (bytes.length && (bytes[bytes.length - 1] & 0xC0) === 0x80) bytes = bytes.slice(0, -1);
+      }
+      dbf.set(bytes, o + 1);
+      for (let k = bytes.length; k < nameLen; k++) dbf[o + 1 + k] = 0x20;
+    });
+    dbf[dbf.length - 1] = 0x1A;
+    return { shp: shp, shx: shx, dbf: dbf, count: recs.length, bbox: bbox };
+  }
+
+  function dxfSHPUI(root) {
+    const pick = el('input');
+    pick.type = 'file';
+    pick.accept = '.dxf,.dwg,.DXF,.DWG,text/plain,application/octet-stream';
+    const info = el('div');
+    const layerBox = el('div');
+    const preview = el('div');
+    const log = el('div');
+
+    const xchk = el('input'); xchk.type = 'checkbox';
+    const tchk = el('input'); tchk.type = 'checkbox'; tchk.checked = true;
+    const segIn = textField('圆 / 弧每圈分几段', '48', '48', 'number');
+    const labOf = (cb, txt) => { const l = el('label', 'lab'); l.append(cb, document.createTextNode(' ' + txt)); return l; };
+
+    const crsSel = selectField('输出坐标系（写进 .prj）', [
+      { value: 'cgcs2000-gk', label: 'CGCS2000 高斯 3 度带（填中央子午线）' },
+      { value: 'cgcs2000', label: 'CGCS2000 经纬度' },
+      { value: 'wgs84', label: 'WGS84 经纬度' },
+      { value: 'none', label: '不写 .prj' }
+    ], 'cgcs2000-gk');
+    const cmIn = textField('中央子午线（度）', '117', '117', 'number');
+
+    let parsed = null, picked = new Set(), fileName = '';
+
+    function headerInfo(msg, kind) {
+      info.textContent = '';
+      if (!msg) return;
+      const box = el('div', kind === 'bad' ? 'drop on' : '');
+      box.style.padding = kind === 'bad' ? '14px' : '0';
+      box.style.border = kind === 'bad' ? '1.5px solid var(--line)' : 'none';
+      box.style.borderRadius = '12px';
+      box.innerHTML = msg;
+      info.append(box);
+    }
+
+    function buildLayers() {
+      layerBox.textContent = '';
+      if (!parsed) return;
+      const names = Object.keys(parsed.layers).sort();
+      picked = new Set(names);
+      const t = table(['导出', '图层', '点', '线', '面'], names.map(nm2 => {
+        const L = parsed.layers[nm2];
+        return ['', nm2, String(L.point), String(L.line), String(L.polygon)];
+      }), [1]);
+      t.querySelectorAll('tbody tr').forEach((tr, i) => {
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = true;
+        cb.addEventListener('change', () => {
+          if (cb.checked) picked.add(names[i]); else picked.delete(names[i]);
+          renderPreview();
+        });
+        tr.firstElementChild.append(cb);
+      });
+      layerBox.append(el('div', 'sep'), TT.lab('图层（取消勾选就整层不要）'), t,
+        btns(btn('全选', () => { t.querySelectorAll('input[type=checkbox]').forEach((c, i) => { c.checked = true; picked.add(names[i]); }); renderPreview(); }, 'ghost'),
+          btn('全不选', () => { t.querySelectorAll('input[type=checkbox]').forEach((c, i) => { c.checked = false; picked.delete(names[i]); }); renderPreview(); }, 'ghost')));
+    }
+
+    function activeFeats() {
+      if (!parsed) return [];
+      return parsed.feats.filter(f => picked.has(f.layer));
+    }
+
+    function renderPreview() {
+      preview.textContent = '';
+      log.textContent = '';
+      if (!parsed) return;
+      const feats = activeFeats();
+      const cnt = { point: 0, line: 0, polygon: 0 };
+      feats.forEach(f => cnt[f.kind]++);
+      preview.append(table(['类型', '要素数', '说明'], [
+        ['点', String(cnt.point), '点实体、文字（文字转点）'],
+        ['线', String(cnt.line), '直线、开口多段线、圆弧、样条'],
+        ['面', String(cnt.polygon), '闭合多段线、圆、椭圆、填充边界面']
+      ], [0]));
+      const sample = feats.slice(0, 8).map(f => [f.kind === 'point' ? '点' : f.kind === 'line' ? '线' : '面', f.layer,
+        (f.name && f.name !== '0') ? f.name : '未命名',
+        (f.parts[0] || []).length + ' 点' + (f.parts.length > 1 ? ' / ' + f.parts.length + ' 段' : '')]);
+      if (sample.length) preview.append(table(['类型', '图层', '名称', '顶点'], sample, [2]));
+      const skipped = Object.keys(parsed.skipped || {}).filter(k => tchk.checked || (k !== 'TEXT' && k !== 'MTEXT'));
+      if (skipped.length) {
+        log.append(note('这些实体暂不转换（' + skipped.map(k => k + ' × ' + parsed.skipped[k]).join('、') + '）：HATCH 填充、DIMENSION 标注、LEADER 引线这类需要另做解析，需要的话我可以再加。'));
+      }
+    }
+
+    function parseText(text, nm) {
+      fileName = nm || 'drawing';
+      try {
+        parsed = dxfParse(text, { seg: Math.max(6, Math.min(240, parseInt(segIn.input.value, 10) || 48)), textToPoint: tchk.checked });
+      } catch (e) {
+        parsed = null;
+        headerInfo('DXF 解析失败：' + e.message, 'bad');
+        layerBox.textContent = ''; preview.textContent = '';
+        return;
+      }
+      const un = DXF_UNITS[parsed.units] || ('代码 ' + parsed.units);
+      headerInfo('已读取 <strong>' + fileName + '</strong>：DXF ' + (parsed.ver || '版本未标注')
+        + '，单位 ' + un + '，实体 ' + parsed.ents + ' 个，块定义 ' + parsed.blocks + ' 个，'
+        + '转出要素 ' + parsed.feats.length + ' 个、图层 ' + Object.keys(parsed.layers).length + ' 个。');
+      buildLayers();
+      renderPreview();
+    }
+
+    function parseBuf(buf, nm) {
+      /* 先看文件头，DWG 是二进制，直接给可操作的提示 */
+      const head = String.fromCharCode.apply(null, buf.slice(0, 6));
+      if (/^AC10|^AC1/.test(head)) {
+        const key = head.slice(0, 6);
+        const ver = DWG_VERS[key] || '未知版本';
+        parsed = null; lastText = ''; layerBox.textContent = ''; preview.textContent = '';
+        headerInfo('<strong>这是二进制 DWG（' + key + ' = AutoCAD ' + ver + '），这里不能直接解。</strong><br><br>'
+          + '浏览器里没有可靠的开源 DWG 解码器：能读 DWG 的 LibreDWG 是 GPL 授权、WASM 好几 MB，'
+          + '而且对中文图层、代理对象、外部参照经常还原出错，硬套进来会给你一份「看着能开、坐标却是错的」数据，比不做更糟。<br><br>'
+          + '两条路，都很快：<br>'
+          + '① <strong>CAD 里另存为 DXF</strong>：文件 → 另存为 → 类型选 <code>AutoCAD 2018 DXF (*.dxf)</code>（低版本也行，R12 以上都支持），'
+          + '再把这个 dxf 拖进来。<strong>不用炸开块</strong>，本工具会自己展开块参照；坐标、图层都原样保留。<br>'
+          + '② 批量转换用 <strong>ODA File Converter</strong>（免费），选 DWG → DXF，一次转一批。<br><br>'
+          + '导出的 DXF 里如果带中文图层名，选 <code>UTF-8</code> 编码保存即可，本工具按 UTF-8 读。', 'bad');
+        return;
+      }
+      const txt = new TextDecoder('utf-8').decode(buf);
+      lastText = txt;
+      if (/^AutoCAD Binary DXF/.test(txt)) {
+        lastText = '';
+        headerInfo('这是<strong>二进制 DXF</strong>，请回 CAD 里另存为 <code>ASCII DXF</code>（另存为时去掉「二进制 DXF」选项）。', 'bad');
+        return;
+      }
+      if (!/^\s*0\s*\r?\n\s*SECTION/m.test(txt.slice(0, 4000)) && !/ENTITIES/.test(txt.slice(0, 20000))) {
+        headerInfo('这个文件里没找到 DXF 的 SECTION / ENTITIES 标记，可能不是 DXF，或者文件被截断了。', 'bad');
+        return;
+      }
+      parseText(txt, nm);
+    }
+
+    pick.addEventListener('change', async () => {
+      const f = pick.files && pick.files[0];
+      if (!f) return;
+      parseBuf(new Uint8Array(await f.arrayBuffer()), f.name);
+    });
+    let lastText = '';
+    tchk.addEventListener('change', () => { if (lastText) parseText(lastText, fileName); });
+    segIn.input.addEventListener('change', () => { if (lastText) parseText(lastText, fileName); });
+
+    const dz = el('div', 'drop');
+    dz.textContent = '把 .dxf（或 .dwg）拖到这里，或点上面「选择 DXF / DWG 文件」';
+    ['dragover', 'dragenter'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('on'); }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('on'); }));
+    dz.addEventListener('drop', async e => {
+      const f = (e.dataTransfer.files || [])[0];
+      if (!f) return;
+      parseBuf(new Uint8Array(await f.arrayBuffer()), f.name);
+    });
+
+    /* 粘贴 DXF 文本（调试 / 小文件方便） */
+    const paste = area('或者把 DXF 文本粘进来（纯文本 DXF 才行）', '0\nSECTION\n2\nENTITIES\n...', 4);
+    const pasteBtn = btn('解析这段文本', () => {
+      lastText = paste.ta.value;
+      if (!lastText.trim()) { headerInfo('先把 DXF 内容粘进框里', 'bad'); return; }
+      parseText(lastText, '粘贴内容.dxf');
+    }, 'ghost');
+
+    function crsWkt() {
+      const k = crsSel.sel.value;
+      if (k === 'none') return '';
+      if (k === 'cgcs2000-gk') {
+        const cm = parseFloat(cmIn.input.value);
+        return wktOf('cgcs2000', true, isFinite(cm) ? cm : 117);
+      }
+      return wktOf(k === 'cgcs2000' ? 'cgcs2000' : 'wgs84', false);
+    }
+
+    const expBtn = btn('导出 SHP（zip）', () => {
+      if (!parsed) { headerInfo('先选一个 DXF 文件', 'bad'); return; }
+      const feats = activeFeats();
+      if (!feats.length) { headerInfo('勾选的图层里没有可导出的要素', 'bad'); return; }
+      const prj = crsWkt();
+      const enc = new TextEncoder();
+      const files = [];
+      const summary = [];
+      const swap = xchk.checked;
+      const prep = kind => {
+        let n = 0;
+        const list = feats.filter(f => f.kind === kind).map(f => ({
+          name: (f.name && f.name !== '0') ? f.name : '未命名' + (++n),
+          parts: f.parts.map(pp => pp.map(p => (swap ? { x: p.y, y: p.x } : p)))
+        }));
+        return list;
+      };
+      try {
+        [['points', 'point'], ['lines', 'line'], ['polygons', 'polygon']].forEach(([base, kind]) => {
+          const list = prep(kind);
+          if (!list.length) return;
+          const shp = buildShpMulti(list, kind);
+          files.push({ name: base + '.shp', data: shp.shp });
+          files.push({ name: base + '.shx', data: shp.shx });
+          files.push({ name: base + '.dbf', data: shp.dbf });
+          files.push({ name: base + '.cpg', data: enc.encode('UTF-8') });
+          if (prj) files.push({ name: base + '.prj', data: enc.encode(prj) });
+          summary.push(base + '（' + shp.count + ' 个' + (kind === 'point' ? '点' : kind === 'line' ? '条线' : '个面') + '）');
+        });
+      } catch (e) {
+        headerInfo('导出失败：' + e.message, 'bad');
+        return;
+      }
+      const blob = zipStore(files);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (fileName.replace(/\.[^.]+$/, '') || 'drawing') + '-shp.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      headerInfo('已导出 <strong>' + summary.join('、') + '</strong>'
+        + (prj ? '，带 .prj' : '，没写 .prj（在 GIS 里记得手动指定坐标系）')
+        + '。zip 里每个图层是标准四件套：.shp 几何、.shx 索引、.dbf 属性（NAME = 图层里的名称/文字）、.prj 坐标系。');
+    }, 'primary');
+
+    function sync() {
+      cmIn.style.display = crsSel.sel.value === 'cgcs2000-gk' ? '' : 'none';
+    }
+    crsSel.sel.addEventListener('change', sync);
+
+    pick.style.display = 'none';
+    const pickBtn = btn('选择 DXF / DWG 文件', () => pick.click(), 'primary');
+    const fn = el('span', 'note', '还没选文件');
+    pick.addEventListener('change', () => { fn.textContent = (pick.files && pick.files[0]) ? pick.files[0].name : '还没选文件'; });
+
+    root.append(row(pickBtn, fn), pick, dz, paste, btns(pasteBtn), info, layerBox, preview, log,
+      el('div', 'sep'), TT.lab('导出设置'),
+      row(labOf(xchk, 'X / Y 互换（有些图纸把北坐标写在 X）'), labOf(tchk, 'TEXT / MTEXT 文字转成点（NAME 存文字）')),
+      row(segIn), row(crsSel, cmIn), btns(expBtn),
+      note('本工具读的是 <strong>ASCII DXF</strong>（R12 – 2018）。支持的点：POINT、TEXT、MTEXT；线：LINE、LWPOLYLINE、POLYLINE、ARC、SPLINE；'
+        + '面：闭合多段线、CIRCLE、ELLIPSE、SOLID、3DFACE；块参照（INSERT）会自动按插入点、比例、旋转展开，多层嵌套也行。<br>'
+        + '闭合多段线按「面」出，开口的按「线」出，所以一份图纸可能同时导出 points / lines / polygons 三个图层。<br>'
+        + '导出坐标就是图纸里的原始坐标，不做事先投影换算；要换带号或做四参数，先在「坐标系互转」里算好。'));
+    sync();
+  }
+
   TT.add([
+    {
+      id: 'dxf-shp', cat: '数据与格式', icon: '📐', title: 'DWG / DXF 转 SHP',
+      desc: '把 CAD 图纸转成 Shapefile：点、线、面自动分成三套图层，块参照按插入点展开，图层可勾选过滤，DXF 里带的 .prj 可填中央子午线。',
+      kw: 'dwg dxf shp shapefile cad 转换 图纸 图层 arcgis qgis 导出 cad转shp dxf转shp 多段线 块 参照 点线面',
+      ui: dxfSHPUI
+    },
     {
       id: 'coord-area', cat: '数值与单位', icon: '🗺', title: '坐标面积与周长',
       desc: '把一圈顶点（平面 E,N 或经纬度）粘进来，直接出面积、亩、公顷、周长和外包框，自相交会提醒。',
