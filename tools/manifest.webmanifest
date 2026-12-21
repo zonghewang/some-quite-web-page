@@ -1,0 +1,92 @@
+{
+  "id": "/tools/",
+  "name": "工具箱 · 小网页集",
+  "short_name": "工具箱",
+  "description": "58 个顺手的小工具：坐标系互转、坐标串转换、单位换算、进制、编码、哈希、JSON、时间戳……纯前端，离线也能用。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./index.html?src=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#fbf8f3",
+  "theme_color": "#fbf8f3",
+  "categories": [
+    "utilities",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "../assets/pwa-tools/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/pwa-tools/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/pwa-tools/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "坐标系互转",
+      "short_name": "坐标系",
+      "description": "54 / 80 / 84 / 2000 / 火星 / 百度，经纬度与高斯平面互转",
+      "url": "./index.html#coord",
+      "icons": [
+        {
+          "src": "../assets/pwa-tools/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "坐标串转换",
+      "short_name": "坐标串",
+      "description": "储量 / 矿权报盘格式的坐标串批量换算与导出",
+      "url": "./index.html#coordstr",
+      "icons": [
+        {
+          "src": "../assets/pwa-tools/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "单位换算",
+      "short_name": "单位",
+      "description": "长度、面积、体积、产量、时间等常用单位互换",
+      "url": "./index.html#unit",
+      "icons": [
+        {
+          "src": "../assets/pwa-tools/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "进制转换",
+      "short_name": "进制",
+      "description": "二 / 八 / 十 / 十六进制互转",
+      "url": "./index.html#base",
+      "icons": [
+        {
+          "src": "../assets/pwa-tools/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

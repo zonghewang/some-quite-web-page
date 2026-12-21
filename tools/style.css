@@ -107,6 +107,12 @@ select {
 .btn.ghost:hover { color: var(--ink); }
 .btn:disabled { opacity: .45; cursor: default; }
 
+/* 「安装到桌面」按钮：默认藏起来，能装或需要手动提示时才露出 */
+.install-btn[hidden] { display: none !important; }
+.install-btn { border-color: rgba(208,102,79,.45); color: #b8533e; }
+.install-btn:hover { border-color: rgba(208,102,79,.8); color: #a8482f; }
+@media (max-width: 720px) { .install-btn { font-size: 12px; padding: 0 10px; } }
+
 .btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 16px; }
 
 .note { font-size: 12.5px; color: var(--ink-3); line-height: 1.7; margin: 10px 0 0; }

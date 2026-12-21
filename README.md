@@ -30,6 +30,15 @@
 - **安卓 Chrome**：地址栏右上角 ⋮ → 「安装应用」
 - **iPhone / iPad Safari**：底部分享 → 「添加到主屏幕」（Safari 不支持 PWA 安装事件，只能这样加）
 
+### 工具箱可以单独装一个（独立 PWA）
+
+`tools/` 目录是一套自己的 PWA（`tools/manifest.webmanifest` + `tools/sw.js`，作用域 `/tools/`），和首页那个互不影响：
+
+- 桌面上可以同时有「小网页集」和「工具箱」两个图标，工具箱打开直接进工具列表，不带首页卡片墙
+- 工具页右上角有「⤓ 安装到桌面」按钮：能装就直接弹系统安装框，iOS 等不支持安装事件的浏览器会提示手动「添加到主屏幕」
+- 装好后快捷方式四个：坐标系互转、坐标串转换、单位换算、进制转换
+- 第一次打开会把 HTML / CSS / 六个 js / 图标全部缓存，之后**断网也能用**；换版本时改 `tools/sw.js` 里的 `VER`（当前 `tools-pwa-1221x`）即可换代
+
 ### 装完怎么更新
 
 页面走的是「导航网络优先」，**重开应用窗口就是最新版**，不用手动更新、也不用重装。
@@ -55,6 +64,10 @@ manifest.webmanifest  PWA 清单（名称、图标、start_url、快捷方式）
 sw.js                 Service Worker（离线、缓存策略）
 build-pwa.py          生成图标（透明眨眼笑脸，16/32/48/128/180/192/512 + maskable）与 favicon
 assets/pwa/           图标文件
+tools/manifest.webmanifest  工具箱专用 PWA 清单（独立 scope /tools/，带四个快捷方式）
+tools/sw.js           工具箱专用 Service Worker（离线缓存，VER = tools-pwa-1221x）
+build-pwa-tools.py    生成工具箱图标（陶土红圆角方块 + 四格米白小方块）
+assets/pwa-tools/     工具箱 PWA 图标
 tests/                各个小页面（各自的 index.html）
 ```
 
@@ -85,6 +98,7 @@ python3 -m http.server 8000
 
 ## 最近改动
 
+- 2026-12-21 工具箱做成独立 PWA：`tools/manifest.webmanifest` + `tools/sw.js`（scope `/tools/`）、专用四格图标、页面内「安装到桌面」按钮、四个工具快捷方式；装完断网可用
 - 2026-12-21 图标换成透明底眨眼笑脸（陶土红圆脸 + 米白五官 + 小星），PWA 与扩展统一；16px 自动简化为双圆眼，iOS 用米白底、maskable 用满幅陶土底；地址栏安装图标可用，页面内不再放安装按钮
 - 2026-12-21 站点升级为可安装 PWA（manifest + Service Worker + 离线首屏）
 - 2026-12-20 首页配置加载优化：紧凑版优先 + 版本化缓存 + 本机缓存秒开，`sites.json` 留作兜底
