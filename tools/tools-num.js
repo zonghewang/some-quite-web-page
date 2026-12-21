@@ -339,6 +339,80 @@
     revRun();
   }
 
+  /* ---------- 缩放比例反算 ---------- */
+  /* 给原值和结果值，算缩放/扩大多少倍、百分之多少，并按维度折算线性比例 */
+  function ratioUI(root) {
+    const a = textField('原值（改动前）', '比如 100', '100', 'number');
+    const b = textField('结果值（改动后）', '比如 20', '20', 'number');
+    const dimSel = selectField('这个数是什么量', [
+      { value: '1', label: '长度 / 时间 / 质量（一次方）' },
+      { value: '2', label: '面积（二次方）' },
+      { value: '3', label: '体积（三次方）' },
+      { value: '0', label: '只当纯数字，不问维度' }
+    ], '1');
+    const out = el('div');
+
+    function ratioText(k) {
+      if (!isFinite(k) || k === 0) return '0';
+      return k === 1 ? '1 : 1' : (k < 1 ? '1 : ' + fmt(1 / k) : fmt(k) + ' : 1');
+    }
+
+    function run() {
+      const x = parseFloat(a.input.value), y = parseFloat(b.input.value);
+      const p = parseInt(dimSel.sel.value, 10);
+      out.textContent = '';
+      if (!isFinite(x) || !isFinite(y)) { out.append(note('两个数都填上试试')); return; }
+      if (x === 0) { out.append(note('原值不能是 0，不然算不出比例')); return; }
+
+      const k = y / x;
+      const pct = k * 100;
+      const diff = y - x;
+      const dir = k >= 1 ? '放大' : '缩小';
+      const rows = [
+        ['倍数（结果 ÷ 原值）', '×' + fmt(k)],
+        ['百分比（结果是原值的几成）', fmt(pct) + ' %'],
+        ['变化幅度', dir + ' ' + fmt(Math.abs(1 - k) * 100) + ' %'],
+        ['变化量', (diff >= 0 ? '+' : '') + fmt(diff)],
+        ['比例写法', ratioText(k)]
+      ];
+      if (p > 0 && k > 0) {
+        const lin = Math.pow(k, 1 / p);
+        rows.push(['折算成线性（' + (p === 1 ? '同维度' : p === 2 ? '边长/直径' : '棱长/直径') + '）', '×' + fmt(lin)]);
+        rows.push(['线性比例', ratioText(lin)]);
+        rows.push(['线性百分比', fmt(lin * 100) + ' %']);
+      }
+
+      const box = el('div', 'field');
+      box.append(el('label', 'lab', '结果 ÷ 原值'),
+        el('div', 'big', fmt(pct) + ' %'),
+        el('span', 'pill', fmt(x) + ' → ' + fmt(y) + '　' + dir + ' ' + fmt(Math.abs(1 - k) * 100) + ' %'));
+
+      const tail = [];
+      if (p > 0 && k > 0) {
+        const lin = Math.pow(k, 1 / p);
+        tail.push((p === 1
+          ? '这是一次方的量，百分比本身就是线性的：' + fmt(pct) + ' %（' + ratioText(k) + '）。'
+          : '这是 ' + p + ' 次方的量，所以线性尺寸只变了 ×' + fmt(lin) + '（' + fmt(lin * 100) + ' %，' + ratioText(lin) + '）。'));
+        if (p === 2) tail.push('反过来看：线性缩小到 1/2，面积就是 25%；面积剩 1/4，线性正好 1:2。');
+        if (p === 3) tail.push('反过来看：线性缩小到 1/2，体积就是 12.5%；体积剩 1/8，线性正好 1:2。');
+      }
+      tail.push('判断口径先看手头这两个数是怎么量出来的：量一条边长就用「长度」，量平方数就用「面积」，量立方数就用「体积」。');
+
+      out.append(box, el('div', 'sep'), table(['看什么', '结果'], rows, [1]),
+        note(tail.join('')));
+    }
+
+    [a.input, b.input].forEach(i => i.addEventListener('input', run));
+    dimSel.sel.addEventListener('change', run);
+    root.append(row(a, b, dimSel), btns(btn('算比例', run, 'primary'),
+      btn('100 → 20', () => { a.input.value = '100'; b.input.value = '20'; run(); }, 'ghost'),
+      btn('100 → 250', () => { a.input.value = '100'; b.input.value = '250'; run(); }, 'ghost'),
+      btn('100 → 50', () => { a.input.value = '100'; b.input.value = '50'; run(); }, 'ghost')),
+      out,
+      note('想知道「缩到 1:N 之后尺寸变多少」，用旁边的「比例缩放」；这个工具是反过来的：已经知道改动前后的两个数，倒推比例和百分比。'));
+    run();
+  }
+
   /* ---------- 规模核算 ---------- */
   /* 设计规模（每天/每月/每年多少）→ 日/月/年三档总量，吨与万立两套单位体系 */
   const CAP_KINDS = {
@@ -633,6 +707,12 @@
       desc: '按 1:N 或倍数放大缩小：长度 ×k、面积 ×k²、体积 ×k³、时间 ×k 一次算齐，也能反过来由两个值推比例。',
       kw: 'scale 比例 缩放 放大 缩小 图纸 模型 平方 立方 倍数 百分比 面积 体积 时间',
       ui: scaleUI
+    },
+    {
+      id: 'ratio', cat: '数值与单位', icon: '📉', title: '缩放比例反算',
+      desc: '填原值和结果值，直接出缩放/扩大多少倍、百分之多少、比例写法，面积体积还能折算回线性尺寸。',
+      kw: 'ratio 比例 反算 缩放 扩大 缩小 百分比 倍数 变化率 原值 结果 增长 下降 面积 体积 线性',
+      ui: ratioUI
     },
     {
       id: 'base', cat: '数值与单位', icon: '🔢', title: '进制转换',
