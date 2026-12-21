@@ -13,6 +13,7 @@
     ] },
     mass: { name: '重量', base: 'kg', list: [
       ['kg', '千克', 1], ['g', '克', 0.001], ['mg', '毫克', 1e-6], ['t', '吨', 1000],
+      ['kt', '千吨', 1e6], ['万t', '万吨', 1e7],
       ['斤', '斤', 0.5], ['两', '两', 0.05], ['lb', '磅', 0.45359237], ['oz', '盎司', 0.028349523125],
       ['ct', '克拉', 0.0002], ['st', '英石', 6.35029318]
     ] },
@@ -22,7 +23,8 @@
       ['in²', '平方英寸', 0.00064516], ['acre', '英亩', 4046.8564224]
     ] },
     volume: { name: '体积', base: 'L', list: [
-      ['L', '升', 1], ['mL', '毫升', 0.001], ['m³', '立方米', 1000], ['cm³', '立方厘米', 0.001],
+      ['L', '升', 1], ['mL', '毫升', 0.001], ['m³', '立方米（方）', 1000], ['cm³', '立方厘米', 0.001],
+      ['千m³', '千立方米', 1e6], ['万m³', '万立方米（万立）', 1e7],
       ['gal', '加仑(美)', 3.785411784], ['qt', '夸脱(美)', 0.946352946],
       ['pt', '品脱(美)', 0.473176473], ['floz', '液体盎司(美)', 0.0295735295625],
       ['galuk', '加仑(英)', 4.54609]
@@ -56,6 +58,21 @@
       ['W', '瓦', 1], ['kW', '千瓦', 1000], ['MW', '兆瓦', 1e6],
       ['hp', '马力(米制)', 735.49875], ['hpuk', '马力(英制)', 745.6998715823]
     ] },
+    flowVol: { name: '流量 · 体积（天/月/年）', base: 'm³/天', timeBased: true, list: [
+      ['m³/s', '立方米/秒', 86400], ['m³/min', '立方米/分', 1440], ['m³/h', '立方米/时', 24],
+      ['L/s', '升/秒', 86.4], ['L/h', '升/时', 0.024],
+      ['m³/d', '立方米/天（方/天）', 1], ['万m³/d', '万立方米/天（万立/天）', 1e4],
+      ['m³/wk', '立方米/周', 1 / 7],
+      ['m³/mo', '立方米/月', pm => 1 / pm], ['万m³/mo', '万立方米/月（万立/月）', pm => 1e4 / pm],
+      ['m³/yr', '立方米/年', (pm, py) => 1 / py], ['万m³/yr', '万立方米/年（万立/年）', (pm, py) => 1e4 / py]
+    ] },
+    flowMass: { name: '产量 · 质量（天/月/年）', base: '吨/天', timeBased: true, list: [
+      ['kg/s', '千克/秒', 86.4], ['kg/h', '千克/时', 0.024], ['t/h', '吨/时', 24],
+      ['t/d', '吨/天', 1], ['万t/d', '万吨/天', 1e4],
+      ['t/wk', '吨/周', 1 / 7],
+      ['t/mo', '吨/月', pm => 1 / pm], ['万t/mo', '万吨/月', pm => 1e4 / pm],
+      ['t/yr', '吨/年', (pm, py) => 1 / py], ['万t/yr', '万吨/年', (pm, py) => 1e4 / py]
+    ] },
     angle: { name: '角度', base: '°', list: [
       ['°', '度', 1], ['rad', '弧度', 57.29577951308232], ['grad', '百分度', 0.9],
       ['turn', '圈', 360], ["'", '角分', 1 / 60], ['"', '角秒', 1 / 3600]
@@ -88,9 +105,27 @@
     const valIn = textField('数值', '1', '1', 'number');
     const fromSel = selectField('从', [], 'm');
     const toSel = selectField('到（可留空只看全部）', [], '');
+    const pmIn = textField('每月按几天', '30', '30', 'number');
+    const pyIn = textField('每年按几天', '365', '365', 'number');
+    const timeRow = row(pmIn, pyIn);
+    timeRow.style.display = 'none';
 
     const result = el('div');
     let lastUnit = 'm';
+
+    function daysPerMonth() {
+      const n = parseFloat(pmIn.input.value);
+      return isFinite(n) && n > 0 ? n : 30;
+    }
+    function daysPerYear() {
+      const n = parseFloat(pyIn.input.value);
+      return isFinite(n) && n > 0 ? n : 365;
+    }
+    /* 单位系数：普通单位是数字；按天/月/年的单位是函数，吃「每月/每年天数」两个参数 */
+    function fac(u, code) {
+      const item = u.list.find(x => x[0] === code) || u.list[0];
+      return typeof item[2] === 'function' ? item[2](daysPerMonth(), daysPerYear()) : item[2];
+    }
 
     function fillUnits() {
       const u = UNITS[catSel.sel.value];
@@ -107,6 +142,7 @@
       toSel.sel.prepend(all);
       toSel.sel.value = '';
       if (u.list.some(x => x[0] === lastUnit)) fromSel.sel.value = lastUnit;
+      timeRow.style.display = u.timeBased ? '' : 'none';
     }
 
     function run() {
@@ -133,28 +169,37 @@
         return;
       }
 
-      const f = u.list.find(x => x[0] === from)[2];
-      const baseVal = v * f;
+      const baseVal = v * fac(u, from);
       if (to) {
-        const t = u.list.find(x => x[0] === to)[2];
-        const out = baseVal / t;
+        const out = baseVal / fac(u, to);
         const big = el('div', 'big', fmt(out));
         const box = el('div', 'field');
         box.append(el('label', 'lab', from + ' → ' + to), big, el('span', 'pill', from + ' ' + v + ' = ' + to + ' ' + fmt(out)));
         result.append(box, btns(copyBtn(() => fmt(out))));
+        if (u.timeBased) result.append(timeNote());
         return;
       }
-      const rows = u.list.map(x => [x[1], fmt(baseVal / x[2])]);
-      result.append(table(['单位', '数值'], rows, [1]), note('以 ' + from + ' 为基准换算；温度按各自公式换算。'));
+      const rows = u.list.map(x => [x[1], fmt(baseVal / fac(u, x[0]))]);
+      result.append(table(['单位', '数值'], rows, [1]),
+        note(u.timeBased ? timeNoteText() : '以 ' + from + ' 为基准换算；温度按各自公式换算。'));
+    }
+
+    function timeNoteText() {
+      return '按「1 月 = ' + daysPerMonth() + ' 天、1 年 = ' + daysPerYear() + ' 天」折算，口径可改；' +
+        '「天」指每日，「月/年」指月总量、年总量。体积流量与质量产量是两套口径，1 吨水按 1 立方米近似时请自行换算。';
+    }
+    function timeNote() {
+      return note(timeNoteText());
     }
 
     catSel.sel.addEventListener('change', () => { fillUnits(); run(); });
     fromSel.sel.addEventListener('change', run);
     toSel.sel.addEventListener('change', run);
     valIn.input.addEventListener('input', run);
+    [pmIn.input, pyIn.input].forEach(i => i.addEventListener('input', run));
 
     fillUnits();
-    root.append(row(catSel, valIn), row(fromSel, toSel), btns(btn('换算', run, 'primary')), result);
+    root.append(row(catSel, valIn), row(fromSel, toSel), timeRow, btns(btn('换算', run, 'primary')), result);
     run();
   }
 
@@ -331,8 +376,8 @@
   TT.add([
     {
       id: 'unit', cat: '数值与单位', icon: '📐', title: '单位换算',
-      desc: '长度、重量、面积、体积、温度、速度、数据、时间、压强、能量、功率、角度，一次换出全部单位。',
-      kw: 'unit convert 换算 厘米 英寸 斤 磅 温度 摄氏度 华氏',
+      desc: '长度、重量、面积、体积、温度、速度、数据、时间、压强、能量、功率、角度，还有按天/月/年折算的流量与产量（万立/天、万吨/年…），一次换出全部单位。',
+      kw: 'unit convert 换算 厘米 英寸 斤 磅 温度 摄氏度 华氏 万吨 万立 万立方米 吨/天 立方米 每天 每月 每年 流量 产量',
       ui: unitConvertUI
     },
     {
