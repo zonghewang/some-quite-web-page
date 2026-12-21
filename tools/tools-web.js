@@ -650,7 +650,12 @@
       const c = only.sel.value;
       const rows = GIT.filter(g => (!c || g[0] === c) && (!k || g.join(' ').toLowerCase().includes(k)));
       out.textContent = '';
-      out.append(rows.length ? table(['分类', '场景', '命令', '说明'], rows, [2]) : note('没匹配到，换个词试试（比如 stash、revert、bisect）'));
+      if (rows.length) {
+        const t = table(['分类', '场景', '命令', '说明'], rows, [2]);
+        /* 分类列只有两个字，窄屏会被挤成竖排，这里禁止换行 */
+        t.querySelectorAll('tr').forEach(tr => { if (tr.firstElementChild) tr.firstElementChild.style.whiteSpace = 'nowrap'; });
+        out.append(t);
+      } else out.append(note('没匹配到，换个词试试（比如 stash、revert、bisect）'));
       cnt.textContent = '共 ' + rows.length + ' 条 / 全部 ' + GIT.length + ' 条';
     }
     q.input.addEventListener('input', run);
