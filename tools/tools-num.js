@@ -3992,7 +3992,185 @@
     syncCrs();
   }
 
+
+  /* ---------- 房贷月供 + 个税（综合所得 / 年终奖） ---------- */
+  const TAX_YEAR = [[36000, 0.03, 0], [144000, 0.1, 2520], [300000, 0.2, 16920], [420000, 0.25, 31920],
+    [660000, 0.3, 52920], [960000, 0.35, 85920], [Infinity, 0.45, 181920]];
+  const TAX_MONTH = [[3000, 0.03, 0], [12000, 0.1, 210], [25000, 0.2, 1410], [35000, 0.25, 2660],
+    [55000, 0.3, 4410], [80000, 0.35, 7160], [Infinity, 0.45, 15160]];
+
+  function taxOf(income, tab) {
+    for (const t of tab) if (income <= t[0]) return Math.max(0, income * t[1] - t[2]);
+    return 0;
+  }
+  function rateOf(income, tab) {
+    for (const t of tab) if (income <= t[0]) return t[1];
+    return 0.45;
+  }
+  const yuan = n => (Math.round(n * 100) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function loanTaxUI(root) {
+    /* ===== 房贷 ===== */
+    const price = textField('房款总价（万元）', '300', '300', 'number');
+    const down = textField('首付比例（%）', '30', '30', 'number');
+    const years = textField('贷款年限（年）', '30', '30', 'number');
+    const rate = textField('年利率（%）', '3.1', '3.1', 'number');
+    const kind = selectField('还款方式', [
+      { value: 'eq', label: '等额本息（每月一样多）' },
+      { value: 'pr', label: '等额本金（每月递减）' }
+    ], 'eq');
+    const loanOut = el('div');
+    const loanTable = el('div');
+    let loanRows = [];
+
+    function calcLoan() {
+      const total = Math.max(0, parseFloat(price.input.value) || 0) * 10000;
+      const dp = Math.max(0, Math.min(100, parseFloat(down.input.value) || 0)) / 100;
+      const n = Math.max(1, Math.round((parseFloat(years.input.value) || 1) * 12));
+      const i = Math.max(0, parseFloat(rate.input.value) || 0) / 100 / 12;
+      const P = total * (1 - dp);
+      if (!P) { loanOut.textContent = ''; loanTable.textContent = ''; return; }
+      loanRows = [];
+      let first, last, sumInt = 0;
+      if (kind.sel.value === 'eq') {
+        const m = i === 0 ? P / n : P * i * Math.pow(1 + i, n) / (Math.pow(1 + i, n) - 1);
+        first = last = m;
+        let bal = P;
+        for (let k = 1; k <= n; k++) {
+          const int = bal * i, pri = m - int;
+          bal = Math.max(0, bal - pri);
+          sumInt += int;
+          loanRows.push([k, yuan(m), yuan(pri), yuan(int), yuan(bal)]);
+        }
+      } else {
+        const pri = P / n;
+        let bal = P;
+        first = pri + P * i;
+        for (let k = 1; k <= n; k++) {
+          const int = bal * i;
+          bal = Math.max(0, bal - pri);
+          sumInt += int;
+          if (k === n) last = pri + int;
+          loanRows.push([k, yuan(pri + int), yuan(pri), yuan(int), yuan(bal)]);
+        }
+        last = pri + (P - pri * (n - 1)) * i;
+      }
+      const sum = P + sumInt;
+      const rows = [
+        ['贷款金额', yuan(P) + ' 元（' + (P / 10000).toFixed(2) + ' 万）'],
+        ['首付', yuan(total * dp) + ' 元（' + (total * dp / 10000).toFixed(2) + ' 万）'],
+        ['期数', n + ' 期（' + (n / 12).toFixed(1) + ' 年）'],
+        ['月供', kind.sel.value === 'eq' ? yuan(first) + ' 元（每期固定）' : yuan(first) + ' 元，逐月递减 ' + yuan(P / n * i) + '，末月 ' + yuan(last)],
+        ['总利息', yuan(sumInt) + ' 元'],
+        ['本息合计', yuan(sum) + ' 元'],
+        ['利息占本金', (sumInt / P * 100).toFixed(1) + ' %']
+      ];
+      loanOut.textContent = '';
+      loanOut.append(table(['项目', '结果'], rows, [0, 1]));
+      loanTable.textContent = '';
+      const body = loanRows.slice(0, 12);
+      loanTable.append(TT.lab('前 12 期还款明细'), table(['期', '月供', '本金', '利息', '剩余本金'], body, [0, 1, 2, 3, 4]));
+      if (loanRows.length > 12) {
+        const more = btn('展开全部 ' + loanRows.length + ' 期', () => {
+          loanTable.textContent = '';
+          loanTable.append(TT.lab('全部还款明细'), table(['期', '月供', '本金', '利息', '剩余本金'], loanRows, [0, 1, 2, 3, 4]));
+        }, 'ghost');
+        const csv = btn('导出明细 CSV', () => {
+          const lines = ['期数,月供,本金,利息,剩余本金'].concat(loanRows.map(r => r.join(',').replace(/,/g, '')));
+          const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = '还款明细.csv';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        }, 'ghost');
+        loanTable.append(btns(more, csv));
+      }
+    }
+    [price.input, down.input, years.input, rate.input].forEach(x => x.addEventListener('input', calcLoan));
+    kind.sel.addEventListener('change', calcLoan);
+
+    /* ===== 个税 ===== */
+    const salary = textField('月工资（税前，元）', '20000', '20000', 'number');
+    const insur = textField('每月五险一金（元）', '3000', '3000', 'number');
+    const extraDed = textField('每月专项附加扣除（元）', '2000', '2000', 'number');
+    const otherDed = textField('其他扣除（年金、商险等，月）', '0', '0', 'number');
+    const bonus = textField('年终奖（元，没有填 0）', '0', '0', 'number');
+    const taxOut = el('div');
+
+    function calcTax() {
+      const s = Math.max(0, parseFloat(salary.input.value) || 0);
+      const ins = Math.max(0, parseFloat(insur.input.value) || 0);
+      const ex = Math.max(0, parseFloat(extraDed.input.value) || 0);
+      const oth = Math.max(0, parseFloat(otherDed.input.value) || 0);
+      const bn = Math.max(0, parseFloat(bonus.input.value) || 0);
+      const rows = [];
+      let paid = 0, yearTax = 0;
+      for (let m = 1; m <= 12; m++) {
+        const cumIncome = s * m;
+        const cumDed = 5000 * m + (ins + ex + oth) * m;
+        const cumTaxable = Math.max(0, cumIncome - cumDed);
+        const cumTax = taxOf(cumTaxable, TAX_YEAR);
+        const monthTax = Math.max(0, cumTax - paid);
+        paid = cumTax;
+        yearTax = cumTax;
+        rows.push([m, yuan(cumTaxable), (rateOf(cumTaxable, TAX_YEAR) * 100).toFixed(0) + '%', yuan(cumTax), yuan(monthTax)]);
+      }
+      const netYear = s * 12 - ins * 12 - yearTax;
+      taxOut.textContent = '';
+      const bRows = [];
+      if (bn > 0) {
+        /* 年终奖单独计税：奖金 ÷12 找月度税率，税额 = 奖金 × 税率 - 速算扣除 */
+        const rowB = TAX_MONTH.find(t => bn / 12 <= t[0]) || TAX_MONTH[6];
+        const alone = Math.max(0, bn * rowB[1] - rowB[2]);
+        const mergeBase = Math.max(0, (s * 12 + bn) - (5000 * 12 + (ins + ex + oth) * 12));
+        const mergeTax = taxOf(mergeBase, TAX_YEAR);
+        bRows.push(['年终奖单独计税', yuan(alone) + ' 元']);
+        bRows.push(['并入综合所得多缴', yuan(Math.max(0, mergeTax - yearTax)) + ' 元']);
+        bRows.push(['建议', alone <= Math.max(0, mergeTax - yearTax) ? '单独计税更省 ' + yuan(Math.max(0, mergeTax - yearTax - alone)) + ' 元' : '并入综合所得更省 ' + yuan(Math.max(0, alone - (mergeTax - yearTax))) + ' 元']);
+        bRows.push(['全年总计（含奖）', yuan(yearTax + Math.min(alone, Math.max(0, mergeTax - yearTax))) + ' 元']);
+      }
+      const head = [
+        ['月工资', yuan(s) + ' 元'],
+        ['每月扣除合计', yuan(5000 + ins + ex + oth) + ' 元（起征点 5000 + 五险一金 + 专项附加 + 其他）'],
+        ['全年个税', yuan(yearTax) + ' 元'],
+        ['月均到手（不含奖）', yuan((netYear) / 12) + ' 元'],
+        ['全年到手（不含奖）', yuan(netYear) + ' 元']
+      ].concat(bRows);
+      taxOut.append(table(['项目', '结果'], head, [0, 1]));
+      taxOut.append(el('br'));
+      taxOut.append(TT.lab('累计预扣逐月表'), table(['月', '累计应纳税所得额', '税率', '累计税额', '当月扣税'], rows, [0, 1, 2, 3, 4]));
+      taxOut.append(note('用的是 2019 年起的累计预扣预缴：累计应纳税所得额 = 累计收入 − 累计 5000×月数 − 累计三险一金 − 累计专项附加扣除，'
+        + '再按年度综合所得税率表算出累计税额，减去已缴就是当月要扣的。所以工资一样的人，1 月扣得少、年底扣得多。'));
+    }
+    [salary.input, insur.input, extraDed.input, otherDed.input, bonus.input].forEach(x => x.addEventListener('input', calcTax));
+
+    const resetBtn = btn('填一组常见值（房 300 万 / 首付 3 成 / 30 年 / 3.1%）', () => {
+      price.input.value = '300'; down.input.value = '30'; years.input.value = '30'; rate.input.value = '3.1';
+      calcLoan();
+    }, 'ghost');
+
+    root.append(
+      TT.lab('房贷月供'),
+      row(price, down), row(years, rate), row(kind), btns(resetBtn), loanOut, loanTable,
+      el('div', 'sep'),
+      TT.lab('工资个税（累计预扣 + 年终奖对比）'),
+      row(salary, insur), row(extraDed, otherDed), row(bonus), taxOut,
+      note('房贷按「年利率 ÷ 12 = 月利率」的银行通行算法，等额本息月供四舍五入到分，最后一期可能有几分钱尾差。<br>'
+        + '额度、利率、能不能提前还款，最终以贷款合同为准，这里只算数学。<br>'
+        + '个税按工资薪金累计预扣法估算，不考虑跨单位、劳务报酬、股权激励等特殊情形；年终奖两种计税口径（单独 / 并入）会给出对比，'
+        + '政策到 2027 年底前的口径是二选一。'));
+    calcLoan();
+    calcTax();
+  }
+
   TT.add([
+    {
+      id: 'loan-tax', cat: '数值与单位', icon: '🏠', title: '房贷月供与个税',
+      desc: '等额本息/等额本金月供与总利息、逐月明细导出；工资累计预扣逐月表和年终奖两种计税对比。',
+      kw: '房贷 月供 等额本息 等额本金 贷款 利息 按揭 提前还款 个税 个人所得税 累计预扣 年终奖 到手工资 税后',
+      ui: loanTaxUI
+    },
     {
       id: 'dxf-shp', cat: '数据与格式', icon: '📐', title: 'DWG / DXF 转 SHP',
       desc: '把 CAD 图纸转成 Shapefile：点、线、面自动分成三套图层，块参照按插入点展开，坐标系可设（CGCS2000/西安80/北京54/WGS84 × 3度带/6度带/UTM/经纬度），带号与中央子午线互推，Y 的 8 位带号可保留或去掉。',

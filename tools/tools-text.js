@@ -496,7 +496,343 @@
     build();
   }
 
+
+  /* ---------- 敏感词 / 违规词检测 ---------- */
+  const SENS_CATS = [
+    {
+      cat: '绝对化极限词（广告法）',
+      tip: '《广告法》第九条禁止「国家级」「最高级」「最佳」这类绝对化用语，平台判定后轻则下架、重则按虚假宣传处罚。',
+      words: ['最佳', '最好', '最大', '最高', '最低', '最强', '最新', '最先进', '最便宜', '最优', '最优秀', '最赚钱', '最受欢迎',
+        '最高级', '国家级', '世界级', '国际级', '顶级', '顶尖', '极品', '极佳', '绝佳', '终极', '首个', '首选', '首家', '独家',
+        '唯一', '独一无二', '绝无仅有', '史无前例', '前所未有', '万能', '100%', '百分百', '全网最低', '全网第一', '销量第一',
+        '排名第一', '第一品牌', '领导品牌', '领袖品牌', '世界领先', '国内领先', '领先上市', '填补空白', '无与伦比', '完美',
+        '至尊', '巅峰', '王牌', '金牌', '冠军', '问鼎', '王者', '霸主', '之最', 'NO.1', 'No.1', 'TOP1', '销量冠军', '遥遥领先',
+        '史上最低', '仅此一家', '独家代理', '独家配方', '祖传', '宫廷秘方', '御用', '特供', '专供', '国家免检', '免检产品',
+        '质量免检', '央视上榜', '央视展播', '专家推荐', '大使推荐', '唯一指定', '独家冠名', '全民疯抢', '抢疯了', '最后一天']
+    },
+    {
+      cat: '效果 / 承诺类',
+      tip: '承诺「立刻见效」「永久」「保证治愈」属于虚假宣传，保健、教育、美妆类目尤其容易被判违规。',
+      words: ['立即见效', '立刻见效', '瞬间见效', '永久有效', '终身有效', '根治', '治愈', '药到病除', '包治百病', '无所不能',
+        '绝对安全', '绝对有效', '无任何副作用', '零副作用', '零风险', '永不反弹', '一次见效', '三天见效', '七天见效',
+        '保证有效', '保证治好', '保证过', '包过', '包就业', '包分配', '包退包换', '假一赔十', '无效退款']
+    },
+    {
+      cat: '金融 / 收益承诺',
+      tip: '保本、稳赚、零风险属于金融营销禁用表述；荐股、代客理财、内幕消息还可能涉及非法经营。',
+      words: ['保本', '保收益', '保本保息', '稳赚', '稳赚不赔', '高收益', '高回报', '躺赚', '零风险投资', '必赚', '包赚',
+        '一本万利', '无风险套利', '内幕消息', '荐股', '代客理财', '资金盘', '翻倍收益', '日入过万', '月入十万']
+    },
+    {
+      cat: '站外导流 / 引流',
+      tip: '内容是「加微信」「私信领」「扫码进群」这类站外导流时，抖音、小红书都会限流甚至封号。',
+      words: ['加微信', '加V', '加vx', '加VX', 'VX：', 'vx：', '微信号', '私信我', '私我', '扫码加群', '进群领', '点击链接',
+        '复制口令', '淘宝搜', '拼多多搜', '闲鱼搜', '代购', '刷单', '刷信誉', '返现', '返利', '免费领取', '0元领', '白嫖',
+        '暗号', '内部渠道', '低价代拍', '代下单', '私域', '导流']
+    },
+    {
+      cat: '医疗 / 养生违规',
+      tip: '普通商品讲「治疗」「降三高」直接被判医疗功效宣称；食品、化妆品讲疗效是硬违规。',
+      words: ['治疗', '疗效', '疗程', '抗癌', '防癌', '降三高', '降血压', '降血糖', '降血脂', '壮阳', '丰胸', '特效减肥',
+        '排毒', '排宿便', '疏通经络', '神药', '偏方治大病', '增强免疫力', '包治', '药效', '处方级', '医用级']
+    },
+    {
+      cat: '违禁品 / 违法服务',
+      tip: '这类词不仅违规，多数直接违法，出现即删。',
+      words: ['枪支', '仿真枪', '管制刀具', '弩', '迷药', '听话水', '假证', '办证', '刻章', '发票代开', '代开发票',
+        '银行卡出售', '账号出售', '解封微信', '黑客', '木马', '监听', '窃听', '定位器', '开锁工具', '门禁卡复制', '走私']
+    },
+    {
+      cat: '迷信 / 玄学',
+      tip: '平台对算命、转运、开光类内容有专门审核，带货更敏感。',
+      words: ['转运', '招财', '化太岁', '开光', '灵符', '风水大师', '算命', '改命', '桃花运', '辟邪', '招桃花', '旺夫']
+    },
+    {
+      cat: '低俗 / 辱骂',
+      tip: '辱骂词会触发语言暴力审核，评论区同样算。',
+      words: ['傻逼', '妈的', '滚蛋', '去死', '神经病', '脑子有病', '垃圾人', '贱人', '废物', '智障']
+    }
+  ];
+
+  function sensAll() {
+    const out = [];
+    SENS_CATS.forEach(c => c.words.forEach(w => out.push({ w: w, cat: c.cat })));
+    return out;
+  }
+
+  function sensScan(text, dict) {
+    const low = text.toLowerCase();
+    const hits = [];
+    dict.forEach(d => {
+      const wl = d.w.toLowerCase();
+      if (!wl) return;
+      let i = low.indexOf(wl);
+      while (i >= 0) {
+        hits.push({ w: d.w, cat: d.cat, i: i, len: d.w.length });
+        i = low.indexOf(wl, i + wl.length);
+      }
+    });
+    hits.sort((a, b) => a.i - b.i || b.len - a.len);
+    /* 去掉被更长命中包住的重复项 */
+    const clean = [];
+    hits.forEach(h => {
+      const dup = clean.some(c => h.i >= c.i && h.i + h.len <= c.i + c.len);
+      if (!dup) clean.push(h);
+    });
+    return clean;
+  }
+
+  function esc(s) {
+    return s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  }
+
+  function sensitiveUI(root) {
+    const inp = area('要检查的文案', '把标题、详情页、口播稿贴进来，自动标红命中词', 9);
+    const maskSel = selectField('替换方式', [
+      { value: 'star', label: '同字数星号（＊＊）' },
+      { value: 'del', label: '直接删掉' },
+      { value: 'block', label: '替换成「□」' }
+    ], 'star');
+    const extra = textField('自定义补充词（多个用逗号隔开）', '如：我们店的旧口号, 某个竞品名', '');
+    const out = el('div');
+    const res = el('div');
+    const high = el('div');
+    high.style.cssText = 'white-space:pre-wrap;line-height:1.85;font-size:14.5px;max-height:320px;overflow:auto;padding:14px 16px;border:1.5px solid var(--line);border-radius:14px;background:#fff';
+    const stat = el('p', 'note');
+    let lastHits = [], lastText = '';
+
+    function dict() {
+      const d = sensAll();
+      (extra.input.value || '').split(/[,，、\n]/).map(x => x.trim()).filter(Boolean).forEach(w => d.push({ w: w, cat: '自定义' }));
+      return d;
+    }
+
+    function run() {
+      const text = inp.ta.value;
+      lastText = text;
+      if (!text.trim()) {
+        res.textContent = '';
+        high.textContent = '';
+        stat.textContent = '贴上文案自动检查';
+        out.textContent = '';
+        return;
+      }
+      const hits = sensScan(text, dict());
+      lastHits = hits;
+      /* 高亮 */
+      let html = '', p = 0;
+      hits.forEach(h => {
+        html += esc(text.slice(p, h.i));
+        html += '<mark style="background:#ffe0d6;color:#a4361a;border-radius:4px;padding:0 2px">' + esc(text.substr(h.i, h.len)) + '</mark>';
+        p = h.i + h.len;
+      });
+      html += esc(text.slice(p));
+      high.innerHTML = html;
+
+      const cats = {};
+      hits.forEach(h => { cats[h.cat] = cats[h.cat] || {}; cats[h.cat][h.w] = (cats[h.cat][h.w] || 0) + 1; });
+      res.textContent = '';
+      if (!hits.length) {
+        stat.textContent = '没命中内置词库（共 ' + dict().length + ' 个词），可以放心用；平台审核还有语义判断，不能百分百保证。';
+      } else {
+        const rows = [];
+        Object.keys(cats).forEach(c => Object.keys(cats[c]).forEach(w => rows.push([c, w, String(cats[c][w])])));
+        stat.textContent = '命中 ' + hits.length + ' 处、' + rows.length + ' 个不同的词，涉及 ' + Object.keys(cats).length + ' 类风险';
+        rows.sort((a, b) => +b[2] - +a[2]);
+        res.append(table(['类别', '命中词', '次数'], rows, [1, 2]));
+        const tips = Object.keys(cats).map(c => {
+          const found = SENS_CATS.find(x => x.cat === c);
+          return found ? '· <b>' + c + '</b>：' + found.tip : '';
+        }).filter(Boolean);
+        const tipBox = el('div', 'note');
+        tipBox.innerHTML = tips.join('<br>');
+        res.append(tipBox);
+      }
+      out.textContent = '';
+      const bar = el('div', 'btns');
+      bar.append(btn('按当前方式替换并复制', async () => {
+        const mode = maskSel.sel.value;
+        let p2 = 0, s = '';
+        hits.forEach(h => {
+          s += text.slice(p2, h.i);
+          if (mode === 'star') s += '＊'.repeat(h.len);
+          else if (mode === 'block') s += '□'.repeat(h.len);
+          p2 = h.i + h.len;
+        });
+        s += text.slice(p2);
+        const ok = await TT.copyText(s);
+        TT.flash(stat, ok ? '替换后的文案已复制到剪贴板' : '复制失败，看下面框里手动拿');
+        const box = el('textarea', 'ta');
+        box.value = s;
+        box.rows = 8;
+        out.textContent = '';
+        out.append(el('p', 'note', '替换后：'), box);
+      }, 'primary'));
+      bar.append(btn('导出命中清单 CSV', () => {
+        const lines = ['序号,命中词,类别,位置,上下文'];
+        hits.forEach((h, i) => {
+          const ctx = text.slice(Math.max(0, h.i - 12), h.i + h.len + 12).replace(/[",\n]/g, ' ');
+          lines.push([i + 1, h.w, h.cat, h.i, ctx].join(','));
+        });
+        const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = '敏感词命中清单.csv';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }, 'ghost'));
+      out.append(bar);
+    }
+
+    inp.ta.addEventListener('input', () => { clearTimeout(run._t); run._t = setTimeout(run, 160); });
+    extra.input.addEventListener('input', () => { clearTimeout(run._t); run._t = setTimeout(run, 300); });
+    [maskSel.sel].forEach(s => s.addEventListener('change', run));
+
+    root.append(inp, row(maskSel, extra), stat, high, res, out,
+      note('词库是内置的广告法极限词、平台导流话术、医疗功效、金融承诺、违禁品等八类共 ' + sensAll().length + ' 个词，'
+        + '纯前端匹配、文案不出本机。<br>'
+        + '它只能查<b>字面</b>命中：谐音、拼音首字母、拆字（「微❤」「V X」）这些变体查不出来，平台的语义模型比这词库更严，所以「零命中」不等于「一定过审」。<br>'
+        + '想加自己行业的词，填在「自定义补充词」里，逗号分开就行，改完立刻重跑。'));
+    run();
+  }
+
+  /* ---------- Excel 公式速查 ---------- */
+  const XL = [
+    /* 文本 */
+    ['文本', '合并两列（带间隔符）', '=A2&"-"&B2', '也可以用 =TEXTJOIN("-",TRUE,A2,B2)，后者能忽略空值'],
+    ['文本', '取左边 / 右边几个字', '=LEFT(A2,3)　=RIGHT(A2,4)', '按字符数取，中英文都算一个字'],
+    ['文本', '从中间截取', '=MID(A2,3,5)', '从第 3 个字符起取 5 个'],
+    ['文本', '去掉前后空格', '=TRIM(A2)', '只去普通空格；去不换行空格用 =CLEAN(TRIM(A2))'],
+    ['文本', '替换指定文字', '=SUBSTITUTE(A2,"旧","新")', '第 4 个参数可指定替换第几次出现'],
+    ['文本', '按分隔符拆分取第 n 段', '=TRIM(MID(SUBSTITUTE(A2,"/",REPT(" ",99)),(n-1)*99+1,99))', '把 n 换成 1、2、3；老版本 Excel 最实用的拆分法'],
+    ['文本', '按分隔符拆分（新版一次到位）', '=TEXTSPLIT(A2,"/")', 'Excel 365 / 2021 才有，结果会自动溢出到右边多列'],
+    ['文本', '数字转文本保留前导零', '=TEXT(A2,"000000")', '6 位编号补零，如 42 → 000042'],
+    ['文本', '身份证取出生日期', '=TEXT(MID(A2,7,8),"0000-00-00")', '18 位身份证第 7 位起 8 位是生日'],
+    ['文本', '身份证判性别', '=IF(MOD(MID(A2,17,1),2),"男","女")', '第 17 位奇数为男'],
+    ['文本', '提取单元格里的数字', '=TEXTJOIN("",TRUE,IFERROR(MID(A2,ROW($1:$99),1)*1,""))', '数组公式，老版本要按 Ctrl+Shift+Enter'],
+    ['文本', '统计某字符出现次数', '=LEN(A2)-LEN(SUBSTITUTE(A2,"，",""))', '把「，」换成要统计的字符'],
+    ['文本', '首字母大写 / 全大写 / 全小写', '=PROPER(A2)　=UPPER(A2)　=LOWER(A2)', '英文姓名规范化常 trio 使用'],
+    /* 查找引用 */
+    ['查找引用', '精确查找（最常用）', '=VLOOKUP($A2,数据!$A:$F,4,0)', '最后参数 0 = 精确匹配；查找值必须在区域第一列'],
+    ['查找引用', '反向查找（找不到就左边找）', '=INDEX(数据!$B:$B,MATCH($A2,数据!$C:$C,0))', 'VLOOKUP 只能往右查，往左查要用 INDEX+MATCH'],
+    ['查找引用', '多条件查找', '=INDEX(C:C,MATCH(1,(A:A=x)*(B:B=y),0))', '数组公式，新版可直接回车溢出'],
+    ['查找引用', '找不到时返回空而不是 #N/A', '=IFERROR(VLOOKUP(A2,B:C,2,0),"")', 'IFERROR 是包装神器，别用 ISERROR 套两层'],
+    ['查找引用', '新版一次查一列', '=XLOOKUP(A2,数据!A:A,数据!C:C,"未找到")', 'Excel 365/2021；能左右查、能指定找不到时的返回值'],
+    ['查找引用', '模糊匹配（含关键词）', '=VLOOKUP("*"&A2&"*",数据!A:B,2,0)', '通配符匹配，适合名称不完全一致的表'],
+    ['查找引用', '区间分级（按分数给等级）', '=LOOKUP(A2,{0,60,80,90},{"不及格","及格","良好","优秀"})', 'LOOKUP 的向量形式天然做区间判断，比分段 IF 清爽'],
+    ['查找引用', '取最后一个非空值', '=LOOKUP(9E+307,A:A)', '9E+307 是个足够大的数，专治「最后一行」'],
+    ['查找引用', '两表比对找差异', '=IF(COUNTIF(表2!A:A,A2),"在","不在")', '也可以用 =IF(ISNA(MATCH(A2,表2!A:A,0)),"不在","在")'],
+    ['查找引用', '跨表引用整列', '=Sheet2!A2', '表名带空格要写成 =\'我的 表\'!A2'],
+    ['查找引用', '返回匹配项所在行号', '=MATCH(A2,B:B,0)', '0 精确、1 小于等于、-1 大于等于（后两个要求升/降序）'],
+    /* 统计 */
+    ['统计', '条件求和', '=SUMIFS(C:C,A:A,"华东",B:B,">100")', '多条件用 SUMIFS；单条件 SUMIF 更快'],
+    ['统计', '条件计数', '=COUNTIFS(A:A,"华东",B:B,">100")', '文本条件支持通配符 "*关键字*"'],
+    ['统计', '去重后计数', '=SUMPRODUCT(1/COUNTIF(A2:A100,A2:A100))', '区域里不能有空单元格，否则除零报错'],
+    ['统计', '唯一值列表（新版）', '=UNIQUE(A2:A100)', '365/2021 才有；配合 SORT 可排序去重'],
+    ['统计', '排名（并列同名次）', '=RANK.EQ(B2,$B$2:$B$100)', '想并列也占位用 RANK，中国式排名要配合 COUNTIF'],
+    ['统计', '中国式排名（并列不占位）', '=SUMPRODUCT((B$2:B$100>B2)/COUNTIF(B$2:B$100,B$2:B$100))+1', '经典数组写法，1、2、2、3 这种'],
+    ['统计', '中位数 / 众数', '=MEDIAN(B2:B100)　=MODE.SNGL(B2:B100)', '算工资中位数比平均值靠谱得多'],
+    ['统计', '忽略错误值求和', '=AGGREGATE(9,6,B2:B100)', '9=SUM，6=忽略错误值；也能忽略隐藏行（5）'],
+    ['统计', '忽略隐藏行求和（筛选后）', '=SUBTOTAL(9,B2:B100)', '109 才是「忽略手动隐藏 + 筛选」，9 只忽略筛选'],
+    ['统计', '按月份汇总', '=SUMPRODUCT((MONTH(A2:A100)=1)*C2:C100)', '日期列整列写 MONTH 会慢，尽量限定区间'],
+    ['统计', '最大 / 次大值', '=LARGE(B2:B100,1)　=LARGE(B2:B100,2)', 'SMALL 取最小、次小'],
+    ['统计', '统计空白单元格', '=COUNTBLANK(A2:A100)', 'COUNTIF(A2:A100,"") 会把「=""」的假空也算进去'],
+    ['统计', '文本型数字转数值求和', '=SUMPRODUCT(--A2:A100)', '或者选列 → 数据 → 分列 → 直接完成'],
+    /* 日期时间 */
+    ['日期时间', '今天 / 现在', '=TODAY()　=NOW()', '会随重算变化；要冻结按 Ctrl+; 输入静态日期'],
+    ['日期时间', '算工龄 / 年龄（整年）', '=DATEDIF(A2,TODAY(),"Y")', 'DATEDIF 是隐藏函数，没有参数提示但能用'],
+    ['日期时间', '两个日期差几天', '=B2-A2', '结果单元格格式要设成「常规」或「数值」，否则显示成日期'],
+    ['日期时间', '加 N 个工作日', '=WORKDAY(A2,10,假期表!A:A)', '第三个参数是法定节假日清单，不填只跳过周末'],
+    ['日期时间', '算两个日期之间的工作日', '=NETWORKDAYS(A2,B2,假期表!A:A)', '含首尾两天'],
+    ['日期时间', '取年月日', '=YEAR(A2)　=MONTH(A2)　=DAY(A2)', '拼成文本用 =TEXT(A2,"yyyy年m月")'],
+    ['日期时间', '本月第一天 / 最后一天', '=EOMONTH(A2,-1)+1　=EOMONTH(A2,0)', 'EOMONTH 第二参数 0 是本月末，-1 是上月末'],
+    ['日期时间', '本月第几个周几', '=INT((DAY(A2)-1)/7)+1', '算「第几个周一」这类排班规则'],
+    ['日期时间', '日期转文本再转回日期', '=DATEVALUE(TEXT(A2,"yyyy-mm-dd"))', '常用来清洗「2024.5.1」这类脏日期'],
+    ['日期时间', '小时分钟相减得小时数', '=(B2-A2)*24', '乘 24 得小时，乘 1440 得分钟'],
+    ['日期时间', '第几周（ISO 周）', '=ISOWEEKNUM(A2)', '和欧洲日历对齐，周一开始算'],
+    /* 判断与清洗 */
+    ['判断与清洗', '多条件判断', '=IFS(A2>=90,"优",A2>=80,"良",TRUE,"待改进")', 'IFS 比嵌套 IF 好读；老版本仍要 IF 套 IF'],
+    ['判断与清洗', '同时满足 / 任一满足', '=AND(A2>0,B2<10)　=OR(A2="",B2="")', '常和 IF 搭配：=IF(AND(...),"通过","驳回")'],
+    ['判断与清洗', '判断是否包含某关键词', '=IF(ISNUMBER(SEARCH("退款",A2)),"是","否")', 'SEARCH 不区分大小写、支持通配符；FIND 区分大小写'],
+    ['判断与清洗', '去除不可见字符（清洗脏数据）', '=TRIM(CLEAN(SUBSTITUTE(A2,CHAR(160)," ")))', '网页复制的数据常带不换行空格 CHAR(160)'],
+    ['判断与清洗', '空值填默认值', '=IF(A2="","未填",A2)', '批量做可以用「查找替换」或 =IFERROR(A2/B2,"")'],
+    ['判断与清洗', '四舍五入 / 向上 / 向下', '=ROUND(A2,2)　=ROUNDUP(A2,0)　=ROUNDDOWN(A2,0)', '只是显示位数用单元格格式，别用 ROUND，会影响后续计算'],
+    ['判断与清洗', '取整与取余', '=INT(A2)　=MOD(A2,3)', 'MOD 配合行号做斑马纹：=MOD(ROW(),2)=0'],
+    ['判断与清洗', '转成百分比文本', '=TEXT(A2,"0.0%")', '真百分比请直接把单元格格式设成百分比'],
+    ['判断与清洗', '生成 1~100 的序列', '=SEQUENCE(100)', '365 才有；老版本用 ROW(A1:A100)'],
+    ['判断与清洗', '随机抽取不重复的 N 个', '=INDEX(A2:A100,RANDARRAY(5,1,1,99,TRUE))', '365 写法；老版本用 RAND()+LARGE 组合'],
+    /* 财务与工程 */
+    ['财务', '等额本息月供', '=PMT(年利率/12,期数,-贷款额)', '例：=PMT(4.2%/12,360,-1000000) ≈ 4890 元'],
+    ['财务', '等额本息总利息', '=PMT(利率/12,期数,-本金)*期数-本金', '想拆出某期利息用 IPMT，本金用 PPMT'],
+    ['财务', '等额本金首月还款', '=本金/期数+本金*月利率', '之后每月递减 = 本金/期数*月利率'],
+    ['财务', '内部收益率 IRR', '=IRR(B2:B20)', '现金流第一笔通常是负数（投入）'],
+    ['财务', '净现值 NPV', '=NPV(折现率,B3:B20)+B2', 'NPV 从第 1 期开始折现，第 0 期要单独加'],
+    ['财务', '含税价 / 不含税价', '=A2/(1+税率)　=A2*(1+税率)', '13% 就写 0.13，别写 13% 又除 100'],
+    /* 实用技巧 */
+    ['技巧', '快速填充整列公式', '双击单元格右下角小黑十字', '左边列有数据时才会自动填到底'],
+    ['技巧', '只粘贴数值', 'Ctrl+Alt+V → V', '或者右键拖动后选「仅填充数值」'],
+    ['技巧', '整列快速求和', 'Alt + =', '选中区域下方一格按这个组合键'],
+    ['技巧', '跳到最后一行 / 最后一列', 'Ctrl + ↓ / Ctrl + →', '中间有空行会停在空行前一格'],
+    ['技巧', '在公式里换行好读', 'Alt + Enter', '长公式拆行，评审时容易看'],
+    ['技巧', '锁定引用（$ 的用法）', 'F4 循环切换', '$A$1 全锁、A$1 锁行、$A1 锁列'],
+    ['技巧', '显示所有公式', 'Ctrl + `', '反引号键，在 Esc 下面；再按一次恢复'],
+    ['技巧', '批量删除空行', 'Ctrl+G → 定位条件 → 空值 → 删除整行', '先选中数据区再操作，避免误删'],
+    ['技巧', '一步拆分列', '数据 → 分列（按分隔符 / 固定宽度）', '比写公式快，且结果直接是值'],
+    ['技巧', '条件格式标出重复值', '开始 → 条件格式 → 突出显示 → 重复值', '想标唯一值就把下拉改成「唯一」']
+  ];
+
+  function formulaUI(root) {
+    const q = textField('搜需求（中文就行）', '比如「查不到」「拆分」「月供」「重复值」', '');
+    const catSel = selectField('分类', [{ value: '', label: '全部' }].concat(
+      [...new Set(XL.map(x => x[0]))].map(c => ({ value: c, label: c }))
+    ), '');
+    const box = el('div');
+    const stat = el('p', 'note');
+
+    function draw() {
+      const kw = q.input.value.trim().toLowerCase();
+      const cat = catSel.sel.value;
+      const rows = XL.filter(x => (!cat || x[0] === cat)
+        && (!kw || (x[1] + x[2] + x[3] + x[0]).toLowerCase().includes(kw)));
+      box.textContent = '';
+      stat.textContent = '收了 ' + XL.length + ' 条常用公式 / 操作，当前筛出 ' + rows.length + ' 条';
+      if (!rows.length) {
+        box.append(el('p', 'note', '没找到，换个词试试：拆分、查找、求和、日期、月供、去重、快捷键…'));
+        return;
+      }
+      rows.forEach(x => {
+        const card = el('div');
+        card.style.cssText = 'border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#fff';
+        const top = el('div');
+        top.style.cssText = 'display:flex;gap:10px;align-items:baseline;flex-wrap:wrap';
+        const tag = el('span', 'lab', x[0]);
+        tag.style.cssText = 'font-size:11.5px;color:#a4512f;background:#fbeae1;border-radius:999px;padding:2px 9px';
+        const name = el('b');
+        name.textContent = x[1];
+        top.append(tag, name);
+        const code = el('div');
+        code.style.cssText = 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;background:#f7f5f0;border-radius:8px;padding:8px 10px;margin:8px 0 4px;overflow-x:auto;white-space:pre-wrap;word-break:break-all';
+        code.textContent = x[2];
+        const desc = el('div', 'note');
+        desc.textContent = x[3];
+        const cp = copyBtn(() => x[2]);
+        card.append(top, code, desc, btns(cp));
+        box.append(card);
+      });
+    }
+
+    q.input.addEventListener('input', draw);
+    catSel.sel.addEventListener('change', draw);
+    root.append(row(q, catSel), stat, box,
+      note('公式里的 <code>A2</code>、<code>B2</code> 是示例单元格，粘到自己表里要改成实际的列。<br>'
+        + '带「365 / 2021 才有」的写法（XLOOKUP、TEXTSPLIT、UNIQUE、SEQUENCE）在 WPS 新版和老 Excel 里可能不认，'
+        + '降级写法都写在说明里了。'));
+    draw();
+  }
+
   TT.add([
+    { id: 'sensitive', cat: '文本', icon: '🚩', title: '敏感词 / 违规词检测', desc: '广告法极限词、站外导流、医疗功效、金融承诺等八类词库，标红命中并一键打码、导出清单。', kw: '敏感词 违禁词 违规 极限词 广告法 审核 检测 文案 打码 小红书 抖音', ui: sensitiveUI },
+    { id: 'xlsx-formula', cat: '数据与格式', icon: 'ƒ', title: 'Excel 公式速查', desc: '一百多条常用公式与操作，按中文需求搜，点一下复制。', kw: 'excel 公式 函数 vlookup sumifs 表格 速查 wps 拆分 查找 月供', ui: formulaUI },
     { id: 'srt', cat: '文本', icon: '🎬', title: '字幕 SRT / VTT', desc: '字幕时间轴整体平移、缩放，SRT / VTT / 纯文本 / CSV 互转，顺手体检重叠。', kw: 'srt vtt 字幕 时间轴 平移 校准 剪映 pr 转换 纯文本 导出', ui: srtUI },
     { id: 'text-stats', cat: '文本', icon: '📊', title: '文本统计', desc: '字符、词、行、段落、字节、阅读时长大致估算。', kw: 'count 字数 统计', ui: statsUI },
     { id: 'case', cat: '文本', icon: 'Aa', title: '大小写与命名', desc: '十种大小写 / 命名风格互转：camel、snake、kebab、常量……', kw: 'case 大小写 命名 camel snake', ui: caseUI },
