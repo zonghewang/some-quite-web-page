@@ -413,6 +413,332 @@
     run();
   }
 
+  /* ---------- 坐标系互转（54 / 80 / 84 / 2000） ---------- */
+  /* 椭球：a 长半轴，f 扁率倒数 */
+  const ELL = {
+    wgs84:    { name: 'WGS84（GPS）', a: 6378137, rf: 298.257223563 },
+    cgcs2000: { name: 'CGCS2000（2000 国家坐标系）', a: 6378137, rf: 298.257222101 },
+    xian80:   { name: '西安 80', a: 6378140, rf: 298.257 },
+    bj54:     { name: '北京 54', a: 6378245, rf: 298.3 }
+  };
+
+  function ellObj(key) {
+    const e = ELL[key];
+    return { a: e.a, f: 1 / e.rf, name: e.name };
+  }
+
+  /* 高斯-克吕格（横轴墨卡托 k=1），Krüger n 级数，精度毫米级 */
+  function tmParams(e) {
+    const n = e.f / (2 - e.f), n2 = n * n, n3 = n2 * n;
+    const A = e.a / (1 + n) * (1 + n2 / 4 + n2 * n2 / 64 + n2 * n2 * n2 / 256);
+    const al = [n / 2 - 2 * n2 / 3 + 5 * n3 / 16, 13 * n2 / 48 - 3 * n3 / 5, 61 * n3 / 240];
+    const be = [n / 2 - 2 * n2 / 3 + 37 * n3 / 96, n2 / 48 + n3 / 15, 17 * n3 / 480];
+    const de = [2 * n - 2 * n2 / 3 - 2 * n3, 7 * n2 / 3 - 8 * n3 / 5, 56 * n3 / 15];
+    return { n, A, al, be, de };
+  }
+
+  const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+
+  /** 经纬度（度）→ 高斯平面：返回 {x: 北, y: 东+500000} */
+  function tmForward(lat, lon, e, L0, k0) {
+    const { n, A, al } = tmParams(e);
+    k0 = k0 || 1;
+    const phi = lat * D2R, dl = (lon - L0) * D2R;
+    const s = Math.sin(phi), sq = Math.sqrt(n);
+    const t = Math.sinh(Math.atanh(s) - 2 * sq / (1 + n) * Math.atanh(2 * sq / (1 + n) * s));
+    const xi = Math.atan2(t, Math.cos(dl));
+    const eta = Math.atanh(Math.sin(dl) / Math.sqrt(1 + t * t));
+    let xi2 = xi, eta2 = eta;
+    for (let j = 1; j <= 3; j++) {
+      xi2 += al[j - 1] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
+      eta2 += al[j - 1] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
+    }
+    return { x: k0 * A * xi2, y: k0 * A * eta2 + 500000 };
+  }
+
+  /** 高斯平面 → 经纬度（度） */
+  function tmInverse(x, y, e, L0, k0) {
+    const { A, be, de } = tmParams(e);
+    k0 = k0 || 1;
+    const xi = x / (k0 * A), eta = (y - 500000) / (k0 * A);
+    let xi2 = xi, eta2 = eta;
+    for (let j = 1; j <= 3; j++) {
+      xi2 -= be[j - 1] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
+      eta2 -= be[j - 1] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
+    }
+    const chi = Math.asin(Math.sin(xi2) / Math.cosh(eta2));
+    let phi = chi;
+    for (let j = 1; j <= 3; j++) phi += de[j - 1] * Math.sin(2 * j * chi);
+    const lat = phi * R2D;
+    const lon = L0 + Math.atan2(Math.sinh(eta2), Math.cos(xi2)) * R2D;
+    return { lat, lon };
+  }
+
+  /** 大地坐标 → 空间直角坐标 */
+  function geoToEcef(lat, lon, h, e) {
+    const phi = lat * D2R, lam = lon * D2R;
+    const es = e.f * (2 - e.f);
+    const N = e.a / Math.sqrt(1 - es * Math.sin(phi) * Math.sin(phi));
+    return {
+      X: (N + h) * Math.cos(phi) * Math.cos(lam),
+      Y: (N + h) * Math.cos(phi) * Math.sin(lam),
+      Z: (N * (1 - es) + h) * Math.sin(phi)
+    };
+  }
+
+  /** 空间直角坐标 → 大地坐标 */
+  function ecefToGeo(X, Y, Z, e) {
+    const a = e.a, es = e.f * (2 - e.f);
+    const lon = Math.atan2(Y, X);
+    const p = Math.sqrt(X * X + Y * Y);
+    let lat = Math.atan2(Z, p * (1 - es)), h = 0;
+    for (let i = 0; i < 12; i++) {
+      const s = Math.sin(lat);
+      const N = a / Math.sqrt(1 - es * s * s);
+      h = p / Math.cos(lat) - N;
+      const next = Math.atan2(Z, p * (1 - es * N / (N + h)));
+      if (Math.abs(next - lat) < 1e-13) { lat = next; break; }
+      lat = next;
+    }
+    const s2 = Math.sin(lat);
+    const N2 = a / Math.sqrt(1 - es * s2 * s2);
+    h = p / Math.cos(lat) - N2;
+    return { lat: lat * R2D, lon: lon * R2D, h };
+  }
+
+  /** 七参数（位置矢量法，EPSG 9606）：旋转给角秒、尺度给 ppm */
+  function helmert(p, e1, e2, prm, rev) {
+    const { X, Y, Z } = geoToEcef(p.lat, p.lon, p.h || 0, e1);
+    const k = 1 + (rev ? -prm.k : prm.k) * 1e-6;
+    const sec = D2R / 3600;
+    const rx = (rev ? -prm.rx : prm.rx) * sec;
+    const ry = (rev ? -prm.ry : prm.ry) * sec;
+    const rz = (rev ? -prm.rz : prm.rz) * sec;
+    const sgn = rev ? -1 : 1;
+    const X2 = prm.dx * sgn + k * (X - rz * Y + ry * Z);
+    const Y2 = prm.dy * sgn + k * (rz * X + Y - rx * Z);
+    const Z2 = prm.dz * sgn + k * (-ry * X + rx * Y + Z);
+    return ecefToGeo(X2, Y2, Z2, e2);
+  }
+
+  function fmtAngle(v) {
+    return v.toFixed(9).replace(/0+$/, '').replace(/\.$/, '');
+  }
+  function toDMS(v) {
+    const sign = v < 0 ? '-' : '';
+    let a = Math.abs(v);
+    let d = Math.floor(a);
+    let m = Math.floor((a - d) * 60);
+    let s = ((a - d) * 60 - m) * 60;
+    if (s >= 59.99995) { s = 0; m += 1; }
+    if (m >= 60) { m = 0; d += 1; }
+    return sign + d + '°' + String(m).padStart(2, '0') + '′' + s.toFixed(3).padStart(6, '0') + '″';
+  }
+
+  function zoneOf(lon, kind) {
+    return kind === '6' ? Math.floor(lon / 6) + 1 : Math.round(lon / 3);
+  }
+  function cmOf(zone, kind) {
+    return kind === '6' ? zone * 6 - 3 : zone * 3;
+  }
+
+  function coordUI(root) {
+    const srcSel = selectField('源坐标系', Object.keys(ELL).map(k => ({ value: k, label: ELL[k].name })), 'wgs84');
+    const dstSel = selectField('目标坐标系', Object.keys(ELL).map(k => ({ value: k, label: ELL[k].name })), 'cgcs2000');
+    const inKind = selectField('源坐标类型', [
+      { value: 'dd', label: '经纬度（十进制度）' },
+      { value: 'dms', label: '经纬度（度分秒）' },
+      { value: 'xy', label: '高斯平面坐标（米）' }
+    ], 'dd');
+    const outKind = selectField('输出成', [
+      { value: 'dd', label: '经纬度（十进制度）' },
+      { value: 'dms', label: '经纬度（度分秒）' },
+      { value: 'xy', label: '高斯平面坐标（米）' }
+    ], 'xy');
+
+    const bandSel = selectField('分带', [
+      { value: '3', label: '3 度带' },
+      { value: '6', label: '6 度带' },
+      { value: '0', label: '自定义中央子午线' }
+    ], '3');
+    const cmIn = textField('中央子午线（留空按分带和点自动推）', '比如 117', '', 'number');
+    const zoneOut = selectField('输出 Y 是否带带号', [
+      { value: '0', label: '不带（6 位，如 39712345.6）' },
+      { value: '1', label: '带带号（8 位，如 3939712345.6）' }
+    ], '0');
+    const zoneIn = selectField('输入 Y 是否已带带号', [
+      { value: '0', label: '不带带号' },
+      { value: '1', label: '已带带号（自动去掉）' }
+    ], '0');
+
+    const datumSel = selectField('基准转换（54/80 与 84/2000 之间必须要有当地参数）', [
+      { value: 'none', label: '不做（只换椭球与投影，点位不动）' },
+      { value: '3', label: '三参数（dx dy dz，米）' },
+      { value: '7', label: '七参数（dx dy dz + rx ry rz 秒 + 尺度 ppm）' }
+    ], 'none');
+    const p = {};
+    ['dx', 'dy', 'dz', 'rx', 'ry', 'rz', 'k'].forEach(k => {
+      p[k] = textField({ dx: 'dx（米）', dy: 'dy（米）', dz: 'dz（米）', rx: 'rx（角秒）', ry: 'ry（角秒）', rz: 'rz（角秒）', k: '尺度（ppm）' }[k], '0', '0', 'number');
+    });
+    const pRow1 = row(p.dx, p.dy, p.dz);
+    const pRow2 = row(p.rx, p.ry, p.rz, p.k);
+    pRow1.style.display = pRow2.style.display = 'none';
+
+    const orderSel = selectField('输入顺序', [
+      { value: 'lonlat', label: '经度 / X 在前（习惯写法）' },
+      { value: 'latlon', label: '纬度 在前' }
+    ], 'lonlat');
+
+    const inp = area('批量坐标（一行一个点；可带点名，用逗号/制表符/空格分开）', 'P1,116.391,39.907', 8);
+    inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3, 116.391 39.907';
+    const out = outArea('转换结果', 8);
+    const info = el('div');
+
+    function params() {
+      const mode = datumSel.sel.value;
+      const g = k => parseFloat(p[k].input.value) || 0;
+      return { mode, dx: g('dx'), dy: g('dy'), dz: g('dz'), rx: g('rx'), ry: g('ry'), rz: g('rz'), k: g('k') };
+    }
+
+    function splitLine(line) {
+      const t = line.trim();
+      if (!t) return null;
+      let name = '', rest = t;
+      const m = t.match(/^([A-Za-z\u4e00-\u9fa5_][\w\-\u4e00-\u9fa5]*)\s*[,，;\t]\s*(.+)$/);
+      if (m) { name = m[1]; rest = m[2]; }
+      let nums = [];
+      if (inKind.sel.value === 'dms') {
+        const re = /(-?\d+(?:\.\d+)?)\s*[°度:：]\s*(\d+(?:\.\d+)?)?\s*[′'分:：]?\s*(\d+(?:\.\d+)?)?\s*[″"秒]?\s*([NSEWnsew])?|(-?\d+(?:\.\d+)?)/g;
+        let mm;
+        while ((mm = re.exec(rest))) {
+          if (mm[5] != null) { nums.push(parseFloat(mm[5])); continue; }
+          let v = Math.abs(parseFloat(mm[1])) + (parseFloat(mm[2]) || 0) / 60 + (parseFloat(mm[3]) || 0) / 3600;
+          if (parseFloat(mm[1]) < 0 || (mm[4] && /[SWsw]/.test(mm[4]))) v = -v;
+          nums.push(v);
+        }
+      } else {
+        nums = rest.replace(/[，;；]/g, ',').replace(/[\t,]/g, ' ').trim().split(/\s+/).map(parseFloat);
+      }
+      if (!name) name = 'P' + (splitLine.n = (splitLine.n || 0) + 1);
+      return { name, nums };
+    }
+
+    function run() {
+      splitLine.n = 0;
+      const eS = ellObj(srcSel.sel.value), eD = ellObj(dstSel.sel.value);
+      const prm = params();
+      const lines = inp.ta.value.split(/\r?\n/);
+      const res = [];
+      let ok = 0, bad = 0;
+      lines.forEach((line, idx) => {
+        if (!line.trim()) return;
+        try {
+          const rec = splitLine(line);
+          if (!rec) return;
+          if (rec.nums.length < 2 || rec.nums.some(n => !isFinite(n))) throw new Error('这一行读不到两个数');
+          let lat, lon;
+          if (inKind.sel.value === 'xy') {
+            let x = rec.nums[0], y = rec.nums[1];
+            if (orderSel.sel.value === 'latlon') { const t = x; x = y; y = t; }
+            let zone = null;
+            if (Math.abs(y) > 1e6) {
+              zone = Math.floor(Math.abs(y) / 1e6);
+              if (zoneIn.sel.value === '1') y -= Math.sign(y) * zone * 1e6;
+            }
+            const L0 = cmFor(zone);
+            const g = tmInverse(x, y, eS, L0, 1);
+            lat = g.lat; lon = g.lon;
+          } else {
+            const a = rec.nums[0], b = rec.nums[1];
+            lon = orderSel.sel.value === 'lonlat' ? a : b;
+            lat = orderSel.sel.value === 'lonlat' ? b : a;
+          }
+          let g2 = { lat, lon, h: 0 };
+          if (prm.mode !== 'none') g2 = helmert(g2, eS, eD, prm, false);
+          else if (srcSel.sel.value !== dstSel.sel.value) {
+            /* 只换椭球：经纬度数值不变，相当于只换投影面 */
+            g2 = { lat, lon, h: 0 };
+          }
+          let text;
+          if (outKind.sel.value === 'xy') {
+            const L0 = cmFor(null, g2.lon);
+            const f = tmForward(g2.lat, g2.lon, eD, L0, 1);
+            let yy = f.y;
+            if (zoneOut.sel.value === '1') yy = zoneOf(g2.lon, bandSel.sel.value === '6' ? '6' : '3') * 1e6 + yy;
+            text = f.x.toFixed(3) + '\t' + yy.toFixed(3);
+          } else if (outKind.sel.value === 'dms') {
+            text = toDMS(g2.lon) + 'E\t' + toDMS(g2.lat) + 'N';
+          } else {
+            text = fmtAngle(g2.lon) + '\t' + fmtAngle(g2.lat);
+          }
+          res.push(rec.name + '\t' + text);
+          ok++;
+        } catch (err) {
+          res.push('! 第 ' + (idx + 1) + ' 行：' + (err && err.message ? err.message : err));
+          bad++;
+        }
+      });
+      out.ta.value = res.join('\n');
+      info.textContent = '';
+      info.append(note('共 ' + (ok + bad) + ' 行：成功 ' + ok + '，失败 ' + bad + '。'
+        + (prm.mode === 'none' && srcSel.sel.value !== dstSel.sel.value
+          ? '<br>当前<b>没做基准转换</b>：只按各自椭球换投影/经纬度，54、80 的点位不会真正搬到 84/2000 上（差几十到一百多米）。要真实互转，请填当地的七参数。'
+          : '')));
+    }
+
+    /* 中央子午线：手填优先；否则按带号（或输入点的经度）自动推 */
+    function cmFor(zone, lon) {
+      const custom = parseFloat(cmIn.input.value);
+      if (isFinite(custom)) return custom;
+      const band = bandSel.sel.value;
+      if (band === '0') throw new Error('选了自定义中央子午线，记得填数值');
+      if (zone != null && isFinite(zone)) return cmOf(zone, band);
+      if (lon != null && isFinite(lon)) return cmOf(zoneOf(lon, band), band);
+      throw new Error('平面坐标没带带号，请手动填中央子午线');
+    }
+
+    function sync() {
+      const m = datumSel.sel.value;
+      pRow1.style.display = m === 'none' ? 'none' : '';
+      pRow2.style.display = m === '7' ? '' : 'none';
+      const isXY = inKind.sel.value === 'xy' || outKind.sel.value === 'xy';
+      bandSel.sel.parentElement.style.display = isXY ? '' : 'none';
+      cmIn.parentElement.style.display = isXY ? '' : 'none';
+      zoneOut.sel.parentElement.style.display = outKind.sel.value === 'xy' ? '' : 'none';
+      zoneIn.sel.parentElement.style.display = inKind.sel.value === 'xy' ? '' : 'none';
+      orderSel.sel.parentElement.style.display = '';
+    }
+
+    function fillSample() {
+      if (inKind.sel.value === 'dms') inp.ta.value = 'P1,116°23′27.6″E,39°54′25.2″N\nP2,116°24′15.5″E,39°54′54.4″N';
+      else if (inKind.sel.value === 'xy') {
+        const f = tmForward(39.907, 116.391, ellObj(srcSel.sel.value), cmOf(zoneOf(116.391, bandSel.sel.value === '6' ? '6' : '3'), bandSel.sel.value === '6' ? '6' : '3'), 1);
+        inp.ta.value = 'P1,' + f.x.toFixed(3) + ',' + f.y.toFixed(3) + '\nP2,' + f.x.toFixed(3) + ',' + (f.y + 1200).toFixed(3);
+      } else inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3, 116.391 39.907';
+      run();
+    }
+
+    [srcSel.sel, dstSel.sel, inKind.sel, outKind.sel, bandSel.sel, zoneIn.sel, zoneOut.sel, datumSel.sel, orderSel.sel]
+      .forEach(s2 => s2.addEventListener('change', () => { sync(); run(); }));
+    [cmIn.input, p.dx.input, p.dy.input, p.dz.input, p.rx.input, p.ry.input, p.rz.input, p.k.input]
+      .forEach(i => i.addEventListener('input', run));
+    inp.ta.addEventListener('input', run);
+
+    root.append(
+      row(srcSel, dstSel), row(inKind, outKind), row(bandSel, cmIn, orderSel),
+      row(zoneIn, zoneOut, datumSel), pRow1, pRow2,
+      btns(btn('批量转换', run, 'primary'), btn('填示例', fillSample, 'ghost'),
+        copyBtn(() => out.ta.value),
+        btn('下载 CSV', () => TT.download('坐标转换.csv', out.ta.value.replace(/\t/g, ','), 'text/csv;charset=utf-8'), 'ghost')),
+      row(inp), out, info,
+      note('说明：<b>84 与 2000</b> 只差厘米级，可当同一套用；<b>54、80</b> 是不同椭球（克拉索夫斯基 / IAG75），要真正和 84/2000 对齐必须用当地七参数（向测绘部门要，一般一个市县一套），'
+        + '本工具默认不编参数、也不假装能算。<br>旋转符号按 EPSG 位置矢量法（Position Vector），跟大多数测绘软件一致；若你的参数是坐标框架法，把 rx ry rz 三个符号反过来填。'
+        + '<br>高斯投影按 k=1、Y 含 500 km 假东；3 度带中央子午线 = 3×带号，6 度带 = 6×带号−3。')
+    );
+    sync();
+    run();
+  }
+
   /* ---------- 规模核算 ---------- */
   /* 设计规模（每天/每月/每年多少）→ 日/月/年三档总量，吨与万立两套单位体系 */
   const CAP_KINDS = {
@@ -713,6 +1039,12 @@
       desc: '填原值和结果值，直接出缩放/扩大多少倍、百分之多少、比例写法，面积体积还能折算回线性尺寸。',
       kw: 'ratio 比例 反算 缩放 扩大 缩小 百分比 倍数 变化率 原值 结果 增长 下降 面积 体积 线性',
       ui: ratioUI
+    },
+    {
+      id: 'coord', cat: '数值与单位', icon: '🌐', title: '坐标系互转',
+      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 批量互转，经纬度与高斯平面坐标双向，支持三参数、七参数。',
+      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线',
+      ui: coordUI
     },
     {
       id: 'base', cat: '数值与单位', icon: '🔢', title: '进制转换',
