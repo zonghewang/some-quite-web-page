@@ -6,10 +6,12 @@
 <title>小网页集 · 有些网页，纯粹为了好玩</title>
 <meta name="description" content="一些纯前端的小网页：测试、礼物、整蛊和小工具，打开就能玩。">
 <meta name="theme-color" content="#fbf8f3">
-<link rel="icon" href="%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='51.5' r='43.5' fill='%23d0664f'/%3E%3Ccircle cx='38.2' cy='45.4' r='4.8' fill='%23fbf8f3'/%3E%3Cpath d='M55.4 44.2q6.2 7.4 12.6 0' stroke='%23fbf8f3' stroke-width='4.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M33.2 53.4q16.8 16.2 33.6 0' stroke='%23fbf8f3' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/pwa/icon-32.png?v=smile1">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/pwa/icon-16.png?v=smile1">
+<link rel="shortcut icon" href="assets/pwa/icon-32.png?v=smile1">
 <link rel="preload" as="fetch" href="sites.min.json?v=36f3e110" crossorigin="anonymous">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="assets/pwa/icon-180.png">
+<link rel="apple-touch-icon" href="assets/pwa/icon-180.png?v=smile1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="小网页集">
@@ -84,10 +86,12 @@
   }
   .brand{ display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; }
   .brand .dot{
-    width: 22px; height: 22px; border-radius: 50%;
-    background: var(--ink); display: grid; place-items: center; flex: none;
+    width: 26px; height: 26px; display: grid; place-items: center; flex: none;
   }
-  .brand .dot::after{ content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bg); }
+  .brand .dot svg{ width: 26px; height: 26px; display: block; }
+  /* 旧的黑点标识已弃用，留个记录：
+     .brand .dot{ width:22px; height:22px; border-radius:50%; background:var(--ink); }
+     .brand .dot::after{ content:""; width:7px; height:7px; border-radius:50%; background:var(--bg); } */
   .brand .txt{ display: block; font-size: 15px; line-height: 1.2; }
   .brand .sub{ display: block; font-size: 10.5px; color: var(--ink-3); font-weight: 500; letter-spacing: .1em; text-transform: uppercase; line-height: 1.4; }
   .nav-right{ display: flex; align-items: center; gap: 8px; }
@@ -359,7 +363,7 @@
 <header class="site" id="siteHeader">
   <div class="wrap nav">
     <a class="brand" href="./">
-      <span class="dot"></span>
+      <span class="dot"><svg viewBox='0 0 100 100' aria-hidden='true'><circle cx='50' cy='51.5' r='43.5' fill='#d0664f'/><circle cx='38.2' cy='45.4' r='4.8' fill='#fbf8f3'/><path d='M55.4 44.2q6.2 7.4 12.6 0' stroke='#fbf8f3' stroke-width='4.4' fill='none' stroke-linecap='round'/><path d='M33.2 53.4q16.8 16.2 33.6 0' stroke='#fbf8f3' stroke-width='5' fill='none' stroke-linecap='round'/></svg></span>
       <span>
         <span class="txt" id="brandName">小网页集</span>
         <span class="sub" id="brandSub">some quite web page</span>

@@ -145,6 +145,7 @@ def draw(size, mode='clear'):
 
 
 FAVICON = (
+    "data:image/svg+xml,"
     "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E"
     "%3Ccircle cx='50' cy='51.5' r='43.5' fill='%23d0664f'/%3E"
     "%3Ccircle cx='38.2' cy='45.4' r='4.8' fill='%23fbf8f3'/%3E"
