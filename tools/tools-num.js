@@ -422,6 +422,75 @@
     bj54:     { name: '北京 54', a: 6378245, rf: 298.3 }
   };
 
+  /* 火星（GCJ-02）与百度（BD-09）：国家规定的偏移算法，只在 WGS84 上定义 */
+  const GCJ = (function () {
+    const PI = Math.PI, A = 6378245.0, EE = 0.00669342162296594323;
+    function outOfChina(lat, lon) {
+      return !(lon > 73.66 && lon < 135.05 && lat > 3.86 && lat < 53.55);
+    }
+    function tLat(x, y) {
+      let r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+      r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3;
+      r += (20 * Math.sin(y * PI) + 40 * Math.sin(y / 3 * PI)) * 2 / 3;
+      r += (160 * Math.sin(y / 12 * PI) + 320 * Math.sin(y * PI / 30)) * 2 / 3;
+      return r;
+    }
+    function tLon(x, y) {
+      let r = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+      r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3;
+      r += (20 * Math.sin(x * PI) + 40 * Math.sin(x / 3 * PI)) * 2 / 3;
+      r += (150 * Math.sin(x / 12 * PI) + 300 * Math.sin(x / 30 * PI)) * 2 / 3;
+      return r;
+    }
+    function wgs2gcj(lat, lon) {
+      if (outOfChina(lat, lon)) return { lat, lon };
+      let dLat = tLat(lon - 105, lat - 35), dLon = tLon(lon - 105, lat - 35);
+      const rad = lat / 180 * PI;
+      let magic = Math.sin(rad);
+      magic = 1 - EE * magic * magic;
+      const sq = Math.sqrt(magic);
+      dLat = (dLat * 180) / ((A * (1 - EE)) / (magic * sq) * PI);
+      dLon = (dLon * 180) / (A / sq * Math.cos(rad) * PI);
+      return { lat: lat + dLat, lon: lon + dLon };
+    }
+    /* 反算迭代逼近，收敛到 1e-10 度以内 */
+    function gcj2wgs(lat, lon) {
+      if (outOfChina(lat, lon)) return { lat, lon };
+      let wLat = lat, wLon = lon;
+      for (let i = 0; i < 20; i++) {
+        const g = wgs2gcj(wLat, wLon);
+        const dLat = g.lat - lat, dLon = g.lon - lon;
+        wLat -= dLat; wLon -= dLon;
+        if (Math.abs(dLat) < 1e-11 && Math.abs(dLon) < 1e-11) break;
+      }
+      return { lat: wLat, lon: wLon };
+    }
+    return { wgs2gcj, gcj2wgs, tLat, tLon, outOfChina };
+  })();
+
+  const XPI = Math.PI * 3000 / 180;
+  function gcj2bd(lat, lon) {
+    const z = Math.sqrt(lon * lon + lat * lat) + 0.00002 * Math.sin(lat * XPI);
+    const t = Math.atan2(lat, lon) + 0.000003 * Math.cos(lon * XPI);
+    return { lat: z * Math.sin(t) + 0.006, lon: z * Math.cos(t) + 0.0065 };
+  }
+  function bd2gcj(lat, lon) {
+    const x = lon - 0.0065, y = lat - 0.006;
+    const z = Math.sqrt(x * x + y * y) - 0.00002 * Math.sin(y * XPI);
+    const t = Math.atan2(y, x) - 0.000003 * Math.cos(x * XPI);
+    return { lat: z * Math.sin(t), lon: z * Math.cos(t) };
+  }
+
+  /* 可选坐标系：四个椭球系 + 两个加偏系 */
+  const SYS = {
+    wgs84:    { label: 'WGS84（GPS）', kind: 'ell' },
+    cgcs2000: { label: 'CGCS2000（2000 国家坐标系）', kind: 'ell' },
+    xian80:   { label: '西安 80', kind: 'ell' },
+    bj54:     { label: '北京 54', kind: 'ell' },
+    gcj02:    { label: 'GCJ-02 火星（高德 / 腾讯 / 谷歌中国）', kind: 'gcj' },
+    bd09:     { label: 'BD-09 百度', kind: 'bd' }
+  };
+
   function ellObj(key) {
     const e = ELL[key];
     return { a: e.a, f: 1 / e.rf, name: e.name };
@@ -543,8 +612,8 @@
   }
 
   function coordUI(root) {
-    const srcSel = selectField('源坐标系', Object.keys(ELL).map(k => ({ value: k, label: ELL[k].name })), 'wgs84');
-    const dstSel = selectField('目标坐标系', Object.keys(ELL).map(k => ({ value: k, label: ELL[k].name })), 'cgcs2000');
+    const srcSel = selectField('源坐标系', Object.keys(SYS).map(k => ({ value: k, label: SYS[k].label })), 'wgs84');
+    const dstSel = selectField('目标坐标系', Object.keys(SYS).map(k => ({ value: k, label: SYS[k].label })), 'gcj02');
     const inKind = selectField('源坐标类型', [
       { value: 'dd', label: '经纬度（十进制度）' },
       { value: 'dms', label: '经纬度（度分秒）' },
@@ -554,7 +623,7 @@
       { value: 'dd', label: '经纬度（十进制度）' },
       { value: 'dms', label: '经纬度（度分秒）' },
       { value: 'xy', label: '高斯平面坐标（米）' }
-    ], 'xy');
+    ], 'dd');
 
     const bandSel = selectField('分带', [
       { value: '3', label: '3 度带' },
@@ -625,7 +694,12 @@
 
     function run() {
       splitLine.n = 0;
-      const eS = ellObj(srcSel.sel.value), eD = ellObj(dstSel.sel.value);
+      const srcKey = srcSel.sel.value, dstKey = dstSel.sel.value;
+      const kindOf = k => SYS[k].kind;
+      const isEll = k => kindOf(k) === 'ell';
+      const isLegacy = k => k === 'xian80' || k === 'bj54';
+      const eS = isEll(srcKey) ? ellObj(srcKey) : null;
+      const eD = isEll(dstKey) ? ellObj(dstKey) : null;
       const prm = params();
       const lines = inp.ta.value.split(/\r?\n/);
       const res = [];
@@ -638,6 +712,7 @@
           if (rec.nums.length < 2 || rec.nums.some(n => !isFinite(n))) throw new Error('这一行读不到两个数');
           let lat, lon;
           if (inKind.sel.value === 'xy') {
+            if (!eS) throw new Error('火星 / 百度坐标请用经纬度输入（它们没有自己的投影）');
             let x = rec.nums[0], y = rec.nums[1];
             if (orderSel.sel.value === 'latlon') { const t = x; x = y; y = t; }
             let zone = null;
@@ -653,14 +728,37 @@
             lon = orderSel.sel.value === 'lonlat' ? a : b;
             lat = orderSel.sel.value === 'lonlat' ? b : a;
           }
+          /* 统一成 WGS84 经纬度再往外输出：火星/百度只在这条链上定义 */
           let g2 = { lat, lon, h: 0 };
-          if (prm.mode !== 'none') g2 = helmert(g2, eS, eD, prm, false);
-          else if (srcSel.sel.value !== dstSel.sel.value) {
-            /* 只换椭球：经纬度数值不变，相当于只换投影面 */
-            g2 = { lat, lon, h: 0 };
+          if (!isEll(srcKey)) {
+            /* 火星 / 百度 → WGS84 */
+            const w = srcKey === 'gcj02' ? GCJ.gcj2wgs(lat, lon)
+              : (() => { const t = bd2gcj(lat, lon); return GCJ.gcj2wgs(t.lat, t.lon); })();
+            g2 = { lat: w.lat, lon: w.lon, h: 0 };
+            if (isLegacy(dstKey)) {
+              if (prm.mode === 'none') throw new Error('火星/百度 转 54/80 要先经 WGS84 做基准转换，请在下面填三/七参数');
+              g2 = helmert(g2, ellObj('wgs84'), eD, prm, true);
+            }
+          } else if (!isEll(dstKey)) {
+            /* 椭球系 → 火星 / 百度 */
+            if (isLegacy(srcKey)) {
+              if (prm.mode === 'none') throw new Error('从 54/80 转火星/百度必须先做基准转换，请在下面填三参数或七参数');
+              g2 = helmert(g2, eS, ellObj('wgs84'), prm, false);
+            }
+          } else if (prm.mode !== 'none' && (isLegacy(srcKey) || isLegacy(dstKey))) {
+            g2 = helmert(g2, eS, eD, prm, false);
+          }
+
+          if (!isEll(dstKey)) {
+            if (dstKey === 'gcj02') g2 = Object.assign({ h: 0 }, GCJ.wgs2gcj(g2.lat, g2.lon));
+            else {
+              const t = GCJ.wgs2gcj(g2.lat, g2.lon);
+              g2 = Object.assign({ h: 0 }, gcj2bd(t.lat, t.lon));
+            }
           }
           let text;
           if (outKind.sel.value === 'xy') {
+            if (!eD) throw new Error('火星 / 百度坐标只能输出经纬度（没有自己的投影带）');
             const L0 = cmFor(null, g2.lon);
             const f = tmForward(g2.lat, g2.lon, eD, L0, 1);
             let yy = f.y;
@@ -712,7 +810,9 @@
     function fillSample() {
       if (inKind.sel.value === 'dms') inp.ta.value = 'P1,116°23′27.6″E,39°54′25.2″N\nP2,116°24′15.5″E,39°54′54.4″N';
       else if (inKind.sel.value === 'xy') {
-        const f = tmForward(39.907, 116.391, ellObj(srcSel.sel.value), cmOf(zoneOf(116.391, bandSel.sel.value === '6' ? '6' : '3'), bandSel.sel.value === '6' ? '6' : '3'), 1);
+        const eSrc = SYS[srcSel.sel.value].kind === 'ell' ? ellObj(srcSel.sel.value) : ellObj('wgs84');
+        const band = bandSel.sel.value === '6' ? '6' : '3';
+        const f = tmForward(39.907, 116.391, eSrc, cmOf(zoneOf(116.391, band), band), 1);
         inp.ta.value = 'P1,' + f.x.toFixed(3) + ',' + f.y.toFixed(3) + '\nP2,' + f.x.toFixed(3) + ',' + (f.y + 1200).toFixed(3);
       } else inp.ta.value = 'P1,116.391,39.907\nP2,116.4043,39.9151\nP3, 116.391 39.907';
       run();
@@ -733,7 +833,9 @@
       row(inp), out, info,
       note('说明：<b>84 与 2000</b> 只差厘米级，可当同一套用；<b>54、80</b> 是不同椭球（克拉索夫斯基 / IAG75），要真正和 84/2000 对齐必须用当地七参数（向测绘部门要，一般一个市县一套），'
         + '本工具默认不编参数、也不假装能算。<br>旋转符号按 EPSG 位置矢量法（Position Vector），跟大多数测绘软件一致；若你的参数是坐标框架法，把 rx ry rz 三个符号反过来填。'
-        + '<br>高斯投影按 k=1、Y 含 500 km 假东；3 度带中央子午线 = 3×带号，6 度带 = 6×带号−3。')
+        + '<br>高斯投影按 k=1、Y 含 500 km 假东；3 度带中央子午线 = 3×带号，6 度带 = 6×带号−3。'
+        + '<br><b>火星 GCJ-02</b>（高德、腾讯、谷歌中国）和 <b>百度 BD-09</b> 是在 WGS84 上加偏的国标算法，只认经纬度；'
+        + '反算（火星/百度 → WGS84）用迭代逼近，误差 1e-10 度以内。它们不能和 54/80 直接互转，请经 WGS84 分两步。')
     );
     sync();
     run();
@@ -1042,8 +1144,8 @@
     },
     {
       id: 'coord', cat: '数值与单位', icon: '🌐', title: '坐标系互转',
-      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 批量互转，经纬度与高斯平面坐标双向，支持三参数、七参数。',
-      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线',
+      desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面坐标双向，支持三参数、七参数。',
+      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线',
       ui: coordUI
     },
     {
