@@ -3625,6 +3625,7 @@
       box.style.padding = kind === 'bad' ? '14px' : '0';
       box.style.border = kind === 'bad' ? '1.5px solid var(--line)' : 'none';
       box.style.borderRadius = '12px';
+      box.style.textAlign = 'left';
       box.innerHTML = msg;
       info.append(box);
     }
