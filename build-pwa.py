@@ -5,14 +5,10 @@
 用法（在 web-page 根目录）：
     python3 build-pwa.py
 
-图形：深墨色圆角方底 + 2×2 四块小方砖（米白 ×3，陶土红 ×1 且微微翘起）
-—— 对应「一堆小页面收在一起」的意思，16px 下也看得出是四块。
-
-输出到 assets/pwa/：
-    16 32 48 128   浏览器标签 / 扩展 / 地址栏
-    180            iOS 主屏
-    192 512        PWA 标准图标
-    maskable-512   安卓自适应（满幅底，主体收进安全区）
+图形：一张眨眼笑脸（陶土红圆脸 + 米白五官），背景透明、不铺底色。
+    16 32 48 128 192 512  透明底
+    180                   iOS 主屏：米白圆角底（旧版 iOS 会把透明当黑，给一层米白更稳）
+    maskable-512          安卓自适应：满幅陶土红底（系统要求不透明），脸收在安全区
 """
 import math
 import os
@@ -22,7 +18,6 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'assets', 'pwa')
 
-INK = (0x1b, 0x19, 0x17)
 CREAM = (0xfb, 0xf8, 0xf3)
 ACCENT = (0xd0, 0x66, 0x4f)
 
@@ -46,7 +41,6 @@ def png_write(path, size, px):
 
 
 def in_round_rect(px, py, x, y, w, h, r):
-    """点是否落在圆角矩形内（x/y 为左上角）"""
     if px < x or px > x + w or py < y or py > y + h:
         return False
     cx = min(max(px, x + r), x + w - r)
@@ -54,57 +48,81 @@ def in_round_rect(px, py, x, y, w, h, r):
     return (px - cx) ** 2 + (py - cy) ** 2 <= r * r
 
 
-def draw(size, rounded=True, inset=1.0):
+def in_arc(px, py, cx, cy, r, w, a1, a2):
+    """圆弧描边：半径 r、线宽 w、角度区间 [a1,a2]（角度制，y 轴向下），两端补圆头"""
+    dx, dy = px - cx, py - cy
+    d = math.hypot(dx, dy)
+    if abs(d - r) > w / 2:
+        for a in (a1, a2):
+            ex = cx + r * math.cos(math.radians(a))
+            ey = cy + r * math.sin(math.radians(a))
+            if math.hypot(px - ex, py - ey) <= w / 2:
+                return True
+        return False
+    ang = math.degrees(math.atan2(dy, dx)) % 360
+    lo, hi = a1 % 360, a2 % 360
+    return (lo <= ang <= hi) if lo <= hi else (ang >= lo or ang <= hi)
+
+
+def draw(size, mode='clear'):
+    """mode: clear 透明底 / cream 米白圆角底 / accent 满幅陶土底"""
     ss = 4
     n = size * ss
     px = bytearray(n * n * 4)
 
-    bg_r = n * 0.225 if rounded else 0
+    k = 0.78 if mode == 'accent' else 1.0      # maskable 把脸收进安全区
+    fc_x, fc_y, fr = 0.5 * n, 0.515 * n, 0.435 * n * k
 
-    # 小尺寸（标签页 / 扩展 16-32px）单独调参：缝更宽、不歪，否则会糊成一团
-    small = size <= 32
-    content = 0.66 if small else 0.70
-    gap_ratio = 0.16 if small else 0.082
+    tiny = size <= 32                           # 小尺寸去掉零星点缀
+    micro = size <= 20                          # 16px 上眨眼弧会糊，改成两只圆眼
+    eye_dx, eye_dy = (0.118, 0.066) if not tiny else (0.128, 0.072)
+    eye_r = 0.048 * n * k
 
-    # 内容整体缩放：maskable 要把主体收进中间安全区
-    pad = n * (0.5 - content / 2 * inset)       # 内容占中间约 7 成，边缘留呼吸
-    gap = n * gap_ratio * inset
-    cell = (n - 2 * pad - gap) / 2
-    tile_r = cell * (0.34 if small else 0.30)
-    tilt = 0 if small else math.radians(-9)     # 红砖微微翘起，显得随意一点
-    cos_t, sin_t = math.cos(tilt), math.sin(tilt)
+    wink_cx = (0.5 + eye_dx) * n
+    wink_cy = fc_y - eye_dy * n
+    wink_r, wink_w = 0.062 * n * k, 0.044 * n * k
 
-    tiles = [
-        (pad, pad, None),
-        (pad + cell + gap, pad, None),
-        (pad, pad + cell + gap, None),
-        (pad + cell + gap, pad + cell + gap, ACCENT),
-    ]
+    smile_cy = fc_y + 0.048 * n
+    smile_r, smile_w = 0.180 * n * k, 0.050 * n * k
+
+    # 小星只在大尺寸、且不铺满底的时候出现，免得跟脸粘在一起或被圆形遮罩切掉
+    star_on = size >= 96 and mode != 'accent'
+    star_x, star_y, star_r = 0.885 * n, 0.132 * n, 0.050 * n
+    star2_x, star2_y, star2_r = 0.145 * n, 0.868 * n, 0.032 * n
 
     for y in range(n):
         for x in range(n):
             cx, cy = x + 0.5, y + 0.5
             i = (y * n + x) * 4
-            if not in_round_rect(cx, cy, 0, 0, n, n, bg_r):
-                continue
-            px[i], px[i + 1], px[i + 2], px[i + 3] = INK[0], INK[1], INK[2], 255
 
-            for tx, ty, fill in tiles:
-                if fill is None:
-                    hit = in_round_rect(cx, cy, tx, ty, cell, cell, tile_r)
-                else:
-                    # 旋转判定：把点转到矩形的本地坐标
-                    mx, my = tx + cell / 2, ty + cell / 2
-                    dx, dy = cx - mx, cy - my
-                    lx = dx * cos_t - dy * sin_t + cell / 2
-                    ly = dx * sin_t + dy * cos_t + cell / 2
-                    hit = in_round_rect(lx, ly, 0, 0, cell, cell, tile_r)
-                if hit:
-                    col = fill or CREAM
-                    px[i], px[i + 1], px[i + 2], px[i + 3] = col[0], col[1], col[2], 255
-                    break
+            if mode == 'cream':
+                if in_round_rect(cx, cy, 0, 0, n, n, n * 0.225):
+                    px[i], px[i + 1], px[i + 2], px[i + 3] = CREAM[0], CREAM[1], CREAM[2], 255
+            elif mode == 'accent':
+                px[i], px[i + 1], px[i + 2], px[i + 3] = ACCENT[0], ACCENT[1], ACCENT[2], 255
 
-    # 下采样（抗锯齿）
+            if math.hypot(cx - fc_x, cy - fc_y) <= fr:
+                px[i], px[i + 1], px[i + 2], px[i + 3] = ACCENT[0], ACCENT[1], ACCENT[2], 255
+                # 左眼：圆点
+                if math.hypot(cx - (fc_x - eye_dx * n * k), cy - (fc_y - eye_dy * n)) <= eye_r:
+                    px[i], px[i + 1], px[i + 2], px[i + 3] = CREAM[0], CREAM[1], CREAM[2], 255
+                # 右眼：闭着的笑眼（下弯弧）；16px 这种尺寸用圆点代替，才看得清
+                if micro:
+                    if math.hypot(cx - (fc_x + eye_dx * n * k), cy - (fc_y - eye_dy * n)) <= eye_r:
+                        px[i], px[i + 1], px[i + 2], px[i + 3] = CREAM[0], CREAM[1], CREAM[2], 255
+                elif in_arc(cx, cy, wink_cx, wink_cy, wink_r, wink_w, 15, 165):
+                    px[i], px[i + 1], px[i + 2], px[i + 3] = CREAM[0], CREAM[1], CREAM[2], 255
+                # 嘴：微笑弧
+                if in_arc(cx, cy, 0.5 * n, smile_cy, smile_r, smile_w, 26, 154):
+                    px[i], px[i + 1], px[i + 2], px[i + 3] = CREAM[0], CREAM[1], CREAM[2], 255
+
+            # 右上角小星（只在大尺寸出现）
+            if star_on:
+                if abs(cx - star_x) + abs(cy - star_y) <= star_r - star_r * 0.32:
+                    px[i], px[i + 1], px[i + 2], px[i + 3] = ACCENT[0], ACCENT[1], ACCENT[2], 255
+                elif abs(cx - star2_x) + abs(cy - star2_y) <= star2_r:
+                    px[i], px[i + 1], px[i + 2], px[i + 3] = ACCENT[0], ACCENT[1], ACCENT[2], 255
+
     out = bytearray(size * size * 4)
     for y in range(size):
         for x in range(size):
@@ -128,12 +146,12 @@ def draw(size, rounded=True, inset=1.0):
 
 FAVICON = (
     "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E"
-    "%3Crect width='100' height='100' rx='22' fill='%231b1917'/%3E"
-    "%3Crect x='21' y='21' width='24' height='24' rx='7' fill='%23fbf8f3'/%3E"
-    "%3Crect x='55' y='21' width='24' height='24' rx='7' fill='%23fbf8f3'/%3E"
-    "%3Crect x='21' y='55' width='24' height='24' rx='7' fill='%23fbf8f3'/%3E"
-    "%3Crect x='55' y='55' width='24' height='24' rx='7' fill='%23d0664f' "
-    "transform='rotate(-9 67 67)'/%3E"
+    "%3Ccircle cx='50' cy='51.5' r='43.5' fill='%23d0664f'/%3E"
+    "%3Ccircle cx='38.2' cy='45.4' r='4.8' fill='%23fbf8f3'/%3E"
+    "%3Cpath d='M55.4 44.2q6.2 7.4 12.6 0' stroke='%23fbf8f3' stroke-width='4.4' "
+    "fill='none' stroke-linecap='round'/%3E"
+    "%3Cpath d='M33.2 53.4q16.8 16.2 33.6 0' stroke='%23fbf8f3' stroke-width='5' "
+    "fill='none' stroke-linecap='round'/%3E"
     "%3C/svg%3E"
 )
 
@@ -141,19 +159,19 @@ FAVICON = (
 def main():
     os.makedirs(OUT, exist_ok=True)
     jobs = [
-        ('icon-16.png', 16, True, 1.0),
-        ('icon-32.png', 32, True, 1.0),
-        ('icon-48.png', 48, True, 1.0),
-        ('icon-128.png', 128, True, 1.0),
-        ('icon-180.png', 180, False, 1.0),       # iOS 自己裁圆角
-        ('icon-192.png', 192, True, 1.0),
-        ('icon-512.png', 512, True, 1.0),
-        ('maskable-512.png', 512, False, 0.72),  # 安全区内
+        ('icon-16.png', 16, 'clear'),
+        ('icon-32.png', 32, 'clear'),
+        ('icon-48.png', 48, 'clear'),
+        ('icon-128.png', 128, 'clear'),
+        ('icon-180.png', 180, 'cream'),    # iOS：透明在旧系统会被当黑底
+        ('icon-192.png', 192, 'clear'),
+        ('icon-512.png', 512, 'clear'),
+        ('maskable-512.png', 512, 'accent'),
     ]
-    for name, size, rounded, inset in jobs:
+    for name, size, mode in jobs:
         p = os.path.join(OUT, name)
-        png_write(p, size, draw(size, rounded=rounded, inset=inset))
-        print('%-18s %6d 字节' % (name, os.path.getsize(p)))
+        png_write(p, size, draw(size, mode))
+        print('%-18s %-6s %6d 字节' % (name, mode, os.path.getsize(p)))
     print('\n新的 favicon（替换 index.html 里 <link rel="icon"> 的 href）：\n')
     print(FAVICON)
 

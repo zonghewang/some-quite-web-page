@@ -53,7 +53,7 @@ sites.min.json        由 sites.json 生成的紧凑版，首页实际加载
 build-sites.py        生成紧凑版 + 把内容哈希写回 index.html（版本化缓存）
 manifest.webmanifest  PWA 清单（名称、图标、start_url、快捷方式）
 sw.js                 Service Worker（离线、缓存策略）
-build-pwa.py          生成图标（16/32/48/128/180/192/512 + maskable）与 favicon
+build-pwa.py          生成图标（透明眨眼笑脸，16/32/48/128/180/192/512 + maskable）与 favicon
 assets/pwa/           图标文件
 tests/                各个小页面（各自的 index.html）
 ```
@@ -85,6 +85,6 @@ python3 -m http.server 8000
 
 ## 最近改动
 
-- 2026-12-21 图标换成「四块小方砖」（深墨底 + 陶土红一块翘起），PWA 与扩展统一；地址栏安装图标可用，页面内不再放安装按钮
+- 2026-12-21 图标换成透明底眨眼笑脸（陶土红圆脸 + 米白五官 + 小星），PWA 与扩展统一；16px 自动简化为双圆眼，iOS 用米白底、maskable 用满幅陶土底；地址栏安装图标可用，页面内不再放安装按钮
 - 2026-12-21 站点升级为可安装 PWA（manifest + Service Worker + 离线首屏）
 - 2026-12-20 首页配置加载优化：紧凑版优先 + 版本化缓存 + 本机缓存秒开，`sites.json` 留作兜底
