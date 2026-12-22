@@ -781,7 +781,9 @@
     const esc = e => { if (e.key === 'Escape') kill(); };
     close.addEventListener('click', kill);
     head.lastChild.addEventListener('click', kill);
-    back.addEventListener('click', e => { if (e.target === back) kill(); });
+    /* 点遮罩不再关闭：手指/鼠标落在抽屉外沿时容易误触把内容清掉；要关只能用 ×、关闭按钮或 ESC。
+       原先的遮罩关闭监听：
+       back.addEventListener('click', e => { if (e.target === back) kill(); }); */
     document.addEventListener('keydown', esc);
     return true;
   }
@@ -862,7 +864,9 @@
     });
     close.addEventListener('click', kill);
     head.lastChild.addEventListener('click', kill);
-    back.addEventListener('click', e => { if (e.target === back) kill(); });
+    /* 点遮罩不再关闭（同上），要关只能用 ×、关闭按钮或 ESC。
+       原先的遮罩关闭监听：
+       back.addEventListener('click', e => { if (e.target === back) kill(); }); */
     document.addEventListener('keydown', esc);
   }
 
