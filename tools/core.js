@@ -919,12 +919,16 @@
     fr.readAsText(file);
   }
 
+  /* 「应用启动回上次工具」只做一次：地址里的 ?src=pwa 会一直留在 search 里，
+     不置位的话每次点侧栏触发 hashchange，show() 又会把 hash 拽回上次的工具，表现就是点了不跳转。 */
+  let appLaunched = false;
+
   function show() {
     if (leaveHook) { try { leaveHook(); } catch (e) {} leaveHook = null; }
     let raw = location.hash.replace('#', '');
     /* 从桌面图标启动时地址是 index.html?src=pwa，没有锚点；
        这种「应用启动」优先回上次的工具，其他带锚点的分享链接照旧尊重链接。 */
-    const appLaunch = /(^|[?&])src=pwa(&|$)/.test(location.search);
+    const appLaunch = !appLaunched && /(^|[?&])src=pwa(&|$)/.test(location.search);
     let lastId = lsGet(LK.last, '') || ckGet('ttlast');
     if (lastId && !tools.some(x => x.id === lastId)) lastId = '';
     if (!raw || (appLaunch && lastId)) {
@@ -935,6 +939,11 @@
     }
     const id = ALIAS[raw] || raw;
     if (ALIAS[raw]) history.replaceState(null, '', '#' + id);
+    if (appLaunch) {
+      appLaunched = true;
+      /* 启动那一下已经还原完，把 ?src=pwa 摘掉：地址栏干净，分享出去的也是工具直链 */
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
     if (id === 'diag') { renderDiag(); return; }
     const t = tools.find(x => x.id === id) || tools[0];
     if (!t) return;

@@ -679,10 +679,22 @@
   function bindCardActions() {
     var base = location.href.split('#')[0].replace(/[^/]*$/, '');
 
+    /* 装成应用（独立窗口）后没有标签栏，target=_blank 在手机上要么被拦成「点了没反应」，
+       要么跳出到系统浏览器；这时站内链接改同窗口打开，站外和下载文件照旧新窗口。 */
+    var appMode = false;
+    try {
+      appMode = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+                window.navigator.standalone === true ||
+                /(^|[?&])src=pwa(&|$)/.test(location.search);
+    } catch (e) {}
+
     // 所有跳出当前页的链接都在新标签页打开（页内锚点除外）
     Array.prototype.forEach.call(document.querySelectorAll('a[href]'), function (a) {
       var href = a.getAttribute('href') || '';
       if (!href || href.charAt(0) === '#' || a.hasAttribute('target')) return;
+      var external = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href);
+      var download = /^(?:\.\/)?download\//.test(href) || /\.(?:apk|zip|exe|dmg|msi|7z|rar|pdf)$/i.test(href);
+      if (appMode && !external && !download) return;
       a.setAttribute('target', '_blank');
       a.setAttribute('rel', 'noopener');
     });
