@@ -3755,6 +3755,55 @@
       info.append(box);
     }
 
+    /* ---- 在页面里直接解 DWG（LibreDWG WASM，用户点同意才加载） ----
+       为什么默认不做：LibreDWG 对代理对象（天正之类）、外部参照、非 Z 拉伸的 OCS 还原不全，
+       而且错了不报错——一份「看着能开、坐标却是错的」数据比不做更糟。所以这条路只在用户明确要求时走，
+       解完把警告写在结果旁边，并保留 ①（CAD 另存 DXF）②（ODA 批转）两条可靠路。 */
+    const LD_CDN = 'https://cdn.jsdelivr.net/npm/@mlightcad/libredwg-web@0.9.17/';
+    let ldP = null;
+    function loadLibreDwg(onMsg) {
+      if (window.__ttLibreDwg) return Promise.resolve(window.__ttLibreDwg);
+      if (ldP) return ldP;
+      ldP = (async () => {
+        if (onMsg) onMsg('正在下 LibreDWG 解码包（首次约 8MB）…');
+        /* 只有 ESM 构建能直接用：它自己会去 CDN 拉 wasm 内核，且跨域模块要求 CDN 带 CORS（jsdelivr 有） */
+        const mod = await import(LD_CDN + 'dist/libredwg-web.js');
+        if (onMsg) onMsg('正在初始化 WASM 内核（约 7.7MB，手机上慢一点）…');
+        const inst = await mod.LibreDwg.create(LD_CDN + 'wasm');
+        window.__ttLibreDwg = inst;
+        return inst;
+      })().catch(e => { ldP = null; throw e; });
+      return ldP;
+    }
+
+    function askDwgDecode(onYes) {
+      const mask = el('div', 'mask');
+      const sheet = el('div', 'sheet');
+      const head = el('div', 'sheet-head');
+      head.append(el('b', '', '在页面里直接解这个 DWG？'));
+      const x = el('button', 'sheet-x', '×');
+      head.append(x);
+      const body = el('div', 'sheet-sub');
+      body.innerHTML = '会从 CDN 下 <strong>LibreDWG</strong>（WASM 内核 7.7MB 加加载器，共约 8MB，只下这一次，文件本身不出本机）。<br><br>'
+        + '<strong>解出来可能是错的，而且不报错</strong>——这点得说清楚：<br>'
+        + '· 代理对象（天正 / Civil 3D / 探索者二次开发画的）几何全丢，可能只剩轴网；<br>'
+        + '· 外部参照不会合进来；<br>'
+        + '· 非 Z 轴拉伸方向的 OCS 可能没转，图上偏几十米你也看不出来。<br><br>'
+        + 'LibreDWG 是 <strong>GPL-3.0</strong>：本页只是按需加载、不修改它；你要是打算对外分发这个页面，建议自托管它的文件并附源码。';
+      const foot = el('div', 'sheet-foot');
+      function kill() { mask.remove(); document.removeEventListener('keydown', onEsc); }
+      function onEsc(e) { if (e.key === 'Escape') kill(); }
+      x.addEventListener('click', kill);
+      document.addEventListener('keydown', onEsc);
+      foot.append(
+        btn('我知道，开始解', () => { kill(); onYes(); }, 'primary'),
+        btn('算了，走 ①②', kill, 'ghost')
+      );
+      sheet.append(head, body, foot);
+      mask.append(sheet);
+      document.body.append(mask);
+    }
+
     function buildLayers() {
       layerBox.textContent = '';
       if (!parsed) return;
@@ -3866,11 +3915,11 @@
         const key = head.slice(0, 6);
         const ver = DWG_VERS[key] || '未知版本';
         parsed = null; lastText = ''; layerBox.textContent = ''; preview.textContent = '';
-        headerInfo('<strong>这是二进制 DWG（' + key + ' = AutoCAD ' + ver + '），本页不直接解。</strong><br><br>'
-          + '浏览器里没有可靠的开源 DWG 解码器：能读 DWG 的 LibreDWG 是 GPL 授权、WASM 好几 MB，'
-          + '而且代理对象（天正 / Civil 3D 之类二次开发画的东西）、外部参照、非 Z 轴拉伸方向的坐标系它都还原不完整——'
-          + '出来是一份「看着能开、坐标却是错」的数据，比不做更糟。<br><br>'
-          + '三条路，都很快：<br>'
+        headerInfo('<strong>这是二进制 DWG（' + key + ' = AutoCAD ' + ver + '），默认不直接解。</strong><br><br>'
+          + '默认不在页面里解，原因不是「跑不起来」，是<strong>跑起来之后不敢用</strong>：代理对象（天正 / Civil 3D / 探索者二次开发画的）在 DWG 里是私有块，第三方解码器只看到一个占位、几何全丢；'
+          + '外部参照不会合进来；非 Z 轴拉伸方向的 OCS 容易漏变换——这几类错了也不报错，图上偏几十米你从界面看不出来。'
+          + '真想现场试，用下面那个按钮（要你点头才加载 LibreDWG WASM），但结果请拿 CAD / ODA 转的 DXF 复核。<br><br>'
+          + '可靠的路还是这两条：<br>'
           + '① <strong>CAD 里另存为 DXF</strong>：文件 → 另存为 → 类型选 <code>AutoCAD 2018 DXF (*.dxf)</code>（低版本也行，R12 以上都支持），'
           + '再把这个 dxf 拖进来。<strong>不用炸开块</strong>，本工具会自己展开块参照；坐标、图层都原样保留。<br>'
           + '② 批量转换用 <strong>ODA File Converter</strong>（免费），选 DWG → DXF，一次转一批；'
@@ -3881,6 +3930,41 @@
           + '<a class="lnk" href="../dwg2dxf/说明.md' + VQ + '">说明.md</a>。<br>'
           + '③ 转出来的 DXF 中文不会乱码：本工具按<b>文件字节</b>自动判 UTF-8 / GBK，不看文件头 '
           + '<code>$DWGCODEPAGE</code> 的自述（实测有声明 936、其实存成 UTF-8 的图）。', 'bad');
+        /* 用户明确要求才走这条路：先弹确认，再下 ~8MB 的 LibreDWG */
+        const tryWrap = el('div');
+        tryWrap.style.cssText = 'margin:10px 0 2px';
+        const tryMsg = el('p', 'note', '');
+        const tryArea = btns(btn('在页面里试解这个 DWG（约 8MB，先确认）', () => askDwgDecode(async () => {
+          tryBtn.disabled = true;
+          tryMsg.textContent = '准备中…';
+          try {
+            const lib = await loadLibreDwg(t => { tryMsg.textContent = t; });
+            tryMsg.textContent = '正在解 ' + key + '…';
+            const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+            const out = lib.dwg_write_dxf(ab);
+            if (!out || !out.length) {
+              tryMsg.textContent = '⚠ 解不出来（文件可能损坏或版本太新）。走上面 ①/② 那两条路。';
+              tryBtn.disabled = false;
+              return;
+            }
+            const dec2 = decodeDxf(out);
+            /* 结果说明写进 log：parseText 会重刷顶部提示区，写在 tryMsg 里会被冲掉 */
+            const okMsg = 'LibreDWG 现解：' + Math.round(out.length / 1024) + ' KB DXF（' + dec2.enc + '），下面按 DXF 同一套解析。';
+            parseText(dec2.txt, String(nm || key).replace(/\.dwg$/i, '') + '.dwg→dxf');
+            log.append(
+              note(okMsg),
+              note('⚠ 这份是现解的：代理对象缺失、外部参照没合进来、OCS 方向可能偏差，错了不会报错。'
+                + '正式用请拿 CAD 或 ODA 转的 DXF 复核一遍。')
+            );
+          } catch (e) {
+            tryMsg.textContent = '⚠ 没解成：' + (e && e.message ? e.message : e)
+              + '（网络不通或 CDN 被挡时下不了这 8MB，就用 ①②）';
+            tryBtn.disabled = false;
+          }
+        }), 'primary'));
+        const tryBtn = tryArea.querySelector('button');
+        tryWrap.append(tryArea, tryMsg);
+        info.append(tryWrap);
         return;
       }
       const dec = decodeDxf(buf);
