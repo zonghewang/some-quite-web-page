@@ -98,6 +98,8 @@ python3 -m http.server 8000
 
 ## 最近改动
 
+- 2026-12-22 PDF 工具箱加了「浏览 PDF」（版本 1222j）：工具页最上面新增 ⓪ 预览段，选一个 PDF 就在页面里看，支持上一页 / 下一页 / 输入页码回车跳、越界自动钳到首末页、放大看（套 `.mask + .sheet` 弹窗，点遮罩不关、ESC 关）、新窗口打开。用的是**浏览器自带阅读器**（`iframe` + `URL.createObjectURL(file)`，页码靠地址片段 `#page=N&view=FitH`），没有引 pdf.js —— pdf.js 主包加 worker 压缩后还有 1.4MB，为了一个预览让每次打开工具箱都多下 1.4MB 不值。代价写在工具结尾的说明里：手机 Chrome 不内嵌 PDF，会退化成一片空白，那里点「新窗口打开」交给系统阅读器；blob 地址在阅读器标题栏显示成一串 UUID 而不是文件名，改不了。页数、当前页纸张（A4 / A4 横 / A5 / 自定义尺寸换算成 mm）、文件大小由 pdf-lib 读；加密 PDF 先正常 load，失败再带 `ignoreEncryption` 重读并标注，pdf-lib 整个读失败时降级成只显示文件名、阅读器照常能看。顺手把下载链接的 `?v=` 改成从脚本自身 `src` 里取（`VQ`），以后升版本不用再手改 `tools-num.js` 里那四处。
+
 - 2026-12-22 `dwg2dxf` 打包成 zip 可一键下载（版本 1222h）：`dwg2dxf/DWG转DXF.zip` 里是那三个文件，解压后文件夹拖着用。zip 由 `build-sites.py` 每次构建时现打（`pack_dwg2dxf()`），固定时间戳和文件顺序，所以源文件不变时 zip 字节也不变、不会每轮生成一个「新」zip 要提交；反过来漏更新源文件也不会发生。DWG 提示里 zip 排第一，BAT / ps1 / 说明三个单文件链接保留在后面。
 
 - 2026-12-22 `dwg2dxf/` 上线可下载（版本 1222g）：仓库里多了 `dwg2dxf/` 三个文件——`DWG转DXF.bat`（纯 ASCII 启动器，LF 行尾也能跑，所以刻意不用跨行 if 块）、`convert.ps1`（UTF-8 with BOM，PS 5.1 / 7 都读得对；自己找 `Program Files\ODA\ODAFileConverter*`，也认 `ODA_CONVERTER` 环境变量；输出到 `<输入>\_dxf`，递归、按 basename 核对结果、失败清单落盘）、`说明.md`。拖文件夹到 BAT 上就批量转。DWG 提示页里那三处从死文字改成真链接（`a.lnk` 新样式，全局 `a` 是继承色否则看不出能点），顺手改掉 1222f 留下的一句过期说明——原来写「会读 `$DWGCODEPAGE`，ANSI_936 按 GBK 解」，其实 1222f 起是按字节判。踩过的两个坑记在这：`Start-Process -ArgumentList` 传数组不会加引号，路径带空格会被拆成多个参数（必须自己拼带引号的字符串）；Windows PowerShell 5.1 读无 BOM 的 `.ps1` 按 ANSI 解码，中文直接乱。

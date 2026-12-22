@@ -2,6 +2,16 @@
 (function () {
   const { el, row, btns, btn, note, table, selectField, textField, area, outArea, copyBtn, flash, convert } = TT;
 
+  /* 下载链接的 ?v= 取本脚本自己的 src 查询串，跟着版本号自动走，不用每轮手改这里。
+     单文件离线版里这段是内联执行、拿不到 src，VQ 为空串（file:// 下本来也不需要防缓存）。 */
+  const VQ = (function () {
+    try {
+      const src = (document.currentScript && document.currentScript.src) || '';
+      const m = /[?&]v=([^&]+)/.exec(src);
+      return m ? '?v=' + m[1] : '';
+    } catch (e) { return ''; }
+  })();
+
   /* ---------- 单位换算 ---------- */
   const UNITS = {
     length: { name: '长度', base: 'm', list: [
@@ -3864,11 +3874,11 @@
           + '① <strong>CAD 里另存为 DXF</strong>：文件 → 另存为 → 类型选 <code>AutoCAD 2018 DXF (*.dxf)</code>（低版本也行，R12 以上都支持），'
           + '再把这个 dxf 拖进来。<strong>不用炸开块</strong>，本工具会自己展开块参照；坐标、图层都原样保留。<br>'
           + '② 批量转换用 <strong>ODA File Converter</strong>（免费），选 DWG → DXF，一次转一批；'
-          + '或下配套的 <a class="lnk" href="../dwg2dxf/DWG转DXF.zip?v=1222i" download>DWG转DXF.zip</a>'
+          + '或下配套的 <a class="lnk" href="../dwg2dxf/DWG转DXF.zip' + VQ + '" download>DWG转DXF.zip</a>'
           + '（三个文件打一包，解压后把文件夹拖到 BAT 上，它调的就是 ODA；玩法见包里的 说明.md）。想单下：'
-          + '<a class="lnk" href="../dwg2dxf/DWG转DXF.bat?v=1222i" download>DWG转DXF.bat</a> / '
-          + '<a class="lnk" href="../dwg2dxf/convert.ps1?v=1222i" download>convert.ps1</a> / '
-          + '<a class="lnk" href="../dwg2dxf/说明.md">说明.md</a>。<br>'
+          + '<a class="lnk" href="../dwg2dxf/DWG转DXF.bat' + VQ + '" download>DWG转DXF.bat</a> / '
+          + '<a class="lnk" href="../dwg2dxf/convert.ps1' + VQ + '" download>convert.ps1</a> / '
+          + '<a class="lnk" href="../dwg2dxf/说明.md' + VQ + '">说明.md</a>。<br>'
           + '③ 转出来的 DXF 中文不会乱码：本工具按<b>文件字节</b>自动判 UTF-8 / GBK，不看文件头 '
           + '<code>$DWGCODEPAGE</code> 的自述（实测有声明 936、其实存成 UTF-8 的图）。', 'bad');
         return;

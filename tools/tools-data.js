@@ -14814,6 +14814,105 @@ var qrcode = function() {
   }
 
   function pdfToolUI(root) {
+    /* --- 0 预览 ---
+       用浏览器自带的 PDF 阅读器（iframe + blob URL），不引 pdf.js：
+       pdf.js 主包 + worker 压缩后还有 1.4MB，为了一个预览让每次打开工具箱都多下 1.4MB 不值。
+       代价是手机上 Chrome 不内嵌 PDF——那里给「新窗口打开」当退路。 */
+    const vPick = filePick('application/pdf,.pdf', false, '选择一个 PDF 预览');
+    const vInfo = el('p', 'note', '选一个 PDF 就能在这里翻看，用的是浏览器自带的阅读器，文件不上传。');
+    const vFrame = el('iframe', 'pdfview');
+    vFrame.setAttribute('title', 'PDF 预览');
+    vFrame.hidden = true;
+    const vPageIn = textField('跳到第几页', '1', '1');
+    let vUrl = '', vPages = 0, vCur = 1, vName = '', vExtra = '', vDoc = null;
+
+    /* 当前页的纸张大小，翻页后跟着变（渲染不出来就当没说） */
+    function vPaper() {
+      try {
+        const s = vDoc.getPage(vCur - 1).getSize();
+        const mm = v => Math.round(v * 25.4 / 72);
+        let p = '';
+        if (Math.abs(s.width - 595.28) < 6 && Math.abs(s.height - 841.89) < 6) p = '（A4）';
+        else if (Math.abs(s.width - 841.89) < 6 && Math.abs(s.height - 595.28) < 6) p = '（A4 横）';
+        else if (Math.abs(s.width - 419.53) < 6 && Math.abs(s.height - 595.28) < 6) p = '（A5）';
+        return mm(s.width) + '×' + mm(s.height) + ' mm' + p;
+      } catch (e) { return ''; }
+    }
+
+    function vPaint() {
+      /* 页码靠 URL 片段 #page=N 交给阅读器自己跳，改 src 即生效 */
+      vFrame.src = vUrl + '#page=' + vCur + '&view=FitH&navpanes=0';
+      vPageIn.input.value = String(vCur);
+      const paper = vDoc ? vPaper() : '';
+      vInfo.textContent = vName + '　共 ' + vPages + ' 页，正在看第 ' + vCur + ' 页'
+        + (paper ? '　· 本页 ' + paper : '') + (vExtra ? '　· ' + vExtra : '');
+    }
+    function vShow(n) {
+      if (!vUrl || !vPages) return;
+      vCur = Math.max(1, Math.min(vPages, parseInt(n, 10) || 1));
+      vPaint();
+    }
+    const vPrev = btn('‹ 上一页', () => vShow(vCur - 1), 'ghost');
+    const vNext = btn('下一页 ›', () => vShow(vCur + 1), 'ghost');
+    const vGo = btn('跳过去', () => vShow(vPageIn.input.value), 'ghost');
+    vPageIn.input.addEventListener('keydown', e => { if (e.key === 'Enter') vShow(vPageIn.input.value); });
+    const vOpen = btn('新窗口打开', () => { if (vUrl) window.open(vUrl, '_blank'); }, 'ghost');
+    const vBig = btn('放大看', () => {
+      if (!vUrl) return;
+      const mask = el('div', 'mask');
+      const sheet = el('div', 'sheet');
+      const head = el('div', 'sheet-head');
+      head.append(el('b', '', '预览 · ' + (vName || 'PDF')));
+      const x = el('button', 'sheet-x', '×');
+      head.append(x);
+      const sub = el('div', 'sheet-sub', vPages ? '共 ' + vPages + ' 页 · 用阅读器自己的滚动和缩放' : '');
+      const big = el('iframe', 'pdfview big');
+      big.setAttribute('title', 'PDF 预览（放大）');
+      big.src = vUrl + '#page=' + vCur + '&view=FitH&navpanes=0';
+      const foot = el('div', 'sheet-foot');
+      function kill() { mask.remove(); document.removeEventListener('keydown', onEsc); }
+      function onEsc(e) { if (e.key === 'Escape') kill(); }
+      x.addEventListener('click', kill);
+      document.addEventListener('keydown', onEsc);
+      foot.append(btn('关闭', kill, 'ghost'));
+      sheet.append(head, sub, big, foot);
+      mask.append(sheet);
+      document.body.append(mask);
+    }, 'ghost');
+
+    vPick.files.onchange = async list => {
+      const f = list[0];
+      if (vUrl) { URL.revokeObjectURL(vUrl); vUrl = ''; }
+      vPages = 0; vCur = 1; vName = ''; vExtra = '';
+      if (!f) {
+        vFrame.hidden = true;
+        vFrame.removeAttribute('src');
+        vInfo.textContent = '还没选文件';
+        return;
+      }
+      vUrl = URL.createObjectURL(f);
+      vFrame.hidden = false;
+      vName = f.name;
+      vInfo.textContent = '正在读…';
+      try {
+        const P = pdfBits();
+        const bytes = await readBytes(f);
+        let d = null, locked = false;
+        try { d = await P.PDFDocument.load(bytes); }
+        catch (e1) { locked = true; d = await P.PDFDocument.load(bytes, { ignoreEncryption: true }); }
+        vPages = d.getPageCount();
+        vDoc = d;
+        vExtra = '文件 ' + (f.size / 1024 < 1024 ? Math.round(f.size / 1024) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB')
+          + (locked ? '　⚠ 这份 PDF 加密了，阅读器可能也要密码' : '');
+        vPaint();
+      } catch (e) {
+        /* pdf-lib 读不了不影响浏览器自己看，降级只显示文件名 */
+        vPages = 0; vCur = 1;
+        vFrame.src = vUrl + '#page=1&view=FitH';
+        vInfo.textContent = vName + '　（页数读不出：' + e.message + '，下面的阅读器照常能看，跳页按钮不生效）';
+      }
+    };
+
     /* --- 1 合并 --- */
     const mPick = filePick('application/pdf,.pdf', true, '选择 PDF（可多选）');
     const mInfo = el('p', 'note');
@@ -14989,6 +15088,9 @@ var qrcode = function() {
     }, 'primary');
 
     root.append(
+      TT.lab('⓪ 预览（浏览器自带阅读器，文件不上传）'),
+      vPick.wrap, vPick.dz, vPick.pick, vInfo, vFrame, row(vPageIn, vPrev, vNext, vGo), btns(vOpen, vBig),
+      el('div', 'sep'),
       TT.lab('① 多个 PDF 合并成一个'),
       mPick.wrap, mPick.dz, mPick.pick, btns(mBtn), mInfo,
       el('div', 'sep'),
@@ -15003,7 +15105,8 @@ var qrcode = function() {
       note('全流程在浏览器里跑（pdf-lib 已内联进页面），文件不上传。<br>'
         + '合并顺序就是你在选择框里点选的顺序；想调顺序重新选一遍即可。<br>'
         + '水印是先把文字画成图再平铺贴到每页上，所以中文没问题，<strong>但它只是视觉层</strong>——用 PDF 编辑器仍可删掉；要防篡改得用专业工具加数字签名/权限。<br>'
-        + '做不了的两件事也说明白：<strong>PDF 加密／去密码</strong>（pdf-lib 不支持）、<strong>PDF 转图片</strong>（要 pdf.js 渲染，没引入）。扫描件想转图，用系统截图或打印成图片替代。'));
+        + '做不了的两件事也说明白：<strong>PDF 加密／去密码</strong>（pdf-lib 不支持）、<strong>PDF 转图片</strong>（要 pdf.js 渲染，没引入）。扫描件想转图，用系统截图或打印成图片替代。<br>'
+        + '⓪ 预览走的是<strong>浏览器自带阅读器</strong>（iframe + blob 本地地址），所以工具栏长什么样由你的浏览器决定；翻页靠地址里的 <code>#page=N</code>，桌面浏览器都认，<strong>手机 Chrome 不内嵌 PDF</strong>，会退化成一片空白——这时点「新窗口打开」，交给系统阅读器看。'));
   }
 
   /* ---------- 学习闪卡（SM-2 间隔重复，本地存，含复习记录） ---------- */
@@ -17160,7 +17263,7 @@ var qrcode = function() {
     },
     {
       id: 'pdf-tool', cat: '数据与格式', icon: '📄', title: 'PDF 工具箱',
-      desc: '合并多个 PDF、按页提取或逐页拆分、图片转 PDF、给 PDF 铺文字水印，全在本地跑。',
+      desc: '先看：选中就预览、支持翻页和放大；再改：合并多个 PDF、按页提取或逐页拆分、图片转 PDF、给 PDF 铺文字水印，全在本地跑。',
       kw: 'pdf 合并 merge 拆分 split 提取 页面 图片转pdf 水印 在线 pdf工具',
       ui: pdfToolUI
     },
