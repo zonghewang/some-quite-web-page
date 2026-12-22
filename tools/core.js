@@ -416,8 +416,8 @@
     bar.append(cnt, hb, clr);
     wrap.prepend(bar);   /* 放在工具最上面，不用滚到底才看得见 */
 
-    let pop = null, t = 0, dirty = false;   /* dirty = 用户真的动过输入 */
-    let offL = null;                        /* 「点面板外面关闭」的监听，closePop 时摘掉 */
+    let pop = null, escH = null, t = 0, dirty = false;   /* dirty = 用户真的动过输入 */
+    /* 1222e 起历史面板改成带遮罩的弹窗，不再需要「点外面关闭」的 document 监听（原来的 offL） */
     let hint = '';                          /* 用户最后敲的那个框里的字，用来做历史条目预览 */
     const touched = new Set();              /* 动过哪几个框，历史条目里就预览哪几个 */
 
@@ -471,26 +471,35 @@
     window.addEventListener('pagehide', () => { if (leaveHook) try { leaveHook(); } catch (e) {} });
 
     function closePop() {
-      /* 顺手把「点空白处关闭」的监听摘掉：留着它会在下一轮把刚打开的面板误关 */
-      if (offL) { document.removeEventListener('click', offL); offL = null; }
       if (!pop) return;
       pop.remove(); pop = null; hb.classList.remove('on');
+      if (escH) { document.removeEventListener('keydown', escH); escH = null; }
     }
 
+    /* 输入历史：带遮罩的弹窗（和导出/导入同一个 .mask + .sheet 骨架）。
+       点遮罩不关闭（跟 1222d 一致），要关用 × / 关闭按钮 / ESC。 */
     function toggleHist() {
       if (pop) { closePop(); return; }
-      pop = el('div', 'histpop');
+      pop = el('div', 'mask');
+      const sheet = el('div', 'sheet');
       const hs = hist();
 
-      const head = el('div', 'histhead');
+      const head = el('div', 'sheet-head');
+      const x = el('button', 'sheet-x', '×');
+      x.type = 'button';
+      x.title = '关闭';
+      head.append(el('b', null, '输入历史'), x);
+      sheet.append(head);
+
       const okStore = storageOK();
-      head.append(el('b', null, '输入历史'),
-        el('span', 'hsub', (hs.length ? '共 ' + hs.length + ' 条 · 只在你这台机器上' : '还没有记录') +
-          (okStore ? '' : ' · 浏览器禁用了本地存储，记录存不住')));
-      pop.append(head);
+      const sub = el('p', 'sheet-sub',
+        (hs.length ? '共 ' + hs.length + ' 条' : '还没有记录') +
+        ' · 只存在你这台机器的浏览器里' +
+        (okStore ? '' : ' · 浏览器禁用了本地存储，记录存不住'));
+      sheet.append(sub);
 
       if (!hs.length) {
-        pop.append(note(ctrls(pane).length
+        sheet.append(note(ctrls(pane).length
           ? '还没有记录。改一下上面的输入框、或者让工具算一次，就会存下第一条。'
           : '这个工具靠拖文件 / 画布操作，没有可记的输入框；上面那些按钮的结果也不方便重放，所以这里会是空的。'));
       } else {
@@ -515,11 +524,16 @@
             d.type = 'button';
             d.title = '删掉这条';
             d.addEventListener('click', () => {
-              const arr = hist();
-              const at = arr.findIndex(x => x.t === it.t);
-              if (at >= 0) arr.splice(at, 1);
-              lsWrite(LK.hs(id), arr);
-              closePop(); paint(); toggleHist();
+              const at = hs.findIndex(y => y.t === it.t);
+              if (at >= 0) hs.splice(at, 1);
+              lsWrite(LK.hs(id), hs);
+              paint();
+              /* 删空就换成空状态，否则就地重画列表，别把整个弹窗关了又开 */
+              if (!hs.length) { closePop(); toggleHist(); return; }
+              sub.textContent = '共 ' + hs.length + ' 条 · 只存在你这台机器的浏览器里';
+              list.textContent = '';
+              shown = 0;
+              draw();
             });
             r.append(m, d);
             list.append(r);
@@ -531,12 +545,12 @@
         const more = el('button', 'hbtn more');
         more.type = 'button';
         more.addEventListener('click', draw);
-        pop.append(list, more);
+        sheet.append(list, more);
         draw();
       }
 
-      const foot = el('div', 'histfoot');
-      const exp1 = el('button', 'hbtn', '导出本工具');
+      const foot = el('div', 'sheet-foot');
+      const exp1 = el('button', 'btn', '导出本工具');
       exp1.type = 'button';
       exp1.title = '把这个工具的 ' + hs.length + ' 条记录存成 JSON';
       exp1.addEventListener('click', () => {
@@ -544,7 +558,7 @@
         closePop();
         openExport([id], '本工具');
       });
-      const expAll = el('button', 'hbtn', '导出全部工具');
+      const expAll = el('button', 'btn', '导出全部工具');
       expAll.type = 'button';
       expAll.title = '把所有工具的历史打成一个 JSON';
       expAll.addEventListener('click', () => {
@@ -553,7 +567,7 @@
         closePop();
         openExport(ids, '全部工具');
       });
-      const imp = el('button', 'hbtn', '导入备份');
+      const imp = el('button', 'btn', '导入备份');
       imp.type = 'button';
       imp.title = '把之前导出的 JSON / 备份码文件读回来';
       const fi = el('input');
@@ -577,7 +591,7 @@
       imp.addEventListener('click', () => fi.click());
 
       /* 手机上没法「选文件」时用这个：直接贴一段 Base64 / 加密备份码 */
-      const pasteImp = el('button', 'hbtn', '粘贴备份码');
+      const pasteImp = el('button', 'btn', '粘贴备份码');
       pasteImp.type = 'button';
       pasteImp.title = '把导出的备份码贴进来（Base64 或加密的都可以）';
       pasteImp.addEventListener('click', () => {
@@ -585,20 +599,19 @@
         openImport(merged);
       });
 
-      foot.append(exp1, expAll, imp, pasteImp, fi);
-      pop.append(foot);
+      const closeBtn = el('button', 'btn ghost', '关闭');
+      closeBtn.type = 'button';
+      foot.append(exp1, expAll, imp, pasteImp, closeBtn, fi);
+      sheet.append(foot);
 
-      bar.append(pop);
+      pop.append(sheet);
+      document.body.append(pop);
       hb.classList.add('on');
-      /* 点面板外面就关掉 */
-      setTimeout(() => {
-        const off = ev => {
-          if (!pop || bar.contains(ev.target)) return;
-          closePop();
-        };
-        offL = off;
-        document.addEventListener('click', off);
-      }, 0);
+      x.addEventListener('click', closePop);
+      closeBtn.addEventListener('click', closePop);
+      escH = e => { if (e.key === 'Escape') closePop(); };
+      document.addEventListener('keydown', escH);
+      /* 遮罩点击不关闭（1222d 定的规矩），只有 × / 关闭 / ESC 能走 */
     }
 
     clr.addEventListener('click', () => {

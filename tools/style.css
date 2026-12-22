@@ -193,6 +193,7 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 }
 .mem-x:hover { color: var(--accent); }
 
+/* 1222e 起历史面板改成带遮罩的弹窗（.mask + .sheet），浮层这套留作对照：
 .histpop {
   position: absolute; right: 0; top: 34px; z-index: 15; width: min(430px, 92vw);
   max-height: 62vh; display: flex; flex-direction: column;
@@ -205,11 +206,14 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 }
 .histhead b { font-size: 13px; font-weight: 600; }
 .histhead .hsub { font-size: 11px; color: var(--ink-3); }
-.histlist { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
 .histfoot {
   flex: none; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 5px 4px;
   border-top: 1px solid var(--line); margin-top: 4px;
 }
+*/
+.histlist { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+/* 弹窗里给列表左右各让 4px，行的高亮不贴边 */
+.sheet .histlist { margin: 0 -4px 2px; }
 .hbtn {
   height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-2);
   background: var(--card); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer;
@@ -242,11 +246,12 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
   .mem-x { font-size: 12.5px; padding: 9px 0; }
   .hbtn { height: 32px; padding: 0 12px; }
   .btn { height: 40px; }
-  /* 手机上历史面板改成底部抽屉，拇指够得着，也不会被右边裁掉 */
+  /* 手机上历史面板走 .mask/.sheet 的底部抽屉形态（见导出弹窗那段），不再单设 .histpop：
   .histpop {
     position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); top: auto;
     width: auto; max-height: 72vh; border-radius: 16px; z-index: 60;
   }
+  */
 }
 
 
