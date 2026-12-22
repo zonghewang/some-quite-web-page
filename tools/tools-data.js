@@ -14823,6 +14823,7 @@ var qrcode = function() {
     const vFrame = el('iframe', 'pdfview');
     vFrame.setAttribute('title', 'PDF 预览');
     vFrame.hidden = true;
+    const vHint = el('p', 'note', '阅读器一片空白或黑的？点上面「新窗口打开」，交给系统阅读器。');
     const vPageIn = textField('跳到第几页', '1', '1');
     let vUrl = '', vPages = 0, vCur = 1, vName = '', vExtra = '', vDoc = null;
 
@@ -14882,6 +14883,7 @@ var qrcode = function() {
 
     vPick.files.onchange = async list => {
       const f = list[0];
+      vPick.setName(f ? f.name : '还没选文件');
       if (vUrl) { URL.revokeObjectURL(vUrl); vUrl = ''; }
       vPages = 0; vCur = 1; vName = ''; vExtra = '';
       if (!f) {
@@ -15089,7 +15091,8 @@ var qrcode = function() {
 
     root.append(
       TT.lab('⓪ 预览（浏览器自带阅读器，文件不上传）'),
-      vPick.wrap, vPick.dz, vPick.pick, vInfo, vFrame, row(vPageIn, vPrev, vNext, vGo), btns(vOpen, vBig),
+      /* 翻页控件放在阅读器上面：560px 高的窗口如果控件在下面，翻页得先滚一大段 */
+      vPick.wrap, vPick.dz, vPick.pick, vInfo, row(vPageIn, vPrev, vNext, vGo), btns(vOpen, vBig), vFrame, vHint,
       el('div', 'sep'),
       TT.lab('① 多个 PDF 合并成一个'),
       mPick.wrap, mPick.dz, mPick.pick, btns(mBtn), mInfo,
