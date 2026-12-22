@@ -3172,7 +3172,8 @@
   /* ---------- DWG / DXF 转 SHP ---------- */
   const DXF_UNITS = { 0: '未指定单位', 1: '英寸', 2: '英尺', 4: '毫米', 5: '厘米', 6: '米', 14: '分米', 15: '十米', 16: '百米' };
   const DWG_VERS = {
-    AC1009: 'R11/R12', AC1012: 'R13', AC1014: 'R14', AC1015: '2000', AC1018: '2004',
+    AC1009: 'R11/R12', AC1012: 'R13', AC1014: 'R14', AC1015: '2000',
+    AC1018: '2004（2004 / 2005 / 2006 三版共用这一个格式）',
     AC1021: '2007', AC1024: '2010', AC1027: '2013', AC1032: '2018'
   };
 
@@ -3806,10 +3807,46 @@
       }
       const un = DXF_UNITS[parsed.units] || ('代码 ' + parsed.units);
       headerInfo('已读取 <strong>' + fileName + '</strong>：DXF ' + (parsed.ver || '版本未标注')
-        + '，单位 ' + un + '，实体 ' + parsed.ents + ' 个，块定义 ' + parsed.blocks + ' 个，'
+        + '，单位 ' + un + '，编码 ' + (lastEnc || 'UTF-8') + '，实体 ' + parsed.ents + ' 个，块定义 ' + parsed.blocks + ' 个，'
         + '转出要素 ' + parsed.feats.length + ' 个、图层 ' + Object.keys(parsed.layers).length + ' 个。');
       buildLayers();
       renderPreview();
+    }
+
+    /* DXF 编码：以「字节」为准，$DWGCODEPAGE 只当解释用。
+       GBK 中文（如「中」= D6 D0）几乎必然让严格 UTF-8 解码失败；反过来 UTF-8 字节用 GBK 解永远不报错，
+       所以「严格 UTF-8 能不能过」才是可靠判据，而 $DWGCODEPAGE 常被人改错（另存成 UTF-8 却没改这行）。 */
+    function decodeDxf(buf) {
+      const probe = new TextDecoder('iso-8859-1').decode(buf.slice(0, Math.min(buf.length, 80000)));
+      const m = probe.match(/\$DWGCODEPAGE\s*3\s*([A-Za-z0-9_\-]+)/);
+      const cp = m ? m[1].toUpperCase() : '';
+      const tryDec = (enc, fatal) => {
+        try { return new TextDecoder(enc, { fatal: !!fatal }).decode(buf); } catch (e) { return null; }
+      };
+      const u8 = tryDec('utf-8', true);
+      if (u8 != null) {
+        const note = (cp && !/UTF/.test(cp)) ? '（文件里写的是 ' + cp + '，字节其实是 UTF-8）' : '';
+        return { txt: u8, enc: 'UTF-8' + note };
+      }
+      const cjkOf = s => {
+        let n = 0;
+        for (let i = 0; i < s.length && i < 400000; i++) {
+          const c = s.charCodeAt(i);
+          if (c >= 0x4e00 && c <= 0x9fff) n++;
+        }
+        return n;
+      };
+      const g = tryDec('gbk');
+      if (g != null) {
+        /* 声明 1252/8859 的文件偶尔其实存的是 GBK（工具有人改错）：谁解出来的汉字多就信谁 */
+        if (/(1252|8859)/.test(cp)) {
+          const w = tryDec('windows-1252');
+          if (w != null && cjkOf(g) > cjkOf(w)) return { txt: g, enc: 'GBK（文件里写 ' + cp + '，但中文只有按 GBK 才读得对）' };
+          if (w != null) return { txt: w, enc: 'Windows-1252（$DWGCODEPAGE = ' + cp + '）' };
+        }
+        return { txt: g, enc: 'GBK' + (/936|GBK|GB2312/.test(cp) ? '（$DWGCODEPAGE = ' + cp + '）' : '（自动判断：不是合法 UTF-8）') };
+      }
+      return { txt: new TextDecoder('utf-8').decode(buf), enc: 'UTF-8（有些字节解不了，中文可能乱码）' };
     }
 
     function parseBuf(buf, nm) {
@@ -3819,18 +3856,22 @@
         const key = head.slice(0, 6);
         const ver = DWG_VERS[key] || '未知版本';
         parsed = null; lastText = ''; layerBox.textContent = ''; preview.textContent = '';
-        headerInfo('<strong>这是二进制 DWG（' + key + ' = AutoCAD ' + ver + '），这里不能直接解。</strong><br><br>'
+        headerInfo('<strong>这是二进制 DWG（' + key + ' = AutoCAD ' + ver + '），本页不直接解。</strong><br><br>'
           + '浏览器里没有可靠的开源 DWG 解码器：能读 DWG 的 LibreDWG 是 GPL 授权、WASM 好几 MB，'
-          + '而且对中文图层、代理对象、外部参照经常还原出错，硬套进来会给你一份「看着能开、坐标却是错的」数据，比不做更糟。<br><br>'
-          + '两条路，都很快：<br>'
+          + '而且代理对象（天正 / Civil 3D 之类二次开发画的东西）、外部参照、非 Z 轴拉伸方向的坐标系它都还原不完整——'
+          + '出来是一份「看着能开、坐标却是错」的数据，比不做更糟。<br><br>'
+          + '三条路，都很快：<br>'
           + '① <strong>CAD 里另存为 DXF</strong>：文件 → 另存为 → 类型选 <code>AutoCAD 2018 DXF (*.dxf)</code>（低版本也行，R12 以上都支持），'
           + '再把这个 dxf 拖进来。<strong>不用炸开块</strong>，本工具会自己展开块参照；坐标、图层都原样保留。<br>'
-          + '② 批量转换用 <strong>ODA File Converter</strong>（免费），选 DWG → DXF，一次转一批。<br><br>'
-          + '导出的 DXF 里如果带中文图层名，选 <code>UTF-8</code> 编码保存即可，本工具按 UTF-8 读。', 'bad');
+          + '② 批量转换用 <strong>ODA File Converter</strong>（免费），选 DWG → DXF，一次转一批；'
+          + '或用配套的 <code>dwg2dxf\\DWG转DXF.bat</code>，把文件夹拖上去就行，它调的就是 ODA。<br>'
+          + '③ 转出来的 DXF 中文乱码不用管：本工具会读 <code>$DWGCODEPAGE</code>，ANSI_936 自动按 GBK 解。', 'bad');
         return;
       }
-      const txt = new TextDecoder('utf-8').decode(buf);
+      const dec = decodeDxf(buf);
+      const txt = dec.txt;
       lastText = txt;
+      lastEnc = dec.enc;
       if (/^AutoCAD Binary DXF/.test(txt)) {
         lastText = '';
         headerInfo('这是<strong>二进制 DXF</strong>，请回 CAD 里另存为 <code>ASCII DXF</code>（另存为时去掉「二进制 DXF」选项）。', 'bad');
@@ -3849,6 +3890,7 @@
       parseBuf(new Uint8Array(await f.arrayBuffer()), f.name);
     });
     let lastText = '';
+    let lastEnc = '';   /* 上一次按什么编码读的，显示在提示行里 */
     tchk.addEventListener('change', () => { if (lastText) parseText(lastText, fileName); });
     segIn.input.addEventListener('change', () => { if (lastText) parseText(lastText, fileName); });
 
@@ -3866,6 +3908,7 @@
     const paste = area('或者把 DXF 文本粘进来（纯文本 DXF 才行）', '0\nSECTION\n2\nENTITIES\n...', 4);
     const pasteBtn = btn('解析这段文本', () => {
       lastText = paste.ta.value;
+      lastEnc = '粘贴文本';
       if (!lastText.trim()) { headerInfo('先把 DXF 内容粘进框里', 'bad'); return; }
       parseText(lastText, '粘贴内容.dxf');
     }, 'ghost');

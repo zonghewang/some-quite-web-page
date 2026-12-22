@@ -5,7 +5,7 @@
    - 配置 sites(.min).json：网络优先，失败回缓存（配置在页面里本身还有 localStorage 兜底）。
    - 其它同源静态资源（css/js/png/字体）：缓存优先，后台更新。 */
 
-const VER = 'sqwp-pwa-v8';
+const VER = 'sqwp-pwa-v9';
 const CORE = [
   './',
   './index.html',
