@@ -98,6 +98,8 @@ python3 -m http.server 8000
 
 ## 最近改动
 
+- 2026-12-22 手机也能在页面里看 PDF（版本 1222k）：手机浏览器基本都不内嵌 PDF（安卓 Chrome 一片空白、iOS 只画第一页），所以手机选完文件先弹窗问一句「要不要下 pdf.js（约 1.6MB，只下一次）」，选「加载」就用 pdf.js 把当前页画到 canvas 上，翻页 / 跳页 / 放大看全部照旧；选过之后记在 `localStorage['tools.pdfjs.pref']`，以后不再问。桌面仍然默认走浏览器自带阅读器，另有「改用 pdf.js 渲染」可手动切。实现上踩了两个坑记在这：① pdf.js 版本锁定 **4.10.38**——5.x 在 Chrome 128 一类稍旧内核上会抛 `n.toHex is not a function`（依赖较新的 `Uint8Array.prototype` 方法），4.10 兼容面宽得多，也过了 CVE-2024-4367 那条线（<4.2.67 有字体注入执行脚本的洞，所以没回退到 3.11 的 UMD 版）。② 跨域 `script` 标签和跨域 Worker 都会被浏览器挡，所以库和 worker 都先 `fetch` 成文本再造同源 blob 加载，worker 用 blob URL 才能起来。加载失败会退回自带阅读器并说明原因，不会把预览卡死。
+
 - 2026-12-22 PDF 工具箱加了「浏览 PDF」（版本 1222j）：工具页最上面新增 ⓪ 预览段，选一个 PDF 就在页面里看，支持上一页 / 下一页 / 输入页码回车跳、越界自动钳到首末页、放大看（套 `.mask + .sheet` 弹窗，点遮罩不关、ESC 关）、新窗口打开。用的是**浏览器自带阅读器**（`iframe` + `URL.createObjectURL(file)`，页码靠地址片段 `#page=N&view=FitH`），没有引 pdf.js —— pdf.js 主包加 worker 压缩后还有 1.4MB，为了一个预览让每次打开工具箱都多下 1.4MB 不值。代价写在工具结尾的说明里：手机 Chrome 不内嵌 PDF，会退化成一片空白，那里点「新窗口打开」交给系统阅读器；blob 地址在阅读器标题栏显示成一串 UUID 而不是文件名，改不了。页数、当前页纸张（A4 / A4 横 / A5 / 自定义尺寸换算成 mm）、文件大小由 pdf-lib 读；加密 PDF 先正常 load，失败再带 `ignoreEncryption` 重读并标注，pdf-lib 整个读失败时降级成只显示文件名、阅读器照常能看。顺手把下载链接的 `?v=` 改成从脚本自身 `src` 里取（`VQ`），以后升版本不用再手改 `tools-num.js` 里那四处。
 
 - 2026-12-22 `dwg2dxf` 打包成 zip 可一键下载（版本 1222h）：`dwg2dxf/DWG转DXF.zip` 里是那三个文件，解压后文件夹拖着用。zip 由 `build-sites.py` 每次构建时现打（`pack_dwg2dxf()`），固定时间戳和文件顺序，所以源文件不变时 zip 字节也不变、不会每轮生成一个「新」zip 要提交；反过来漏更新源文件也不会发生。DWG 提示里 zip 排第一，BAT / ps1 / 说明三个单文件链接保留在后面。

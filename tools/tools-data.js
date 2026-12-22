@@ -14815,19 +14815,39 @@ var qrcode = function() {
 
   function pdfToolUI(root) {
     /* --- 0 预览 ---
-       用浏览器自带的 PDF 阅读器（iframe + blob URL），不引 pdf.js：
-       pdf.js 主包 + worker 压缩后还有 1.4MB，为了一个预览让每次打开工具箱都多下 1.4MB 不值。
-       代价是手机上 Chrome 不内嵌 PDF——那里给「新窗口打开」当退路。 */
+       两条渲染路：
+       A 浏览器自带阅读器（iframe + blob URL）：零下载、桌面体验最好，但手机 Chrome 根本不内嵌 PDF，iOS 只画第一页。
+       B pdf.js：能画任意浏览器，代价是要下 ~1.6MB（按需、只下一次）。
+       策略：桌面默认走 A；手机（或 A 明显不行的环境）先弹窗问一句要不要加载 B；用户选过「加载」就记在 localStorage，
+       以后直接走 B 不再问。也可随时点「改用 pdf.js 渲染」手动切。 */
+    const PDFJS_VER = '4.10.38';   /* 5.x 在 Chrome 128 一类稍旧的浏览器上会报 toHex，4.10 兼容面更宽 */
+    const PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@' + PDFJS_VER + '/';
+    const PREF_KEY = 'tools.pdfjs.pref';
+
     const vPick = filePick('application/pdf,.pdf', false, '选择一个 PDF 预览');
-    const vInfo = el('p', 'note', '选一个 PDF 就能在这里翻看，用的是浏览器自带的阅读器，文件不上传。');
+    const vInfo = el('p', 'note', '选一个 PDF 就能在这里翻看，文件不上传。');
     const vFrame = el('iframe', 'pdfview');
     vFrame.setAttribute('title', 'PDF 预览');
     vFrame.hidden = true;
-    const vHint = el('p', 'note', '阅读器一片空白或黑的？点上面「新窗口打开」，交给系统阅读器。');
+    const vBox = el('div', 'pdfbox');
+    vBox.hidden = true;
+    const vCanvas = el('canvas', 'pdfcanvas');
+    vBox.append(vCanvas);
+    const vHint = el('p', 'note', '这片区域空白或黑屏？点上面「新窗口打开」交给系统阅读器，或者用 pdf.js 渲染。');
     const vPageIn = textField('跳到第几页', '1', '1');
     let vUrl = '', vPages = 0, vCur = 1, vName = '', vExtra = '', vDoc = null;
+    let vMode = '', vBytes = null, vPdf = null, vBusy = false;
 
-    /* 当前页的纸张大小，翻页后跟着变（渲染不出来就当没说） */
+    function lsGetPref() { try { return localStorage.getItem(PREF_KEY) === '1'; } catch (e) { return false; } }
+    function lsSetPref(on) { try { on ? localStorage.setItem(PREF_KEY, '1') : localStorage.removeItem(PREF_KEY); } catch (e) {} }
+
+    /* 手机浏览器基本都不内嵌 PDF：安卓 Chrome 只给下载 / 空白，iOS 只画第一页 */
+    function readerLikelyBroken() {
+      const ua = navigator.userAgent || '';
+      return /Android|iPhone|iPad|iPod/i.test(ua);
+    }
+
+    /* 当前页的纸张大小，翻页后跟着变（读不出就当没说） */
     function vPaper() {
       try {
         const s = vDoc.getPage(vCur - 1).getSize();
@@ -14840,13 +14860,133 @@ var qrcode = function() {
       } catch (e) { return ''; }
     }
 
-    function vPaint() {
-      /* 页码靠 URL 片段 #page=N 交给阅读器自己跳，改 src 即生效 */
-      vFrame.src = vUrl + '#page=' + vCur + '&view=FitH&navpanes=0';
-      vPageIn.input.value = String(vCur);
+    function vInfoText(extra) {
       const paper = vDoc ? vPaper() : '';
-      vInfo.textContent = vName + '　共 ' + vPages + ' 页，正在看第 ' + vCur + ' 页'
-        + (paper ? '　· 本页 ' + paper : '') + (vExtra ? '　· ' + vExtra : '');
+      return vName + '　共 ' + vPages + ' 页，正在看第 ' + vCur + ' 页'
+        + (paper ? '　· 本页 ' + paper : '') + (vExtra ? '　· ' + vExtra : '') + (extra ? '　· ' + extra : '');
+    }
+
+    /* ---- pdf.js：库和 worker 都先抓成 blob 再加载 ----
+       跨域的 script 标签、跨域 Worker 都会被浏览器挡；jsdelivr 带 CORS，fetch 成 text 再造同源 blob 最稳。 */
+    let pdfjsP = null;
+    function loadPdfjs() {
+      if (window.__ttPdfjs) return Promise.resolve(window.__ttPdfjs);
+      if (pdfjsP) return pdfjsP;
+      const grab = async p => {
+        const r = await fetch(PDFJS_BASE + p);
+        if (!r.ok) throw new Error('pdf.js 下载失败 HTTP ' + r.status);
+        return r;
+      };
+      pdfjsP = (async () => {
+        const libTxt = await (await grab('build/pdf.min.mjs')).text();
+        const libUrl = URL.createObjectURL(new Blob([libTxt], { type: 'text/javascript' }));
+        const lib = await import(libUrl);
+        const wTxt = await (await grab('build/pdf.worker.min.mjs')).text();
+        lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([wTxt], { type: 'text/javascript' }));
+        window.__ttPdfjs = lib;
+        return lib;
+      })().catch(e => { pdfjsP = null; throw e; });
+      return pdfjsP;
+    }
+
+    async function paintCanvas(cv, page, hostW) {
+      const vp1 = page.getViewport({ scale: 1 });
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const scale = Math.max(0.15, (hostW - 2) / vp1.width) * dpr;
+      const vp = page.getViewport({ scale });
+      cv.width = Math.round(vp.width);
+      cv.height = Math.round(vp.height);
+      cv.style.width = '100%';
+      cv.style.height = 'auto';
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: ctx, canvas: cv, viewport: vp }).promise;
+    }
+
+    async function renderPage() {
+      if (vMode !== 'pdfjs' || !vPdf) return;
+      try {
+        const page = await vPdf.getPage(vCur);
+        await paintCanvas(vCanvas, page, vBox.clientWidth || 600);
+      } catch (e) {
+        vBox.textContent = '这一页渲染失败：' + e.message;
+      }
+    }
+    window.addEventListener('resize', () => { if (vMode === 'pdfjs') renderPage(); });
+
+    function showMode(mode) {
+      vMode = mode;
+      vFrame.hidden = mode !== 'iframe';
+      vBox.hidden = mode !== 'pdfjs';
+      vHint.hidden = mode === 'pdfjs';
+    }
+
+    /* 切到 pdf.js：下库 → 解析 → 画当前页 */
+    async function usePdfjs() {
+      if (vBusy) return;
+      vBusy = true;
+      vInfo.textContent = '正在加载 pdf.js（首次约 1.6MB，之后走缓存）…';
+      try {
+        const lib = await loadPdfjs();
+        if (!vPdf) {
+          vPdf = await lib.getDocument({
+            data: vBytes.slice(0),
+            cMapUrl: PDFJS_BASE + 'cmaps/',
+            cMapPacked: true,
+            standardFontDataUrl: PDFJS_BASE + 'standard_fonts/'
+          }).promise;
+          if (!vPages) { vPages = vPdf.numPages; }
+        }
+        showMode('pdfjs');
+        await renderPage();
+        lsSetPref(true);
+        vInfo.textContent = vInfoText('pdf.js 渲染');
+      } catch (e) {
+        showMode('iframe');
+        vInfo.textContent = vInfoText('pdf.js 没加载成（' + e.message + '），先用浏览器阅读器');
+      } finally { vBusy = false; }
+    }
+
+    /* 问一句要不要下 pdf.js：只在「自带阅读器大概率不行」时弹 */
+    function askPdfjs() {
+      const mask = el('div', 'mask');
+      const sheet = el('div', 'sheet');
+      const head = el('div', 'sheet-head');
+      head.append(el('b', '', '这个浏览器不能内嵌 PDF'));
+      const x = el('button', 'sheet-x', '×');
+      head.append(x);
+      const body = el('div', 'sheet-sub',
+        '手机浏览器（安卓 Chrome、iOS Safari）基本都不在页面里显示 PDF：安卓 Chrome 出来一片空白，iOS 只画第一页。'
+        + '要我在页面里用 pdf.js 渲染吗？需要下载约 1.6MB，只下一次，之后记住不再问；'
+        + '不想下就点「新窗口打开」，交给系统阅读器。');
+      const foot = el('div', 'sheet-foot');
+      function kill() { mask.remove(); document.removeEventListener('keydown', onEsc); }
+      function onEsc(e) { if (e.key === 'Escape') kill(); }
+      x.addEventListener('click', () => { kill(); keepReader(); });
+      document.addEventListener('keydown', onEsc);
+      foot.append(
+        btn('加载 pdf.js', () => { kill(); usePdfjs(); }, 'primary'),
+        btn('先不加载', () => { kill(); keepReader(); }, 'ghost')
+      );
+      sheet.append(head, body, foot);
+      mask.append(sheet);
+      document.body.append(mask);
+    }
+    function keepReader() {
+      showMode('iframe');
+      vPaint();
+      vInfo.textContent = vInfoText('浏览器阅读器；空白就点「新窗口打开」或「改用 pdf.js 渲染」');
+    }
+
+    function vPaint() {
+      if (vMode === 'pdfjs') { renderPage(); }
+      else if (vUrl) {
+        /* 页码靠 URL 片段 #page=N 交给阅读器自己跳，改 src 即生效 */
+        vFrame.src = vUrl + '#page=' + vCur + '&view=FitH&navpanes=0';
+      }
+      vPageIn.input.value = String(vCur);
+      if (vUrl) vInfo.textContent = vInfoText('');
     }
     function vShow(n) {
       if (!vUrl || !vPages) return;
@@ -14858,6 +14998,7 @@ var qrcode = function() {
     const vGo = btn('跳过去', () => vShow(vPageIn.input.value), 'ghost');
     vPageIn.input.addEventListener('keydown', e => { if (e.key === 'Enter') vShow(vPageIn.input.value); });
     const vOpen = btn('新窗口打开', () => { if (vUrl) window.open(vUrl, '_blank'); }, 'ghost');
+    const vJsb = btn('改用 pdf.js 渲染', () => usePdfjs(), 'ghost');
     const vBig = btn('放大看', () => {
       if (!vUrl) return;
       const mask = el('div', 'mask');
@@ -14866,15 +15007,26 @@ var qrcode = function() {
       head.append(el('b', '', '预览 · ' + (vName || 'PDF')));
       const x = el('button', 'sheet-x', '×');
       head.append(x);
-      const sub = el('div', 'sheet-sub', vPages ? '共 ' + vPages + ' 页 · 用阅读器自己的滚动和缩放' : '');
-      const big = el('iframe', 'pdfview big');
-      big.setAttribute('title', 'PDF 预览（放大）');
-      big.src = vUrl + '#page=' + vCur + '&view=FitH&navpanes=0';
+      const sub = el('div', 'sheet-sub', vPages ? '共 ' + vPages + ' 页 · 第 ' + vCur + ' 页' : '');
       const foot = el('div', 'sheet-foot');
+      let big = null;
       function kill() { mask.remove(); document.removeEventListener('keydown', onEsc); }
       function onEsc(e) { if (e.key === 'Escape') kill(); }
       x.addEventListener('click', kill);
       document.addEventListener('keydown', onEsc);
+      if (vMode === 'pdfjs' && vPdf) {
+        const cv = el('canvas', 'pdfcanvas big');
+        const wrap = el('div', 'pdfbox big');
+        wrap.append(cv);
+        big = wrap;
+        vPdf.getPage(vCur).then(p => paintCanvas(cv, p, Math.min(window.innerWidth - 60, 1100)))
+          .catch(e => { wrap.textContent = '这一页渲染失败：' + e.message; });
+      } else {
+        const fr = el('iframe', 'pdfview big');
+        fr.setAttribute('title', 'PDF 预览（放大）');
+        fr.src = vUrl + '#page=' + vCur + '&view=FitH&navpanes=0';
+        big = fr;
+      }
       foot.append(btn('关闭', kill, 'ghost'));
       sheet.append(head, sub, big, foot);
       mask.append(sheet);
@@ -14885,34 +15037,45 @@ var qrcode = function() {
       const f = list[0];
       vPick.setName(f ? f.name : '还没选文件');
       if (vUrl) { URL.revokeObjectURL(vUrl); vUrl = ''; }
-      vPages = 0; vCur = 1; vName = ''; vExtra = '';
+      vPages = 0; vCur = 1; vName = ''; vExtra = ''; vPdf = null; vBytes = null;
+      if (vPdf && vPdf.destroy) { try { vPdf.destroy(); } catch (e) {} vPdf = null; }
       if (!f) {
         vFrame.hidden = true;
         vFrame.removeAttribute('src');
+        vBox.hidden = true;
+        vMode = '';
         vInfo.textContent = '还没选文件';
         return;
       }
       vUrl = URL.createObjectURL(f);
-      vFrame.hidden = false;
       vName = f.name;
       vInfo.textContent = '正在读…';
+      const wantPdfjs = lsGetPref() || readerLikelyBroken();
+      if (wantPdfjs) vInfo.textContent = '正在准备 pdf.js…';
       try {
-        const P = pdfBits();
         const bytes = await readBytes(f);
+        vBytes = bytes;
+        const P = pdfBits();
         let d = null, locked = false;
         try { d = await P.PDFDocument.load(bytes); }
         catch (e1) { locked = true; d = await P.PDFDocument.load(bytes, { ignoreEncryption: true }); }
-        vPages = d.getPageCount();
         vDoc = d;
+        vPages = d.getPageCount();
         vExtra = '文件 ' + (f.size / 1024 < 1024 ? Math.round(f.size / 1024) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB')
-          + (locked ? '　⚠ 这份 PDF 加密了，阅读器可能也要密码' : '');
-        vPaint();
+          + (locked ? '　⚠ 这份 PDF 加密了，渲染可能要密码' : '');
       } catch (e) {
-        /* pdf-lib 读不了不影响浏览器自己看，降级只显示文件名 */
-        vPages = 0; vCur = 1;
-        vFrame.src = vUrl + '#page=1&view=FitH';
-        vInfo.textContent = vName + '　（页数读不出：' + e.message + '，下面的阅读器照常能看，跳页按钮不生效）';
+        vDoc = null; vPages = 0;
+        vExtra = '（页数读不出：' + e.message + '，跳页按钮不生效）';
       }
+      if (lsGetPref()) { usePdfjs(); return; }          /* 之前选过 pdf.js，直接走 */
+      if (readerLikelyBroken()) {                        /* 手机：先问一句 */
+        showMode('iframe');
+        vInfo.textContent = vInfoText('等你决定用哪种方式看');
+        askPdfjs();
+        return;
+      }
+      showMode('iframe');
+      vPaint();
     };
 
     /* --- 1 合并 --- */
@@ -15090,9 +15253,9 @@ var qrcode = function() {
     }, 'primary');
 
     root.append(
-      TT.lab('⓪ 预览（浏览器自带阅读器，文件不上传）'),
+      TT.lab('⓪ 预览（自带阅读器；手机可加载 pdf.js 渲染，文件不上传）'),
       /* 翻页控件放在阅读器上面：560px 高的窗口如果控件在下面，翻页得先滚一大段 */
-      vPick.wrap, vPick.dz, vPick.pick, vInfo, row(vPageIn, vPrev, vNext, vGo), btns(vOpen, vBig), vFrame, vHint,
+      vPick.wrap, vPick.dz, vPick.pick, vInfo, row(vPageIn, vPrev, vNext, vGo), btns(vOpen, vJsb, vBig), vFrame, vBox, vHint,
       el('div', 'sep'),
       TT.lab('① 多个 PDF 合并成一个'),
       mPick.wrap, mPick.dz, mPick.pick, btns(mBtn), mInfo,
@@ -15109,7 +15272,9 @@ var qrcode = function() {
         + '合并顺序就是你在选择框里点选的顺序；想调顺序重新选一遍即可。<br>'
         + '水印是先把文字画成图再平铺贴到每页上，所以中文没问题，<strong>但它只是视觉层</strong>——用 PDF 编辑器仍可删掉；要防篡改得用专业工具加数字签名/权限。<br>'
         + '做不了的两件事也说明白：<strong>PDF 加密／去密码</strong>（pdf-lib 不支持）、<strong>PDF 转图片</strong>（要 pdf.js 渲染，没引入）。扫描件想转图，用系统截图或打印成图片替代。<br>'
-        + '⓪ 预览走的是<strong>浏览器自带阅读器</strong>（iframe + blob 本地地址），所以工具栏长什么样由你的浏览器决定；翻页靠地址里的 <code>#page=N</code>，桌面浏览器都认，<strong>手机 Chrome 不内嵌 PDF</strong>，会退化成一片空白——这时点「新窗口打开」，交给系统阅读器看。'));
+        + '⓪ 预览有两条路：桌面默认用<strong>浏览器自带阅读器</strong>（iframe + blob 本地地址），零下载、体验最好，翻页靠地址里的 <code>#page=N</code>；'
+        + '<strong>手机浏览器基本都不内嵌 PDF</strong>（安卓 Chrome 一片空白、iOS 只画第一页），所以手机上选完文件会先问你一句：要不要下 pdf.js（约 1.6MB，只下一次）在页面里画出来。'
+        + '选了就记住，之后直接走 pdf.js；不想下也能点「新窗口打开」交给系统阅读器。桌面上想手动切也随时点「改用 pdf.js 渲染」。'));
   }
 
   /* ---------- 学习闪卡（SM-2 间隔重复，本地存，含复习记录） ---------- */

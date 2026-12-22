@@ -333,3 +333,9 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 .pdfview { display: block; width: 100%; height: 560px; border: 1px solid var(--line); border-radius: 12px; background: #f4f2ee; margin-top: 10px; }
 @media (max-width: 860px) { .pdfview { height: 62vh; } }
 .pdfview.big { height: calc(100vh - 190px); margin: 6px 0 10px; }
+
+/* pdf.js 渲染区：和 iframe 视觉对齐，白底、圆角、横向不溢出 */
+.pdfbox { display: block; width: 100%; margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: hidden; }
+.pdfbox .pdfcanvas { display: block; width: 100%; height: auto; }
+.pdfbox.big { height: auto; max-height: calc(100vh - 200px); overflow: auto; margin: 6px 0 10px; background: #f4f2ee; }
+.pdfbox.big .pdfcanvas { width: 100%; }
