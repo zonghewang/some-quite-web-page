@@ -18,6 +18,7 @@ import json
 import os
 import re
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, 'sites.json')
@@ -25,7 +26,38 @@ OUT = os.path.join(ROOT, 'sites.min.json')
 HTML = os.path.join(ROOT, 'index.html')
 
 
+def pack_dwg2dxf():
+    """把 dwg2dxf/ 里的三个文件打成 dwg2dxf/DWG转DXF.zip
+
+    每次构建都重打，免得 zip 跟源文件对不上（漏更新是整个工具失效）。
+    固定时间戳 + 固定顺序，内容不变时 zip 字节也不变，
+    这样不改 dwg2dxf/ 就不会每次构建都产生一个「新」zip 要提交。
+    """
+    d = os.path.join(ROOT, 'dwg2dxf')
+    if not os.path.isdir(d):
+        return None
+    names = ['DWG转DXF.bat', 'convert.ps1', '说明.md']
+    names = [n for n in names if os.path.exists(os.path.join(d, n))]
+    if not names:
+        return None
+    out = os.path.join(d, 'DWG转DXF.zip')
+    tmp = out + '.tmp'
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+        for n in names:
+            zi = zipfile.ZipInfo(n, date_time=(2026, 12, 22, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            with open(os.path.join(d, n), 'rb') as f:
+                z.writestr(zi, f.read())
+    os.replace(tmp, out)
+    return out
+
+
 def main():
+    z = pack_dwg2dxf()
+    if z:
+        print('dwg2dxf zip     %6d 字节（%s）' % (os.path.getsize(z), os.path.basename(z)))
+
     if not os.path.exists(SRC):
         sys.exit('找不到 sites.json')
 

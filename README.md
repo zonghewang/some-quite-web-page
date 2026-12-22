@@ -98,6 +98,8 @@ python3 -m http.server 8000
 
 ## 最近改动
 
+- 2026-12-22 `dwg2dxf` 打包成 zip 可一键下载（版本 1222h）：`dwg2dxf/DWG转DXF.zip` 里是那三个文件，解压后文件夹拖着用。zip 由 `build-sites.py` 每次构建时现打（`pack_dwg2dxf()`），固定时间戳和文件顺序，所以源文件不变时 zip 字节也不变、不会每轮生成一个「新」zip 要提交；反过来漏更新源文件也不会发生。DWG 提示里 zip 排第一，BAT / ps1 / 说明三个单文件链接保留在后面。
+
 - 2026-12-22 `dwg2dxf/` 上线可下载（版本 1222g）：仓库里多了 `dwg2dxf/` 三个文件——`DWG转DXF.bat`（纯 ASCII 启动器，LF 行尾也能跑，所以刻意不用跨行 if 块）、`convert.ps1`（UTF-8 with BOM，PS 5.1 / 7 都读得对；自己找 `Program Files\ODA\ODAFileConverter*`，也认 `ODA_CONVERTER` 环境变量；输出到 `<输入>\_dxf`，递归、按 basename 核对结果、失败清单落盘）、`说明.md`。拖文件夹到 BAT 上就批量转。DWG 提示页里那三处从死文字改成真链接（`a.lnk` 新样式，全局 `a` 是继承色否则看不出能点），顺手改掉 1222f 留下的一句过期说明——原来写「会读 `$DWGCODEPAGE`，ANSI_936 按 GBK 解」，其实 1222f 起是按字节判。踩过的两个坑记在这：`Start-Process -ArgumentList` 传数组不会加引号，路径带空格会被拆成多个参数（必须自己拼带引号的字符串）；Windows PowerShell 5.1 读无 BOM 的 `.ps1` 按 ANSI 解码，中文直接乱。
 
 - 2026-12-22 DWG 提示与 DXF 编码（版本 1222f）：① 拖二进制 DWG 进来时提示更准（AC1018 标成「2004 / 2005 / 2006 三版共用」），并说明代理对象（天正、Civil 3D）、外部参照、非 Z 轴拉伸方向为什么解不对，附三条出路（CAD 另存 DXF、ODA / 配套 `dwg2dxf` BAT、编码自动识别）。② DXF 读取不再硬按 UTF-8：先试严格 UTF-8，失败落 GBK，声明 ANSI_1252 但内容是中文的还会按「谁解出的汉字多」改判，读取结果里直接显示用了哪个编码——ODA 转出来的 ANSI_936 DXF 现在中文图层名不会乱码。
