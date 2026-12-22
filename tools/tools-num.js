@@ -3864,8 +3864,11 @@
           + '① <strong>CAD 里另存为 DXF</strong>：文件 → 另存为 → 类型选 <code>AutoCAD 2018 DXF (*.dxf)</code>（低版本也行，R12 以上都支持），'
           + '再把这个 dxf 拖进来。<strong>不用炸开块</strong>，本工具会自己展开块参照；坐标、图层都原样保留。<br>'
           + '② 批量转换用 <strong>ODA File Converter</strong>（免费），选 DWG → DXF，一次转一批；'
-          + '或用配套的 <code>dwg2dxf\\DWG转DXF.bat</code>，把文件夹拖上去就行，它调的就是 ODA。<br>'
-          + '③ 转出来的 DXF 中文乱码不用管：本工具会读 <code>$DWGCODEPAGE</code>，ANSI_936 自动按 GBK 解。', 'bad');
+          + '或下配套的 <a class="lnk" href="../dwg2dxf/DWG转DXF.bat" download>DWG转DXF.bat</a>'
+          + '（跟同目录的 <a class="lnk" href="../dwg2dxf/convert.ps1" download>convert.ps1</a> 放一起，'
+          + '把文件夹拖到 BAT 上就行，它调的就是 ODA；玩法见 <a class="lnk" href="../dwg2dxf/说明.md">说明.md</a>）。<br>'
+          + '③ 转出来的 DXF 中文不会乱码：本工具按<b>文件字节</b>自动判 UTF-8 / GBK，不看文件头 '
+          + '<code>$DWGCODEPAGE</code> 的自述（实测有声明 936、其实存成 UTF-8 的图）。', 'bad');
         return;
       }
       const dec = decodeDxf(buf);
