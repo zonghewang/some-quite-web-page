@@ -2990,15 +2990,17 @@
       /* 水平距离 0 = 垂直，百分比/千分比是没有意义的（原来会印 Infinity %） */
       const pctTxt = isFinite(r.pct) ? r.pct.toFixed(3) + ' %' : '—（水平距离为 0）';
       const pmTxt = isFinite(r.pct) ? (r.pct * 10).toFixed(2) + ' ‰' : '—';
+      /* 水平距离 0 时，坡比 1:n 与「斜距 ÷ 水平距离」也一起失效，别印 1:0.000 和 10.00000 */
+      const vert = !isFinite(r.pct);
       out.append(table(['项目', '值'], [
         ['水平距离', r.D.toFixed(3) + ' m'],
         ['高差', (r.dh >= 0 ? '+' : '') + r.dh.toFixed(3) + ' m（' + (r.dh >= 0 ? '上坡' : '下坡') + '）'],
         ['坡度（百分比）', pctTxt],
         ['坡度（千分比）', pmTxt],
         ['坡度（角度）', r.deg.toFixed(4) + '°'],
-        ['坡度（比例）', r.ratio == null ? '平坡' : '1 : ' + r.ratio.toFixed(3)],
+        ['坡度（比例）', vert ? '—（水平距离为 0，垂直）' : (r.ratio == null ? '平坡' : '1 : ' + r.ratio.toFixed(3))],
         ['斜距', r.slopeDist.toFixed(3) + ' m'],
-        ['坡面长度系数', (r.slopeDist / (r.D || 1)).toFixed(5) + '（斜距 ÷ 水平距离，算坡面面积用）'],
+        ['坡面长度系数', vert ? '—（水平距离为 0，无法用）' : (r.slopeDist / r.D).toFixed(5) + '（斜距 ÷ 水平距离，算坡面面积用）'],
         ['坡型', r.cls]
       ], [0, 1]));
     }
