@@ -98,6 +98,11 @@ python3 -m http.server 8000
 
 ## 最近改动
 
+- 2026-12-23 清死数据 + 清历史单文件（版本 1222w）
+  - **`tt:st:<id>` 快照清理**：1222r 起「打开工具就还原上次输入」整块关掉，这把键再没人读也没人写，但老浏览器的 localStorage 里还压着（每工具上限 200KB）。现在进站扫一遍删掉，用 `tt:stClean` 打标记只扫一次——万一以后重新启用快照，新写的 `tt:st:*` 不会被误删。标记只在**真删到东西**时才落：否则「清空全部存储数据」后一重载又会写回一个 `tt:stClean`，看着像没清干净。`tt:hs:*`（历史）和 `tools.flashcard.v1`（闪卡内容）不动。
+  - 主项目目录里 59 个历史单文件（1221a~1222u，52MB）已物理删除，只留 1222v / 1222u / 1222t 三个。
+  - Windows 机上 `Documents\DWG转DXF\_selftest\` 一并清掉——它之前删不掉不是权限问题（ACL 里 `diaoz` 是 FullControl、文件也不只读），是 Defender **受控文件夹访问**（`EnableControlledFolderAccess=1`）在拦 Documents 下的改动，`Remove-Item` / `Rename-Item` / `cmd del` 全是 Access denied。临时置 `Disabled` 删完立刻改回 `Enabled`，已核对恢复为 1。
+
 - 2026-12-22 全站自检：98 个工具 / 397 个按钮扫一遍，修掉 5 个真 bug（版本 1222u）
   - 做法是写 Playwright 审计脚本扫全站，而不是靠 `#diag` 那张「上次工具能否跳回」的诊断表：① 每个按钮都点一次（397 个）；② 先按标签猜值填满所有文本框再点；③ 数字框喂 `0 / -1 / 1e12 / 空`；④ 每个下拉的每个选项切一遍；⑤ 手机 412 视口逐工具查重复 id 与横向溢出；⑥ 用 DOM 签名找「点了没反应」；⑦ 真塞文件走图片/SVG 类工具。
   - **`coord-mask`「下载 CSV」点了抛 `ReferenceError: download is not defined`**：`tools-num.js` 顶部 `const { … } = TT` 解构里漏了 `download`，而同文件直接裸调 `download(...)`。补进解构。

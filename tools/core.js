@@ -337,6 +337,25 @@
   }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
+  /* 1222r 起「打开工具就还原上次输入」整块关掉，tt:st:<id> 变成死数据——没人读、也没人再写。
+     但老浏览器的 localStorage 里还压着这些快照（每个工具最多 200KB），白占配额。
+     1222w 起进站顺手清一次：用 tt:stClean 打标记，只扫一遍；万一以后又启用快照，
+     新写进去的 tt:st:* 不会被这个一次性清理误删。 */
+  (function purgeStaleSnapshots() {
+    try {
+      if (localStorage.getItem('tt:stClean') === '1') return;
+      const dead = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf('tt:st:') === 0) dead.push(k);
+      }
+      dead.forEach(k => lsDel(k));
+      /* 只有真删到东西才落标记：不然「清空全部存储数据」后重载会再写一个 tt:stClean，
+         白留一个键（而且让人以为没清干净）。没东西可删时这个循环每次加载跑一遍也没成本。 */
+      if (dead.length) localStorage.setItem('tt:stClean', '1');
+    } catch (e) {}
+  })();
+
   /* localStorage 在个别手机 WebView / 隐私模式 / iOS 长期不用会被清掉，
      所以「上次打开的工具」再往 cookie 里存一份做兜底（只存一个 id，很小）。 */
   function ckSet(k, v) {

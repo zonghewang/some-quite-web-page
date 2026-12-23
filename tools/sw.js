@@ -8,7 +8,7 @@
      新功能（比如输入还原）在 PWA 里就永远出不来。
    - 站外请求不管 */
 
-const VER = 'tools-pwa-1222v';
+const VER = 'tools-pwa-1222w';
 const CORE = [
   './',
   './index.html',
