@@ -14832,11 +14832,33 @@ var qrcode = function() {
     const vBox = el('div', 'pdfbox');
     vBox.hidden = true;
     const vCanvas = el('canvas', 'pdfcanvas');
-    vBox.append(vCanvas);
+    /* pdf.js 模式的粘性导航条：页码 + 翻页 + 缩放 + 全屏，读长页时贴住容器顶部（1222n） */
+    const vBar = el('div', 'pdfbar');
+    const vBarPrev = btn('‹', () => vShow(vCur - 1), 'ghost');
+    const vBarNext = btn('›', () => vShow(vCur + 1), 'ghost');
+    const vBarPg = document.createElement('input');
+    vBarPg.type = 'text';
+    vBarPg.className = 'pdfpg';
+    vBarPg.value = '1';
+    vBarPg.setAttribute('aria-label', '跳到第几页');
+    const vBarTot = el('span', 'pg', '/ 1');
+    const vBarZ = el('span', 'pg', '100%');
+    vBar.append(
+      vBarPrev, vBarPg, vBarTot, vBarNext,
+      btn('－', () => vZoom(vz / 1.25), 'ghost'), vBarZ, btn('＋', () => vZoom(vz * 1.25), 'ghost'),
+      btn('适应宽度', () => vZoom(1), 'ghost'),
+      btn('全屏', () => {
+        if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+        const r = vBox.requestFullscreen ? vBox.requestFullscreen() : null;
+        if (r && r.catch) r.catch(() => vBox.classList.add('fsfake'));
+      }, 'ghost')
+    );
+    vBar.hidden = true;
+    vBox.append(vBar, vCanvas);
     const vHint = el('p', 'note', '这片区域空白或黑屏？点上面「新窗口打开」交给系统阅读器，或者用 pdf.js 渲染。');
     const vPageIn = textField('跳到第几页', '1', '1');
     let vUrl = '', vPages = 0, vCur = 1, vName = '', vExtra = '', vDoc = null;
-    let vMode = '', vBytes = null, vPdf = null, vBusy = false;
+    let vMode = '', vBytes = null, vPdf = null, vBusy = false, vz = 1, vErr = null;
 
     function lsGetPref() { try { return localStorage.getItem(PREF_KEY) === '1'; } catch (e) { return false; } }
     function lsSetPref(on) { try { on ? localStorage.setItem(PREF_KEY, '1') : localStorage.removeItem(PREF_KEY); } catch (e) {} }
@@ -14889,14 +14911,14 @@ var qrcode = function() {
       return pdfjsP;
     }
 
-    async function paintCanvas(cv, page, hostW) {
+    async function paintCanvas(cv, page, hostW, cssW) {
       const vp1 = page.getViewport({ scale: 1 });
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const scale = Math.max(0.15, (hostW - 2) / vp1.width) * dpr;
       const vp = page.getViewport({ scale });
       cv.width = Math.round(vp.width);
       cv.height = Math.round(vp.height);
-      cv.style.width = '100%';
+      cv.style.width = cssW ? cssW + 'px' : '100%';
       cv.style.height = 'auto';
       const ctx = cv.getContext('2d');
       ctx.fillStyle = '#fff';
@@ -14906,20 +14928,34 @@ var qrcode = function() {
 
     async function renderPage() {
       if (vMode !== 'pdfjs' || !vPdf) return;
+      vBarPg.value = String(vCur);
+      vBarTot.textContent = '/ ' + (vPages || vPdf.numPages || 1);
+      vBarZ.textContent = Math.round(vz * 100) + '%';
       try {
         const page = await vPdf.getPage(vCur);
-        await paintCanvas(vCanvas, page, vBox.clientWidth || 600);
+        const hostW = Math.max(120, (vBox.clientWidth || 600) * vz);
+        await paintCanvas(vCanvas, page, hostW, vz !== 1 ? Math.round(hostW) : 0);
+        if (vErr) { vErr.remove(); vErr = null; }
       } catch (e) {
-        vBox.textContent = '这一页渲染失败：' + e.message;
+        /* 只往 box 里加一条错误，别把导航条一起清掉 */
+        if (!vErr) { vErr = el('p', 'note'); vBox.append(vErr); }
+        vErr.textContent = '这一页渲染失败：' + e.message;
       }
     }
+    function vZoom(v) { vz = Math.max(0.5, Math.min(4, v)); renderPage(); }
     window.addEventListener('resize', () => { if (vMode === 'pdfjs') renderPage(); });
+    document.addEventListener('fullscreenchange', () => { if (vMode === 'pdfjs') renderPage(); });
+    document.addEventListener('webkitfullscreenchange', () => { if (vMode === 'pdfjs') renderPage(); });
 
     function showMode(mode) {
       vMode = mode;
       vFrame.hidden = mode !== 'iframe';
       vBox.hidden = mode !== 'pdfjs';
       vHint.hidden = mode === 'pdfjs';
+      /* pdf.js 自带 canvas 没有工具条，翻页/缩放走 box 顶部的粘性导航条；
+         iframe 模式是浏览器自带阅读器，那块导航条不需要，仍用页面上的翻页行 */
+      vBar.hidden = mode !== 'pdfjs';
+      vNavRow.style.display = mode === 'pdfjs' ? 'none' : '';
     }
 
     /* 切到 pdf.js：下库 → 解析 → 画当前页 */
@@ -14997,6 +15033,9 @@ var qrcode = function() {
     const vNext = btn('下一页 ›', () => vShow(vCur + 1), 'ghost');
     const vGo = btn('跳过去', () => vShow(vPageIn.input.value), 'ghost');
     vPageIn.input.addEventListener('keydown', e => { if (e.key === 'Enter') vShow(vPageIn.input.value); });
+    const vNavRow = row(vPageIn, vPrev, vNext, vGo);
+    vBarPg.addEventListener('keydown', e => { if (e.key === 'Enter') vShow(vBarPg.value); });
+    vBarPg.addEventListener('change', () => vShow(vBarPg.value));
     const vOpen = btn('新窗口打开', () => { if (vUrl) window.open(vUrl, '_blank'); }, 'ghost');
     const vJsb = btn('改用 pdf.js 渲染', () => usePdfjs(), 'ghost');
     /* 放大看：铺满屏幕 + 可切真全屏 + pdf.js 模式下可缩放（1222m）
@@ -15125,7 +15164,8 @@ var qrcode = function() {
       const f = list[0];
       vPick.setName(f ? f.name : '还没选文件');
       if (vUrl) { URL.revokeObjectURL(vUrl); vUrl = ''; }
-      vPages = 0; vCur = 1; vName = ''; vExtra = ''; vPdf = null; vBytes = null;
+      vPages = 0; vCur = 1; vName = ''; vExtra = ''; vPdf = null; vBytes = null; vz = 1;
+      if (vErr) { vErr.remove(); vErr = null; }
       if (vPdf && vPdf.destroy) { try { vPdf.destroy(); } catch (e) {} vPdf = null; }
       if (!f) {
         vFrame.hidden = true;
@@ -15343,7 +15383,7 @@ var qrcode = function() {
     root.append(
       TT.lab('⓪ 预览（自带阅读器；手机可加载 pdf.js 渲染，文件不上传）'),
       /* 翻页控件放在阅读器上面：560px 高的窗口如果控件在下面，翻页得先滚一大段 */
-      vPick.wrap, vPick.dz, vPick.pick, vInfo, row(vPageIn, vPrev, vNext, vGo), btns(vOpen, vJsb, vBig), vFrame, vBox, vHint,
+      vPick.wrap, vPick.dz, vPick.pick, vInfo, vNavRow, btns(vOpen, vJsb, vBig), vFrame, vBox, vHint,
       el('div', 'sep'),
       TT.lab('① 多个 PDF 合并成一个'),
       mPick.wrap, mPick.dz, mPick.pick, btns(mBtn), mInfo,

@@ -335,8 +335,22 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 .pdfview.big { height: calc(100vh - 190px); margin: 6px 0 10px; }
 
 /* pdf.js 渲染区：和 iframe 视觉对齐，白底、圆角、横向不溢出 */
-.pdfbox { display: block; width: 100%; margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: hidden; }
+/* pdf.js 渲染区：自己就是一个滚动容器，顶上是粘性导航条（翻页/缩放/全屏），读长页时不会丢控件 */
+.pdfbox { display: block; width: 100%; margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: auto; max-height: min(78vh, 940px); }
 .pdfbox .pdfcanvas { display: block; width: 100%; height: auto; }
+.pdfbar {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 6px 8px; background: rgba(255,255,255,.95); backdrop-filter: saturate(150%) blur(6px);
+  border-bottom: 1px solid var(--line);
+}
+.pdfbar .btn { padding: 3px 9px; font-size: 12.5px; }
+.pdfbar .pg { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pdfpg {
+  width: 46px; height: 26px; text-align: center; font-size: 12.5px; padding: 0 4px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink);
+}
+.pdfbox:fullscreen { max-height: 100vh; height: 100vh; width: 100vw; border-radius: 0; border: 0; background: #fff; }
+.pdfbox.fsfake { position: fixed; inset: 0; z-index: 95; width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
 .pdfbox.big { height: auto; max-height: calc(100vh - 200px); overflow: auto; margin: 6px 0 10px; background: #f4f2ee; }
 .pdfbox.big .pdfcanvas { width: 100%; }
 
