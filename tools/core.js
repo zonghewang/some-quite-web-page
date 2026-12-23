@@ -319,7 +319,10 @@
   /* const HMAX = 8; */
   const SMAX = 200000;
   let leaveHook = null;   /* 切走当前工具前，先把它的输入落盘 */
-  window.addEventListener('pagehide', () => { if (leaveHook) try { leaveHook(); } catch (e) {} });
+  /* 一键清空后要重载页面，pagehide 还会调 leaveHook→save()，会把刚清的记录又写回一条。
+     清空期间把它关掉。 */
+  let wiping = false;
+  window.addEventListener('pagehide', () => { if (!wiping && leaveHook) try { leaveHook(); } catch (e) {} });
 
   function lsGet(k, d) {
     try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; }
@@ -352,6 +355,43 @@
       localStorage.removeItem('tt:probe');
       return ok;
     } catch (e) { return false; }
+  }
+
+  /* ---------- 一键清空本机存储 ----------
+     只清「记录类」：tt:*（历史、快照、上次工具、探针）和 PDF 渲染偏好。
+     tools.flashcard.v1 是用户自己写进去的内容（卡片本身），不算记录，不在这里删。 */
+  const WIPE_KEYS = ['tools.pdfjs.pref'];
+  function wipeTargets() {
+    const keys = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.indexOf('tt:') === 0 || WIPE_KEYS.indexOf(k) >= 0) keys.push(k);
+      }
+    } catch (e) {}
+    return keys;
+  }
+  function wipeSummary() {
+    const keys = wipeTargets();
+    let nTools = 0, nRec = 0, bytes = 0;
+    keys.forEach(k => {
+      const v = (() => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } })();
+      bytes += k.length + v.length;
+      if (k.indexOf('tt:hs:') === 0) {
+        try {
+          const arr = JSON.parse(v);
+          if (Array.isArray(arr) && arr.length) { nTools++; nRec += arr.length; }
+        } catch (e) {}
+      }
+    });
+    return { keys, nTools, nRec, kb: Math.max(1, Math.round(bytes / 1024)) };
+  }
+  function wipeStored() {
+    const keys = wipeTargets();
+    keys.forEach(k => lsDel(k));
+    try { document.cookie = 'ttlast=; path=/tools/; max-age=0; SameSite=Lax'; } catch (e) {}
+    return keys.length;
   }
 
   /** 参与记忆的控件：文件框、按钮、只读结果框都不算 */
@@ -497,8 +537,7 @@
     /* 控件查询一律在 wrap 里做：pane 上还挂着标题、描述和「上次看的是…」这些非输入节点 */
     const cnt = el('span', 'mem-cnt');
     const hb = btn('历史输入', () => toggleHist(), 'ghost mem-btn');
-    const clr = el('button', 'mem-x', '忘掉本工具记录');
-    clr.type = 'button';
+    /* 2026-12-23「忘掉本工具记录」移进历史弹窗底部，记忆栏只留条数和入口 */
     /* 2026-12-22 用户要求删掉「示例」按钮：工具统一改成「打开即默认值」，不再由按钮代填。
        fillExample()/LEX/EX 保留在上面备用，想恢复只要把下面三行取消注释。
     const ex = btn('示例', () => {
@@ -508,7 +547,7 @@
     }, 'ghost mem-btn');
     */
     const bar = el('div', 'mem');
-    bar.append(cnt, hb, clr);
+    bar.append(cnt, hb);
     wrap.prepend(bar);   /* 放在工具最上面，不用滚到底才看得见 */
 
     let pop = null, escH = null, t = 0, dirty = false;   /* dirty = 用户真的动过输入 */
@@ -558,7 +597,7 @@
     /* 切走工具时：动过才留一条历史（快照不再落盘，见文件末尾说明） */
     leaveHook = () => {
       clearTimeout(t);
-      if (!dirty) return;
+      if (wiping || !dirty) return;    /* 清空中：别把刚清掉的记录写回去 */
       save();
     };
 
@@ -698,9 +737,58 @@
         openImport(merged);
       });
 
+      /* 原来在记忆栏的「忘掉本工具记录」，挪到这里：跟历史条目放在一起更好理解 */
+      const forget = el('button', 'btn ghost danger', '忘掉本工具记录');
+      forget.type = 'button';
+      forget.title = '只清掉这个工具的历史和快照，别的工具不动';
+      forget.addEventListener('click', () => {
+        lsDel(LK.st(id));
+        lsDel(LK.hs(id));
+        dirty = false;
+        paint();
+        closePop();
+        flash(cnt, '已忘掉「' + (tools.find(x => x.id === id) || {}).title + '」的记录');
+      });
+
+      /* 一键清空：把本机存的所有记录抹掉（历史按工具清太慢，这个是一次到底） */
+      const wipe = el('button', 'btn ghost danger', '清空全部存储数据');
+      wipe.type = 'button';
+      wipe.title = '清掉所有工具的输入历史、快照和偏好设置';
+      wipe.addEventListener('click', () => {
+        if (sheet.querySelector('.wipebox')) return;
+        const sm = wipeSummary();
+        const box = el('div', 'wipebox');
+        box.append(el('b', null, '确认清空这台机器上存下的记录？'));
+        box.append(el('p', null,
+          '· ' + sm.nTools + ' 个工具的输入历史，共 ' + sm.nRec + ' 条\n' +
+          '· 各工具上次输入的快照、上次打开的工具\n' +
+          '· PDF 渲染偏好（大约 ' + sm.kb + ' KB）'));
+        box.append(el('p', 'wipe-note',
+          '学习闪卡里你写的卡片不会被清。清完页面会重新加载，' +
+          '这些记录就找不回来了——除非之前导出过备份。'));
+        const row = el('div', 'wipe-row');
+        const yes = el('button', 'btn primary', '确认清空');
+        yes.type = 'button';
+        const no = el('button', 'btn', '取消');
+        no.type = 'button';
+        no.addEventListener('click', () => box.remove());
+        yes.addEventListener('click', () => {
+          wiping = true;                       /* 别让重载时 pagehide 的 leaveHook 把记录写回来 */
+          const n = wipeStored();
+          yes.textContent = n ? '已清 ' + n + ' 项，正在重载…' : '本来就没有可清的，正在重载…';
+          yes.disabled = true; no.disabled = true;
+          /* 必须真重载：只改 hash 的跳转浏览器当同文档导航，页面状态（弹窗、旧 DOM）都还在 */
+          setTimeout(() => { try { location.reload(); } catch (e) { location.href = location.pathname + location.search + location.hash; } }, 420);
+        });
+        row.append(yes, no);
+        box.append(row);
+        sheet.append(box);
+        box.scrollIntoView({ block: 'nearest' });
+      });
+
       const closeBtn = el('button', 'btn ghost', '关闭');
       closeBtn.type = 'button';
-      foot.append(exp1, expAll, imp, pasteImp, closeBtn, fi);
+      foot.append(exp1, expAll, imp, pasteImp, forget, wipe, closeBtn, fi);
       sheet.append(foot);
 
       pop.append(sheet);
@@ -713,13 +801,6 @@
       /* 遮罩点击不关闭（1222d 定的规矩），只有 × / 关闭 / ESC 能走 */
     }
 
-    clr.addEventListener('click', () => {
-      lsDel(LK.st(id));
-      lsDel(LK.hs(id));
-      closePop();
-      paint();
-      flash(clr, '已清掉');
-    });
 
     /* 2026-12-22 起不再「打开就填上次的输入」：用户要的是每个工具切进来都是它自己的默认值。
        原因不只是习惯问题——applySnap 是按控件顺序硬塞的，工具改过布局以后，

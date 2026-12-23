@@ -109,6 +109,19 @@ select {
 .btn.primary:hover { opacity: .88; }
 .btn.ghost { background: transparent; color: var(--ink-2); }
 .btn.ghost:hover { color: var(--ink); }
+.btn.danger { color: #b8533e; border-color: rgba(208,102,79,.42); }
+.btn.danger:hover { color: #a5462f; background: rgba(208,102,79,.08); border-color: rgba(208,102,79,.6); }
+/* 清空全部的二次确认块 */
+.wipebox {
+  margin-top: 10px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid rgba(208,102,79,.34); background: rgba(208,102,79,.06);
+  font-size: 12.5px; line-height: 1.75; color: var(--ink-2);
+}
+.wipebox b { display: block; font-size: 13px; color: var(--ink); margin-bottom: 4px; }
+.wipebox p { margin: 0 0 4px; white-space: pre-line; }
+.wipebox .wipe-note { color: var(--ink-3); }
+.wipe-row { display: flex; gap: 8px; margin-top: 8px; }
+@media (max-width: 860px) { .wipe-row .btn { flex: 1 1 auto; justify-content: center; } }
 .btn:disabled { opacity: .45; cursor: default; }
 
 /* 「安装到桌面」按钮：默认藏起来，能装或需要手动提示时才露出 */
