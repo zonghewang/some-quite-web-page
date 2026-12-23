@@ -499,13 +499,16 @@
     const hb = btn('历史输入', () => toggleHist(), 'ghost mem-btn');
     const clr = el('button', 'mem-x', '忘掉本工具记录');
     clr.type = 'button';
+    /* 2026-12-22 用户要求删掉「示例」按钮：工具统一改成「打开即默认值」，不再由按钮代填。
+       fillExample()/LEX/EX 保留在上面备用，想恢复只要把下面三行取消注释。
     const ex = btn('示例', () => {
       const n = fillExample(id, wrap);
       if (!n) { flash(cnt, '这个工具要拖文件/画布操作，没有可填的示例'); return; }
       flash(cnt, '已填入 ' + n + ' 处示例');
     }, 'ghost mem-btn');
+    */
     const bar = el('div', 'mem');
-    bar.append(cnt, hb, ex, clr);
+    bar.append(cnt, hb, clr);
     wrap.prepend(bar);   /* 放在工具最上面，不用滚到底才看得见 */
 
     let pop = null, escH = null, t = 0, dirty = false;   /* dirty = 用户真的动过输入 */
@@ -516,7 +519,7 @@
     const hist = () => lsGet(LK.hs(id), []);
     const paint = () => {
       const n = hist().length;
-      cnt.textContent = n ? '已记住 ' + n + ' 条输入' : '输入会自动记住';
+      cnt.textContent = n ? '已记住 ' + n + ' 条输入' : '输入会记进历史（不会自动填回来）';
       cnt.hidden = false;
       hb.hidden = false;
     };
@@ -548,13 +551,14 @@
       if (s2) hint = s2.slice(0, 120);
       return true;
     };
-    const onEdit = e => { if (!touch(e)) return; dirty = true; clearTimeout(t); t = setTimeout(saveQuiet, 400); };
+    const onEdit = e => { if (!touch(e)) return; dirty = true; clearTimeout(t); };
+    /* const onEditOld = e => { if (!touch(e)) return; dirty = true; clearTimeout(t); t = setTimeout(saveQuiet, 400); }; */
     const onCommit = e => { if (!touch(e)) return; dirty = true; clearTimeout(t); save(); };
 
-    /* 切走工具时：没动过就只存不记历史，动过才留一条 */
+    /* 切走工具时：动过才留一条历史（快照不再落盘，见文件末尾说明） */
     leaveHook = () => {
       clearTimeout(t);
-      if (!dirty) { saveQuiet(); return; }
+      if (!dirty) return;
       save();
     };
 
@@ -717,7 +721,10 @@
       flash(clr, '已清掉');
     });
 
-    /* 打开工具时先把上次的值填回去（这一步不算用户改过） */
+    /* 2026-12-22 起不再「打开就填上次的输入」：用户要的是每个工具切进来都是它自己的默认值。
+       原因不只是习惯问题——applySnap 是按控件顺序硬塞的，工具改过布局以后，
+       旧快照会把 '' 或别的工具的值塞进新控件，看起来就是「这块功能不认自己的默认值」。
+       想找回某次输入，走「历史输入」自己点那一条，显式恢复。
     const st = lsGet(LK.st(id), null);
     const saved = st && (Array.isArray(st) ? st : st.v);
     if (saved && saved.length) {
@@ -729,6 +736,7 @@
         cnt.hidden = false;
       }
     }
+    */
     paint();
   }
 
