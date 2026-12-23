@@ -14847,6 +14847,7 @@ var qrcode = function() {
       vBarPrev, vBarPg, vBarTot, vBarNext,
       btn('－', () => vZoom(vz / 1.25), 'ghost'), vBarZ, btn('＋', () => vZoom(vz * 1.25), 'ghost'),
       btn('适应宽度', () => vZoom(1), 'ghost'),
+      btn('整页', () => vFitPage(), 'ghost'),
       btn('全屏', () => {
         if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
         const r = vBox.requestFullscreen ? vBox.requestFullscreen() : null;
@@ -14946,7 +14947,24 @@ var qrcode = function() {
         vErr.textContent = '这一页渲染失败：' + e.message;
       }
     }
-    function vZoom(v) { vz = Math.max(0.5, Math.min(4, v)); renderPage(); }
+    function vZoom(v) { vz = Math.max(0.2, Math.min(4, v)); renderPage(); }
+    /* 整页：把一整页缩放到容器（去掉导航条）里全部可见，2026-12-22 用户要的「放大到整个页面」 */
+    async function vFitPage() {
+      if (vMode !== 'pdfjs' || !vPdf) return;
+      try {
+        const page = await vPdf.getPage(vCur);
+        const vp1 = page.getViewport({ scale: 1 });
+        const availW = Math.max(120, (vBox.clientWidth || 600) - 4);
+        const availH = Math.max(120, (vBox.clientHeight || 600) - (vBar.offsetHeight || 0) - 6);
+        /* vz 是相对「按宽铺满」的倍数，所以拿高度比除以宽度比就是整页系数 */
+        const byW = availW / vp1.width;
+        const byH = availH / vp1.height;
+        vZoom(Math.min(1, byH / byW));
+      } catch (e) {
+        if (!vErr) { vErr = el('p', 'note'); vBox.append(vErr); }
+        vErr.textContent = '算整页尺寸失败：' + e.message;
+      }
+    }
     window.addEventListener('resize', () => { if (vMode === 'pdfjs') renderPage(); });
     document.addEventListener('fullscreenchange', () => { if (vMode === 'pdfjs') renderPage(); });
     document.addEventListener('webkitfullscreenchange', () => { if (vMode === 'pdfjs') renderPage(); });
@@ -15110,7 +15128,18 @@ var qrcode = function() {
           errEl.textContent = '这一页渲染失败：' + e.message;
         });
       }
-      function zSet(v) { zf = Math.max(0.5, Math.min(6, v)); bPaint(); }
+      function zSet(v) { zf = Math.max(0.2, Math.min(6, v)); bPaint(); }
+      /* 整页：一层里也能一次看完整张纸（相对「按宽铺满」的倍数） */
+      function zFitPage() {
+        if (!isJs) return;
+        vPdf.getPage(vCur).then(page => {
+          if (dead) return;
+          const vp1 = page.getViewport({ scale: 1 });
+          const availW = Math.max(120, (stage.clientWidth || 800) - 4);
+          const availH = Math.max(120, stage.clientHeight || 600);
+          zSet(Math.min(1, (availH / vp1.height) / (availW / vp1.width)));
+        }).catch(() => {});
+      }
       function go(n) {
         if (!vPages) return;
         vCur = Math.max(1, Math.min(vPages, parseInt(n, 10) || 1));
@@ -15162,7 +15191,7 @@ var qrcode = function() {
       if (isJs) {
         tools.append(
           btn('－', () => zSet(zf / 1.25), 'ghost'), zLbl, btn('＋', () => zSet(zf * 1.25), 'ghost'),
-          btn('适应宽度', () => zSet(1), 'ghost')
+          btn('适应宽度', () => zSet(1), 'ghost'), btn('整页', zFitPage, 'ghost')
         );
       } else {
         tools.append(btn('用 pdf.js 放大（可缩放）', () => { kill(); usePdfjs(); }, 'ghost'));
