@@ -762,7 +762,8 @@
         box.append(el('p', null,
           '· ' + sm.nTools + ' 个工具的输入历史，共 ' + sm.nRec + ' 条\n' +
           '· 各工具上次输入的快照、上次打开的工具\n' +
-          '· PDF 渲染偏好（大约 ' + sm.kb + ' KB）'));
+          '· PDF 渲染偏好等设置'));
+        box.append(el('p', 'wipe-note', '以上合计大约 ' + sm.kb + ' KB。'));
         box.append(el('p', 'wipe-note',
           '学习闪卡里你写的卡片不会被清。清完页面会重新加载，' +
           '这些记录就找不回来了——除非之前导出过备份。'));
