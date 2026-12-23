@@ -319,6 +319,7 @@
   /* const HMAX = 8; */
   const SMAX = 200000;
   let leaveHook = null;   /* 切走当前工具前，先把它的输入落盘 */
+  window.addEventListener('pagehide', () => { if (leaveHook) try { leaveHook(); } catch (e) {} });
 
   function lsGet(k, d) {
     try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; }
@@ -406,14 +407,105 @@
       ? '今天 ' + hm : (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + hm;
   }
 
+  /* ---------- 「示例」按钮：给工具填一套能直接算出结果的样例值 ----------
+     不做到每个工具都完美，原则只有两条：填进去要能出结果；匹配不到的控件一律不动。
+     命中顺序：本工具专用样例（EX）→ 控件标签词典（LEX）→ 占位符（看着像数据才用）。 */
+  const SAMPLE_TEXT = '你好，世界！Hello world 2026\n订单 123-4567，金额 1280.50，邮箱 hi@example.com\n第三行：尾巴 https://example.com/a?b=1';
+  const SAMPLE_JSON = '{"name":"豆包","age":3,"tags":["a","b"],"ok":true,"items":[{"id":1}]}';
+  const LEX = [
+    [/正则|表达式|pattern|regex/i, '(\\d{3})-(\\d{4})'],
+    [/替换为|替换成|改成|写成|with|replacement/i, '$1_$2'],
+    [/json/i, SAMPLE_JSON],
+    [/base64/i, '5L2g5aW977yM5LiW55WM'],
+    [/md5|sha|哈希|摘要/i, 'hello'],
+    [/邮箱|email/i, 'hi@example.com'],
+    [/网址|url|链接|域名/i, 'https://example.com/a?b=1&c=2'],
+    [/手机|电话|tel/i, '13800138000'],
+    [/身份证/i, '11010519491231002X'],
+    [/银行卡|卡号/i, '6222020200112233445'],
+    [/经度|lng|lon|东经/i, '116.397428'],
+    [/纬度|lat|北纬/i, '39.90923'],
+    [/坐标|coord/i, '116.397428,39.90923'],
+    [/金额|单价|价格|费用|预算|租金/i, '1280.50'],
+    [/汇率/i, '7.24'],
+    [/比例|缩放比|倍率|倍数/i, '1.5'],
+    [/带号|zone/i, '39'],
+    [/半径|边长|长度|宽度|高度|距离|面积|厚度/i, '12.5'],
+    [/数量|次数|份数|条数|页数|个数|层数|台数|人数/i, '3'],
+    [/颜色|color|色值/i, '#3b82f6'],
+    [/透明度|不透明|alpha/i, '0.85'],
+    [/字号|font-size|大小/i, '14'],
+    [/分隔符|delimiter|separator|分隔/i, ','],
+    [/关键词|搜索词|query|检索/i, '保湿 面霜'],
+    [/文件名|名称|标题|name|slug/i, '示例文件'],
+    [/姓名/i, '张三'],
+    [/地址/i, '北京市朝阳区建国路 88 号'],
+    [/备注|说明|描述|备注信息/i, '这是一条示例备注'],
+    [/行|列表|清单|域名列表|多行/i, '苹果\n香蕉\n橙子\n苹果'],
+    [/文本|原文|内容|正文|语料|source|input|输入|粘贴/i, SAMPLE_TEXT]
+  ];
+  /* 少数标签太泛、词典命不中的工具，单独给一份（key 用标签的子串，从长到短匹配） */
+  const EX = {
+    'http-status': { '状态码': '404' },
+    'cron': { '表达式': '0 9 * * 1-5' },
+    'time-zone': { '城市': 'Asia/Shanghai' },
+    'git': { '命令': 'git rebase -i HEAD~3' },
+    'radius': { '经度': '116.397428', '纬度': '39.90923', '半径': '500' }
+  };
+  const PH_BAD = /可选|选填|留空|不填|默认为|默认值|会自动|会自动|会自动|粘|输入|填写|多个用|用逗号|每行一个|换行/;
+  function labelOf(ctrl) {
+    const f = ctrl.closest ? ctrl.closest('.field') : null;
+    const l = f && f.querySelector('label.lab');
+    return l ? l.textContent.replace(/\s+/g, ' ').trim() : '';
+  }
+  function todayStr() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function sampleFor(id, label, ctrl) {
+    const ex = EX[id];
+    if (ex) {
+      for (const k of Object.keys(ex)) if (label && label.indexOf(k) >= 0) return ex[k];
+    }
+    for (const [re, val] of LEX) if (label && re.test(label)) return val;
+    if (/日期|时间/.test(label)) return todayStr();
+    const ph = String(ctrl.placeholder || '').trim();
+    if (ph && ph.length <= 40 && !PH_BAD.test(ph) && /[\w\u4e00-\u9fa5]/.test(ph)) return ph;
+    return null;
+  }
+  function fillExample(id, wrap) {
+    const list = [...wrap.querySelectorAll('input, textarea')].filter(n =>
+      n.type !== 'file' && n.type !== 'button' && n.type !== 'submit' &&
+      n.type !== 'checkbox' && n.type !== 'radio' && n.type !== 'password' &&
+      !n.readOnly && !n.disabled);
+    let n = 0;
+    list.forEach(c => {
+      const v = sampleFor(id, labelOf(c), c);
+      if (v == null) return;
+      if (c.type === 'number' && !/^-?\d+(\.\d+)?$/.test(v)) return;
+      if (c.type === 'color' && !/^#[0-9a-f]{3,8}$/i.test(v)) return;
+      if (c.type === 'date') { c.value = todayStr(); } else { c.value = v; }
+      c.dispatchEvent(new Event('input', { bubbles: true }));
+      c.dispatchEvent(new Event('change', { bubbles: true }));
+      n++;
+    });
+    return n;
+  }
+
   /** 给当前工具挂上「自动记住 + 历史」 */
   function memHook(id, pane, wrap) {
+    /* 控件查询一律在 wrap 里做：pane 上还挂着标题、描述和「上次看的是…」这些非输入节点 */
     const cnt = el('span', 'mem-cnt');
     const hb = btn('历史输入', () => toggleHist(), 'ghost mem-btn');
     const clr = el('button', 'mem-x', '忘掉本工具记录');
     clr.type = 'button';
+    const ex = btn('示例', () => {
+      const n = fillExample(id, wrap);
+      if (!n) { flash(cnt, '这个工具要拖文件/画布操作，没有可填的示例'); return; }
+      flash(cnt, '已填入 ' + n + ' 处示例');
+    }, 'ghost mem-btn');
     const bar = el('div', 'mem');
-    bar.append(cnt, hb, clr);
+    bar.append(cnt, hb, ex, clr);
     wrap.prepend(bar);   /* 放在工具最上面，不用滚到底才看得见 */
 
     let pop = null, escH = null, t = 0, dirty = false;   /* dirty = 用户真的动过输入 */
@@ -466,9 +558,12 @@
       save();
     };
 
-    pane.addEventListener('input', onEdit);
-    pane.addEventListener('change', onCommit);
-    window.addEventListener('pagehide', () => { if (leaveHook) try { leaveHook(); } catch (e) {} });
+    /* 1222q：原来挂在 #pane 上——#pane 是常驻元素，切工具只清子节点、不摘监听，
+       于是每访问一个工具就残留一组闭包，旧闭包写的是「当前」pane 的快照，
+       结果所有访过的工具都在往自己的历史里塞别家的输入，看起来就是历史混成一锅。
+       改挂到本工具的 wrap（每次切换都会重建），这块 DOM 一离开监听自然消失。 */
+    wrap.addEventListener('input', onEdit);
+    wrap.addEventListener('change', onCommit);
 
     function closePop() {
       if (!pop) return;
