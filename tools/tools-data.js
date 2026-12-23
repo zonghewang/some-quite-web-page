@@ -14999,38 +14999,126 @@ var qrcode = function() {
     vPageIn.input.addEventListener('keydown', e => { if (e.key === 'Enter') vShow(vPageIn.input.value); });
     const vOpen = btn('新窗口打开', () => { if (vUrl) window.open(vUrl, '_blank'); }, 'ghost');
     const vJsb = btn('改用 pdf.js 渲染', () => usePdfjs(), 'ghost');
+    /* 放大看：铺满屏幕 + 可切真全屏 + pdf.js 模式下可缩放（1222m）
+       旧版借的是通用 .sheet（上限 720px），大屏上也就 720 宽，「放大」等于没放。 */
     const vBig = btn('放大看', () => {
       if (!vUrl) return;
-      const mask = el('div', 'mask');
-      const sheet = el('div', 'sheet');
+      const mask = el('div', 'mask mask-pdf');
+      const sheet = el('div', 'sheet sheet-pdfbig');
       const head = el('div', 'sheet-head');
       head.append(el('b', '', '预览 · ' + (vName || 'PDF')));
       const x = el('button', 'sheet-x', '×');
       head.append(x);
-      const sub = el('div', 'sheet-sub', vPages ? '共 ' + vPages + ' 页 · 第 ' + vCur + ' 页' : '');
+      const sub = el('div', 'sheet-sub');
+      const stage = el('div', 'pdfstage');
+      const tools = el('div', 'pdftools');
       const foot = el('div', 'sheet-foot');
-      let big = null;
-      function kill() { mask.remove(); document.removeEventListener('keydown', onEsc); }
-      function onEsc(e) { if (e.key === 'Escape') kill(); }
+      const isJs = !!(vMode === 'pdfjs' && vPdf);
+      const zLbl = el('span', 'znum', '100%');
+      let zf = 1, cv = null, fr = null, dead = false, errEl = null, pending = 0;
+
+      function subTxt() {
+        if (!vPages) { sub.textContent = ''; return; }
+        sub.textContent = '共 ' + vPages + ' 页 · 第 ' + vCur + ' 页'
+          + (isJs ? '' : '　·　这层是浏览器自带阅读器，缩放用它自己的工具条或 Ctrl+滚轮');
+      }
+      function bPaint() {
+        if (dead) return;
+        subTxt();
+        vPageIn.input.value = String(vCur);
+        zLbl.textContent = Math.round(zf * 100) + '%';
+        if (!isJs) {
+          if (fr) fr.src = vUrl + '#page=' + vCur + '&view=FitH&navpanes=0';
+          return;
+        }
+        const me = ++pending;
+        vPdf.getPage(vCur).then(page => {
+          if (dead || me !== pending) return;
+          const vp1 = page.getViewport({ scale: 1 });
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const hostW = Math.max(160, (stage.clientWidth || 800) - 4);
+          const cssW = Math.max(120, hostW * zf);
+          /* 画布像素按 CSS 宽度 × dpr 走，超出容器就让 .pdfstage 横向滚动 */
+          const vp = page.getViewport({ scale: (cssW / vp1.width) * dpr });
+          cv.width = Math.round(vp.width);
+          cv.height = Math.round(vp.height);
+          cv.style.width = Math.round(vp.width / dpr) + 'px';
+          cv.style.height = 'auto';
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          if (errEl) { errEl.remove(); errEl = null; }
+          return page.render({ canvasContext: ctx, canvas: cv, viewport: vp }).promise;
+        }).catch(e => {
+          if (dead) return;
+          if (!errEl) { errEl = el('p', 'note'); stage.append(errEl); }
+          errEl.textContent = '这一页渲染失败：' + e.message;
+        });
+      }
+      function zSet(v) { zf = Math.max(0.5, Math.min(6, v)); bPaint(); }
+      function go(n) {
+        if (!vPages) return;
+        vCur = Math.max(1, Math.min(vPages, parseInt(n, 10) || 1));
+        bPaint();
+      }
+      function reflow() { if (!dead) bPaint(); }
+      function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+      function toggleFs() {
+        if (isFs()) {
+          const out = document.exitFullscreen || document.webkitExitFullscreen;
+          if (out) try { out.call(document); } catch (e) {}
+          return;
+        }
+        const req = sheet.requestFullscreen || sheet.webkitRequestFullscreen;
+        if (req) { try { const r = req.call(sheet); if (r && r.catch) r.catch(() => sheet.classList.add('fsfake')); } catch (e) { sheet.classList.add('fsfake'); } }
+        else sheet.classList.add('fsfake');   /* iOS Safari 不给元素全屏，退化成铺满视口的假全屏 */
+      }
+      function kill() {
+        dead = true;
+        mask.remove();
+        document.removeEventListener('keydown', onEsc);
+        window.removeEventListener('resize', reflow);
+        document.removeEventListener('fullscreenchange', reflow);
+        document.removeEventListener('webkitfullscreenchange', reflow);
+        if (isFs()) {
+          const out = document.exitFullscreen || document.webkitExitFullscreen;
+          if (out) try { out.call(document); } catch (e) {}
+        }
+        if (vUrl) vPaint();   /* 把主视图同步到放大层里翻到的那一页 */
+      }
+      function onEsc(e) { if (e.key === 'Escape' && !isFs()) kill(); }
       x.addEventListener('click', kill);
       document.addEventListener('keydown', onEsc);
-      if (vMode === 'pdfjs' && vPdf) {
-        const cv = el('canvas', 'pdfcanvas big');
-        const wrap = el('div', 'pdfbox big');
-        wrap.append(cv);
-        big = wrap;
-        vPdf.getPage(vCur).then(p => paintCanvas(cv, p, Math.min(window.innerWidth - 60, 1100)))
-          .catch(e => { wrap.textContent = '这一页渲染失败：' + e.message; });
+      window.addEventListener('resize', reflow);
+      document.addEventListener('fullscreenchange', reflow);
+      document.addEventListener('webkitfullscreenchange', reflow);
+
+      if (isJs) {
+        cv = el('canvas', 'pdfcanvas');
+        stage.append(cv);
       } else {
-        const fr = el('iframe', 'pdfview big');
+        fr = el('iframe', 'pdfview');
         fr.setAttribute('title', 'PDF 预览（放大）');
-        fr.src = vUrl + '#page=' + vCur + '&view=FitH&navpanes=0';
-        big = fr;
+        fr.style.cssText = 'width:100%;height:100%;border:0;border-radius:10px;background:#f4f2ee;display:block';
+        stage.append(fr);
       }
+
+      tools.append(btn('上一页', () => go(vCur - 1), 'ghost'), btn('下一页', () => go(vCur + 1), 'ghost'));
+      if (isJs) {
+        tools.append(
+          btn('－', () => zSet(zf / 1.25), 'ghost'), zLbl, btn('＋', () => zSet(zf * 1.25), 'ghost'),
+          btn('适应宽度', () => zSet(1), 'ghost')
+        );
+      } else {
+        tools.append(btn('用 pdf.js 放大（可缩放）', () => { kill(); usePdfjs(); }, 'ghost'));
+      }
+      tools.append(btn('全屏', toggleFs, 'ghost'));
+
       foot.append(btn('关闭', kill, 'ghost'));
-      sheet.append(head, sub, big, foot);
+      sheet.append(head, sub, tools, stage, foot);
       mask.append(sheet);
       document.body.append(mask);
+      bPaint();
     }, 'ghost');
 
     vPick.files.onchange = async list => {

@@ -339,3 +339,26 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 .pdfbox .pdfcanvas { display: block; width: 100%; height: auto; }
 .pdfbox.big { height: auto; max-height: calc(100vh - 200px); overflow: auto; margin: 6px 0 10px; background: #f4f2ee; }
 .pdfbox.big .pdfcanvas { width: 100%; }
+
+/* 1222m PDF「放大看」：从通用 .sheet（上限 720px）改成铺满屏幕的一层，可切真全屏、pdf.js 模式可缩放 */
+.mask-pdf { padding: 10px; }
+.sheet-pdfbig { width: min(1240px, 98vw); height: 94vh; max-height: 98vh; padding: 10px 10px 8px; }
+.sheet-pdfbig .sheet-head { margin-bottom: 2px; }
+.sheet-pdfbig .sheet-sub { margin: 0 0 6px; }
+.pdftools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.pdftools .btn { padding: 4px 10px; font-size: 12.5px; }
+.pdftools .znum { min-width: 46px; text-align: center; font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pdfstage { flex: 1; min-height: 0; overflow: auto; background: #f4f2ee; border: 1px solid var(--line); border-radius: 10px; }
+.pdfstage .pdfcanvas { display: block; margin: 0 auto; }
+.pdfstage .note { margin: 10px; }
+/* 真全屏时把圆角/留白去掉，画布按新宽度重画 */
+.sheet-pdfbig:fullscreen, .sheet-pdfbig:-webkit-full-screen { width: 100%; height: 100%; max-height: 100%; border: 0; border-radius: 0; padding: 8px; background: #fff; }
+.sheet-pdfbig:fullscreen .pdfstage { border-radius: 8px; }
+/* iOS Safari 没有元素级全屏，退化成铺满视口 */
+.sheet-pdfbig.fsfake { position: fixed; inset: 0; z-index: 95; width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
+@media (max-width: 860px) {
+  .mask-pdf { padding: 0; align-items: stretch; }
+  .mask-pdf .sheet-pdfbig { width: 100%; height: 100vh; max-height: 100vh; border-radius: 0; padding: 8px; }
+  .pdftools .btn { padding: 5px 9px; }
+  .pdftools { gap: 5px; }
+}
