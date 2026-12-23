@@ -1,6 +1,6 @@
 /* 数值与单位 */
 (function () {
-  const { el, row, btns, btn, note, table, selectField, textField, area, outArea, copyBtn, flash, convert } = TT;
+  const { el, row, btns, btn, note, table, selectField, textField, area, outArea, copyBtn, flash, convert, download } = TT;
 
   /* 下载链接的 ?v= 取本脚本自己的 src 查询串，跟着版本号自动走，不用每轮手改这里。
      单文件离线版里这段是内联执行、拿不到 src，VQ 为空串（file:// 下本来也不需要防缓存）。 */
@@ -2987,11 +2987,14 @@
         if (!isFinite(D) || !isFinite(dh)) { out.append(note('距离和高差都要填数字')); return; }
       }
       const r = calc(D, dh);
+      /* 水平距离 0 = 垂直，百分比/千分比是没有意义的（原来会印 Infinity %） */
+      const pctTxt = isFinite(r.pct) ? r.pct.toFixed(3) + ' %' : '—（水平距离为 0）';
+      const pmTxt = isFinite(r.pct) ? (r.pct * 10).toFixed(2) + ' ‰' : '—';
       out.append(table(['项目', '值'], [
         ['水平距离', r.D.toFixed(3) + ' m'],
         ['高差', (r.dh >= 0 ? '+' : '') + r.dh.toFixed(3) + ' m（' + (r.dh >= 0 ? '上坡' : '下坡') + '）'],
-        ['坡度（百分比）', r.pct.toFixed(3) + ' %'],
-        ['坡度（千分比）', (r.pct * 10).toFixed(2) + ' ‰'],
+        ['坡度（百分比）', pctTxt],
+        ['坡度（千分比）', pmTxt],
         ['坡度（角度）', r.deg.toFixed(4) + '°'],
         ['坡度（比例）', r.ratio == null ? '平坡' : '1 : ' + r.ratio.toFixed(3)],
         ['斜距', r.slopeDist.toFixed(3) + ' m'],
@@ -3696,8 +3699,19 @@
     function crsPlan() {
       const dk = datumSel.sel.value, pr = projSel.sel.value;
       const unit = unitK();
-      const zone = parseInt(zoneIn.input.value, 10);
-      const cm = parseFloat(cmIn.input.value);
+      /* 这两个框是给手填的，一旦被清空（或者粘进非数字），下面按 NaN 算就会写出
+         「第 -27 带 · 中央子午线 NaN°E」这种坐标系的 .prj，GIS 里直接打不开。
+         所以这里先互相兜一层，再兜成 3 度带 39 带（117°E）。 */
+      let zone = parseInt(zoneIn.input.value, 10);
+      let cm = parseFloat(cmIn.input.value);
+      if (!isFinite(cm) && isFinite(zone)) cm = cmOfZone(zone, pr);
+      if (!isFinite(zone) && isFinite(cm)) zone = zoneOfCm(cm, pr);
+      if (!isFinite(zone) || zone < 1 || zone > 60) {
+        zone = isFinite(cm) ? Math.min(60, Math.max(1, Math.round(zoneOfCm(cm, pr)))) : (pr === 'utm' ? 50 : 39);
+        if (!isFinite(zone) || zone < 1 || zone > 60) zone = pr === 'utm' ? 50 : 39;
+      }
+      if (!isFinite(cm)) cm = cmOfZone(zone, pr);
+      if (!isFinite(cm)) cm = pr === 'utm' ? zone * 6 - 183 : 117;
       if (dk === 'custom') {
         const wkt = customWkt.ta.value.trim();
         return {

@@ -1,6 +1,6 @@
 /* 数据与格式 */
 (function () {
-  const { el, row, btns, btn, note, table, textField, selectField, area, outArea, copyBtn, convert, download } = TT;
+  const { el, row, btns, btn, note, table, textField, selectField, area, outArea, copyBtn, convert, download, flash } = TT;
 
   /* ---------- jsQR 1.4.0 内联（Apache-2.0，用于本地识别二维码） ---------- */
 (function webpackUniversalModuleDefinition(root, factory) {
@@ -16494,15 +16494,24 @@ var qrcode = function() {
       const cell = px / total;
       cv.width = px; cv.height = px;
       const ctx = cv.getContext('2d');
-      ctx.fillStyle = bgIn.input.value || '#fff';
+      /* 手填的颜色可能不是合法 CSS 色（少个 #、粘成中文、写成 12），
+         fillStyle 会静默忽略，但 addColorStop 直接抛错，整个二维码就画不出来。
+         所以这里先过一道：认不出就退回默认色。 */
+      const okColor = (v, fb) => {
+        const t = String(v == null ? '' : v).trim();
+        if (/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(t)) return t;
+        if (/^(rgb|rgba|hsl|hsla)\(/i.test(t) || /^(white|black|transparent|red|green|blue)$/i.test(t)) return t;
+        return fb;
+      };
+      ctx.fillStyle = okColor(bgIn.input.value, '#ffffff');
       ctx.fillRect(0, 0, px, px);
       const a = parseInt(angIn.input.value, 10) || 0;
       const rad = a * Math.PI / 180;
       const grd = ctx.createLinearGradient(
         px / 2 - Math.cos(rad) * px / 2, px / 2 - Math.sin(rad) * px / 2,
         px / 2 + Math.cos(rad) * px / 2, px / 2 + Math.sin(rad) * px / 2);
-      grd.addColorStop(0, c1.input.value || '#1b1917');
-      grd.addColorStop(1, c2.input.value || '#1b1917');
+      grd.addColorStop(0, okColor(c1.input.value, '#1b1917'));
+      grd.addColorStop(1, okColor(c2.input.value, '#1b1917'));
       ctx.fillStyle = grd;
       const style = dotSel.sel.value;
       for (let r = 0; r < n; r++) {
