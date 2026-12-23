@@ -14860,8 +14860,12 @@ var qrcode = function() {
     let vUrl = '', vPages = 0, vCur = 1, vName = '', vExtra = '', vDoc = null;
     let vMode = '', vBytes = null, vPdf = null, vBusy = false, vz = 1, vErr = null;
 
-    function lsGetPref() { try { return localStorage.getItem(PREF_KEY) === '1'; } catch (e) { return false; } }
-    function lsSetPref(on) { try { on ? localStorage.setItem(PREF_KEY, '1') : localStorage.removeItem(PREF_KEY); } catch (e) {} }
+    /* 偏好三态：'1' 走 pdf.js，'0' 明确要原生（手机也别再问），没值就按设备默认 */
+    function lsPref() {
+      try { const v = localStorage.getItem(PREF_KEY); return v === '1' ? 1 : v === '0' ? 0 : null; }
+      catch (e) { return null; }
+    }
+    function lsSetPref(on) { try { localStorage.setItem(PREF_KEY, on ? '1' : '0'); } catch (e) {} }
 
     /* 手机浏览器基本都不内嵌 PDF：安卓 Chrome 只给下载 / 空白，iOS 只画第一页 */
     function readerLikelyBroken() {
@@ -14956,6 +14960,9 @@ var qrcode = function() {
          iframe 模式是浏览器自带阅读器，那块导航条不需要，仍用页面上的翻页行 */
       vBar.hidden = mode !== 'pdfjs';
       vNavRow.style.display = mode === 'pdfjs' ? 'none' : '';
+      /* 切换按钮一次只露一个：在原生里给「改用 pdf.js 渲染」，在 pdf.js 里给「改用原生渲染」 */
+      vJsb.hidden = mode === 'pdfjs';
+      vNative.hidden = mode !== 'pdfjs';
     }
 
     /* 切到 pdf.js：下库 → 解析 → 画当前页 */
@@ -15038,6 +15045,15 @@ var qrcode = function() {
     vBarPg.addEventListener('change', () => vShow(vBarPg.value));
     const vOpen = btn('新窗口打开', () => { if (vUrl) window.open(vUrl, '_blank'); }, 'ghost');
     const vJsb = btn('改用 pdf.js 渲染', () => usePdfjs(), 'ghost');
+    /* 反过来切回浏览器自带阅读器：清掉偏好，之后选文件不再自动走 pdf.js（1222o） */
+    const vNative = btn('改用原生渲染', () => {
+      if (!vUrl) return;
+      lsSetPref(false);
+      showMode('iframe');
+      vPaint();
+      vInfo.textContent = vInfoText('浏览器自带阅读器');
+    }, 'ghost');
+    vNative.hidden = true;
     /* 放大看：铺满屏幕 + 可切真全屏 + pdf.js 模式下可缩放（1222m）
        旧版借的是通用 .sheet（上限 720px），大屏上也就 720 宽，「放大」等于没放。 */
     const vBig = btn('放大看', () => {
@@ -15178,7 +15194,8 @@ var qrcode = function() {
       vUrl = URL.createObjectURL(f);
       vName = f.name;
       vInfo.textContent = '正在读…';
-      const wantPdfjs = lsGetPref() || readerLikelyBroken();
+      const pref0 = lsPref();
+      const wantPdfjs = pref0 === 1 || (pref0 === null && readerLikelyBroken());
       if (wantPdfjs) vInfo.textContent = '正在准备 pdf.js…';
       try {
         const bytes = await readBytes(f);
@@ -15195,7 +15212,12 @@ var qrcode = function() {
         vDoc = null; vPages = 0;
         vExtra = '（页数读不出：' + e.message + '，跳页按钮不生效）';
       }
-      if (lsGetPref()) { usePdfjs(); return; }          /* 之前选过 pdf.js，直接走 */
+      if (pref0 === 1) { usePdfjs(); return; }           /* 之前选过 pdf.js，直接走 */
+      if (pref0 === 0) {                                 /* 明确选过原生渲染：不再问 */
+        showMode('iframe');
+        vPaint();
+        return;
+      }
       if (readerLikelyBroken()) {                        /* 手机：先问一句 */
         showMode('iframe');
         vInfo.textContent = vInfoText('等你决定用哪种方式看');
@@ -15383,7 +15405,7 @@ var qrcode = function() {
     root.append(
       TT.lab('⓪ 预览（自带阅读器；手机可加载 pdf.js 渲染，文件不上传）'),
       /* 翻页控件放在阅读器上面：560px 高的窗口如果控件在下面，翻页得先滚一大段 */
-      vPick.wrap, vPick.dz, vPick.pick, vInfo, vNavRow, btns(vOpen, vJsb, vBig), vFrame, vBox, vHint,
+      vPick.wrap, vPick.dz, vPick.pick, vInfo, vNavRow, btns(vOpen, vJsb, vNative, vBig), vFrame, vBox, vHint,
       el('div', 'sep'),
       TT.lab('① 多个 PDF 合并成一个'),
       mPick.wrap, mPick.dz, mPick.pick, btns(mBtn), mInfo,
