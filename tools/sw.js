@@ -1,14 +1,17 @@
 /* 工具箱专用 Service Worker（作用域 /tools/）
    - 让「工具箱」能单独装成 App（配合 tools/manifest.webmanifest），和首页那个 PWA 各自独立
-   - 第一次打开后把工具本体（HTML / CSS / 六个 js / 图标）存起来，断网也能用
+   - 第一次打开后把工具本体（HTML / CSS / 几个 js / 图标）存起来，断网也能用
    策略：
    - 页面导航：先网络、顺带更新缓存；断网回落缓存的 index.html
-   - 静态资源：先网络（1.8 秒没回就先用缓存），网络回来顺手更新缓存
-     为什么不再「缓存优先」：装成 App 之后，缓存优先会一直喂旧 js，页面永远是老版本，
-     新功能（比如输入还原）在 PWA 里就永远出不来。
+   - 静态资源：缓存优先 + 后台更新（1224c 改的）
+     原来是「先网络、1.8 秒没回才用缓存」，在国内访问这个站，每次打开都要白等一次网络往返。
+     现在 index.html 里每个 js/css 都带 ?v=版本号，版本一变地址就变，
+     缓存优先不会再出现「装了 App 就永远喂旧 js」的问题；缓存命中直接返回，
+     同时后台悄悄拉一份新的存起来，下次打开就是最新的。
+   - 大库（lib-jsqr / lib-gif / lib-pdf）不预缓存，用到哪个下哪个，下过一次就留在缓存里
    - 站外请求不管 */
 
-const VER = 'tools-pwa-1224a';
+const VER = 'tools-pwa-1224d';
 const CORE = [
   './',
   './index.html',
@@ -23,6 +26,7 @@ const CORE = [
   '../assets/pwa-tools/icon-192.png',
   '../assets/pwa-tools/icon-512.png',
   '../assets/pwa-tools/apple-touch-180.png'
+  /* 三个大库故意不在这里：预缓存等于回到「人人都下 795KB」的老路上 */
 ];
 
 self.addEventListener('install', e => {
@@ -53,6 +57,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;          // 站外不接管
   if (!url.pathname.startsWith('/tools/') && !url.pathname.startsWith('/assets/pwa-tools/')) return;
+  /* 离线单文件整包 1.6MB，只是用来下载 / 给别人传的，别塞进工具箱的 PWA 缓存 */
+  if (url.pathname === '/tools/offline.html') return;
 
   const cacheP = caches.open(VER);
 
@@ -78,16 +84,23 @@ self.addEventListener('fetch', e => {
 
   e.respondWith((async () => {
     const cache = await cacheP;
-    const hit = () => cache.match(req).then(h => h || cache.match(req, { ignoreSearch: true }));
+    const hit = await cache.match(req);
+    if (hit) {
+      /* 命中就立即返回；顺手在后台拉一次更新，下次打开就是新的 */
+      e.waitUntil((async () => {
+        try {
+          const fresh = await fetch(req);
+          if (fresh && fresh.ok) await cache.put(req, fresh.clone());
+        } catch (err) {}
+      })());
+      return hit;
+    }
     try {
-      const res = await Promise.race([
-        fetch(req),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 1800))
-      ]);
+      const res = await fetch(req);
       if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
       return res;
     } catch (err) {
-      return (await hit()) || Response.error();
+      return (await cache.match(req, { ignoreSearch: true })) || Response.error();
     }
   })());
 });

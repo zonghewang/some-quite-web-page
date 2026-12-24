@@ -278,30 +278,210 @@
   /* ---------- 侧栏 + 路由 ---------- */
   let cats = [];
 
+  /* 导航栏：分类标题可折叠（记在本机）、标题带数量、命中词高亮、最近用过单独一栏。
+     折叠状态键 tt:nav:fold:<分类>；最近用过的键 tt:recent（最多 5 个 id）。 */
+  const NAVK = { recent: 'tt:recent', fold: c => 'tt:nav:fold:' + c };
+  function isFolded(c) { return lsGet(NAVK.fold(c), false) === true; }
+
+  /* ---------- 用途小节（1224c 导航重排） ----------
+     98 个工具平铺在 6 个大类里，找东西全靠扫。再切一层「你拿它干什么」：
+     大类标题和数量不动，点开之后按小节归堆。
+     SUBS 定小节的顺序，SUB 定每个工具归哪一节。
+     以后新增工具忘了登记也不会消失，会落到「其他」。
+     两份表要一起维护：只改 SUB 不改 SUBS，新小节会排在该分类最后。 */
+  const SUBS = {
+    '数值与单位': ['坐标与测量', '单位与比例', '计算与数论', '时间与钱', '校验'],
+    '数据与格式': ['坐标与 GIS', '表格与 CSV', 'JSON 系', '标记与查询', '文档', '学习'],
+    '文本': ['清洗与修复', '比较与统计', '命名与格式', '生成', '识别与校验', '正则'],
+    '编码与加密': ['Base64 与 URL', '哈希与签名', '加解密', '随机与口令', '图形码'],
+    '图片与媒体': ['二维码', '图片处理', '证件与签名', '设计与配色'],
+    '网络与开发': ['时间与日期', '网络与 IP', '系统与部署', '颜色与样式']
+  };
+  const SUB = {
+    coord: '坐标与测量', coordstr: '坐标与测量', 'coord-area': '坐标与测量', 'coord-mask': '坐标与测量',
+    azimuth: '坐标与测量', helmert: '坐标与测量', dms: '坐标与测量', earthwork: '坐标与测量', slope: '坐标与测量',
+    unit: '单位与比例', scale: '单位与比例', ratio: '单位与比例', capacity: '单位与比例',
+    base: '计算与数论', roman: '计算与数论', percent: '计算与数论', math: '计算与数论',
+    factor: '计算与数论', random: '计算与数论',
+    'loan-tax': '时间与钱', rmb: '时间与钱', timezone: '时间与钱',
+    crc: '校验',
+
+    'dxf-shp': '坐标与 GIS', 'shp-attr': '坐标与 GIS', 'kml-gpx': '坐标与 GIS',
+    'csv-query': '表格与 CSV', 'xlsx-formula': '表格与 CSV',
+    json2code: 'JSON 系', 'json-schema': 'JSON 系', 'json-yaml': 'JSON 系',
+    'json-csv': 'JSON 系', 'json-toml': 'JSON 系', json: 'JSON 系',
+    xml: '标记与查询', 'xml-json': '标记与查询', 'md-html': '标记与查询',
+    sql: '标记与查询', cron: '标记与查询',
+    'pdf-tool': '文档', flashcard: '学习',
+
+    gbk: '清洗与修复', sensitive: '清洗与修复', lines: '清洗与修复',
+    repeat: '清洗与修复', obfuscate: '清洗与修复',
+    'text-stats': '比较与统计', diff: '比较与统计',
+    case: '命名与格式', slug: '命名与格式', ascii: '命名与格式', entities: '命名与格式',
+    lorem: '生成',
+    idcard: '识别与校验', holiday: '识别与校验', srt: '识别与校验',
+    regex: '正则',
+
+    base64: 'Base64 与 URL', 'base64-file': 'Base64 与 URL', url: 'Base64 与 URL', 'url-parse': 'Base64 与 URL',
+    hash: '哈希与签名', hmac: '哈希与签名', jwt: '哈希与签名', 'basic-auth': '哈希与签名',
+    aes: '加解密',
+    id: '随机与口令', password: '随机与口令', token: '随机与口令',
+    barcode: '图形码',
+
+    'qr-sheet': '二维码', 'qr-read': '二维码', 'qr-style': '二维码', qrcode: '二维码',
+    'img-exif': '图片处理', 'img-join': '图片处理', 'img-mosaic': '图片处理',
+    'img-watermark': '图片处理', 'img-grid': '图片处理', 'img-resize': '图片处理', 'img-gif': '图片处理',
+    'id-photo': '证件与签名', signature: '证件与签名',
+    'color-css': '设计与配色', 'svg-min': '设计与配色',
+
+    timestamp: '时间与日期', 'date-calc': '时间与日期',
+    'ipv4-subnet': '网络与 IP', 'ipv4-conv': '网络与 IP', mac: '网络与 IP',
+    'ipv6-ula': '网络与 IP', 'http-status': '网络与 IP', mime: '网络与 IP',
+    chmod: '系统与部署', docker: '系统与部署', device: '系统与部署', git: '系统与部署',
+    color: '颜色与样式', meta: '颜色与样式'
+  };
+
+  /* 把一个词在标题里命中的那一段包成 <mark>，搜「哈希」时能一眼看到命中的是哪几个字 */
+  function nameNode(text, k) {
+    const box = el('span', 'nm');
+    const i = k ? text.toLowerCase().indexOf(k) : -1;
+    if (i < 0) { box.textContent = text; return box; }
+    box.append(text.slice(0, i), el('mark', '', text.slice(i, i + k.length)), text.slice(i + k.length));
+    return box;
+  }
+
+  function itemEl(t, k) {
+    const a = el('a', 'item');
+    a.href = '#' + t.id;
+    a.dataset.id = t.id;
+    a.dataset.cat = t.cat;
+    a.title = t.title + (t.desc ? ' — ' + t.desc : '');
+    a.append(el('span', 'ico', t.icon || '·'), nameNode(t.title, k));
+    return a;
+  }
+
   function renderList(kw) {
     const listEl = $('#list');
     const k = (kw || '').trim().toLowerCase();
+    /* 描述式搜索：按空格 / 逗号 / 顿号拆词，「excel 转 json」这种描述也能命中，
+       每个词都要在标题、描述、关键词或所属小节里出现过（AND）。
+       比以前「整串 includes」宽容得多——记不住工具名也能找。 */
+    let words = k.split(/[\s,，、;；/]+/).filter(Boolean);
+    /* 中文没有分词，「把 PDF 转成 Word」里的「把」这种单字会把 OR 兜底搅成一锅粥，
+       多词时把单字丢掉；只输入一个单字（比如「码」）时还是照用 */
+    if (words.length > 1) words = words.filter(w => w.length > 1);
+    const hay = t => (t.title + ' ' + (t.desc || '') + ' ' + (t.kw || '') + ' ' + (SUB[t.id] || '')).toLowerCase();
+    const hitAll = t => !words.length || words.every(w => hay(t).includes(w));
+    /* 「excel 转 json」这种跨词描述，严格 AND 可能一个都命不中（Excel 公式和 JSON 工具是两拨），
+       这时退成 OR 给一组候选，总比空手强 */
+    const loose = words.length > 0 && !tools.some(hitAll);
+    const hitOf = t => loose ? words.some(w => hay(t).includes(w)) : hitAll(t);
     listEl.textContent = '';
+    let shown = 0;
     cats.forEach(c => {
-      const items = tools.filter(t => t.cat === c && (!k ||
-        (t.title + ' ' + (t.desc || '') + ' ' + (t.kw || '')).toLowerCase().includes(k)));
-      if (!items.length) return;
-      listEl.append(el('div', 'cat', c));
-      items.forEach(t => {
-        const a = el('a', 'item');
-        a.href = '#' + t.id;
-        a.dataset.id = t.id;
-        a.append(el('span', 'ico', t.icon || '·'), el('span', 'nm', t.title));
-        listEl.append(a);
+      const hit = tools.filter(t => t.cat === c && hitOf(t));
+      if (!hit.length) return;
+      shown += hit.length;
+      const folded = !words.length && isFolded(c);
+      const h = el('button', folded ? 'cat fold' : 'cat');
+      h.type = 'button';
+      h.dataset.cat = c;
+      h.setAttribute('aria-expanded', folded ? 'false' : 'true');
+      h.append(el('span', 'catnm', c), el('span', 'n', String(hit.length)), el('span', 'chev', folded ? '▸' : '▾'));
+      listEl.append(h);
+      if (folded) return;
+      if (words.length) {
+        /* 搜索时平铺：结果本来就少，再套一层小节标题反倒碍眼 */
+        hit.forEach(t => listEl.append(itemEl(t, k)));
+        return;
+      }
+      /* 浏览时按用途小节归堆：先按 SUBS 的顺序排，没登记的小节追加到最后 */
+      const names = (SUBS[c] || []).filter(s => hit.some(t => (SUB[t.id] || '其他') === s));
+      hit.forEach(t => {
+        const s = SUB[t.id] || '其他';
+        if (!names.includes(s)) names.push(s);
+      });
+      names.forEach(s => {
+        const box = el('div', 'grp');
+        box.append(el('div', 'subh', s));
+        hit.filter(t => (SUB[t.id] || '其他') === s).forEach(t => box.append(itemEl(t, k)));
+        listEl.append(box);
       });
     });
-    if (!listEl.children.length) listEl.append(el('p', 'note', '没找到相关工具'));
+    if (!listEl.children.length) listEl.append(emptyHint(k));
+    const meta = $('#smeta');
+    if (meta) meta.textContent = k ? '找到 ' + shown + ' 个工具' : '共 ' + tools.length + ' 个工具 · ' + cats.length + ' 类';
     mark();
+  }
+
+  /* 搜不到的时候别只丢一句「没找到」：站是纯静态的，没有后端收单，
+     所以只做两件事——① 把需求整理成一句话一键复制，粘给豆包就行；
+     ② 有 GitHub 账号的直接去仓库开 issue，标题预填好。 */
+  function emptyHint(k) {
+    const box = el('div', 'empty');
+    box.append(el('p', 'note', k ? '没找到「' + k + '」相关的工具。' : '没有可显示的工具。'));
+    if (!k) return box;
+    const want = '想要一个「' + k + '」相关的工具';
+    const b = btn('复制需求', async () => {
+      const txt = want + '。\n（现在工具箱 ' + tools.length + ' 个工具里没有覆盖到，页面：' + location.origin + location.pathname + '）';
+      const ok = await copyText(txt);
+      flash(b, ok ? '已复制，粘给豆包就行' : '复制失败，手动选一下');
+    }, 'ghost');
+    const a = el('a', 'btn ghost', '去仓库登记');
+    a.href = 'https://github.com/zonghewang/some-quite-web-page/issues/new?title=' + encodeURIComponent(want);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    box.append(btns(b, a));
+    return box;
+  }
+
+  /* 最近用过：顶栏下面一排小胶囊，省得每次从头翻分类 */
+  function recentIds() {
+    const a = lsGet(NAVK.recent, []);
+    return Array.isArray(a) ? a : [];
+  }
+  function pushRecent(id) {
+    if (!id) return;
+    const a = recentIds().filter(x => x !== id);
+    a.unshift(id);
+    lsSet(NAVK.recent, a.slice(0, 5));
+  }
+  function renderRecent() {
+    const box = $('#recent');
+    if (!box) return;
+    const list = recentIds().map(id => tools.find(t => t.id === id)).filter(Boolean);
+    box.textContent = '';
+    if (!list.length) { box.hidden = true; return; }
+    box.hidden = false;
+    box.append(el('div', 'rlab', '最近用过'));
+    const row = el('div', 'rrow');
+    list.forEach(t => {
+      const a = el('a', 'rchip');
+      a.href = '#' + t.id;
+      a.title = t.title;
+      a.append(el('span', 'ico', t.icon || '·'), el('span', '', t.title));
+      row.append(a);
+    });
+    box.append(row);
   }
 
   function mark() {
     const id = location.hash.replace('#', '');
     document.querySelectorAll('.item').forEach(a => a.classList.toggle('on', a.dataset.id === id));
+    const on = document.querySelector('.item.on');
+    document.querySelectorAll('#list .cat').forEach(h => h.classList.toggle('on', !!on && h.dataset.cat === on.dataset.cat));
+    /* 当前工具如果在收起的那一类里，先把那一类展开，再把这一项滚进可视区 */
+    if (on && on.scrollIntoView && window.innerWidth > 860) {
+      try { on.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }
+  }
+
+  /* 切到某个工具时：展开它所在分类（用户此前手动收起的也展开，否则侧栏上看不到高亮） */
+  function revealActive(id) {
+    const t = tools.find(x => x.id === id);
+    if (!t || !isFolded(t.cat)) return;
+    lsSet(NAVK.fold(t.cat), false);
+    renderList($('#q').value);
   }
 
   /* 旧的深链一律转到合并后的工具，避免别人存的书签失效 */
@@ -780,7 +960,7 @@
         box.append(el('b', null, '确认清空这台机器上存下的记录？'));
         box.append(el('p', null,
           '· ' + sm.nTools + ' 个工具的输入历史，共 ' + sm.nRec + ' 条\n' +
-          '· 各工具上次输入的快照、上次打开的工具\n' +
+          '· 各工具上次输入的快照、上次打开的工具、最近用过的记录\n' +
           '· PDF 渲染偏好等设置'));
         box.append(el('p', 'wipe-note', '以上合计大约 ' + sm.kb + ' KB。'));
         box.append(el('p', 'wipe-note',
@@ -1181,6 +1361,9 @@
     }
     lsSet(LK.last, t.id);
     ckSet('ttlast', t.id);
+    pushRecent(t.id);
+    renderRecent();
+    revealActive(t.id);
     try { memHook(t.id, pane, body); } catch (e) {}
     if (lastId && lastId !== t.id) {
       const lt = tools.find(x => x.id === lastId);
@@ -1192,7 +1375,7 @@
     }
     mark();
     document.title = t.title + ' · 小网页集工具箱';
-    $('#side').classList.remove('open');
+    setSide(false);
   }
 
   function renderDiag() {
@@ -1229,6 +1412,16 @@
     document.title = '还原自检 · 小网页集工具箱';
   }
 
+  /* 手机抽屉开关：抽屉 + 遮罩一起切，桌面宽度下忽略 */
+  function setSide(open) {
+    const side = $('#side');
+    if (!side) return;
+    if (open && window.innerWidth > 860) return;
+    side.classList.toggle('open', !!open);
+    const scrim = $('#scrim');
+    if (scrim) scrim.classList.toggle('show', !!open && window.innerWidth <= 860);
+  }
+
   function start() {
     cats = [];
     tools.forEach(t => {
@@ -1236,12 +1429,55 @@
       if (!cats.includes(t.cat)) cats.push(t.cat);
     });
     renderList('');
+    renderRecent();
     show();
     window.addEventListener('hashchange', show);
     /* 手机返回 / 切后台再回来时，页面可能从 bfcache 直接恢复，这时按当前锚点重建一次 */
     window.addEventListener('pageshow', e => { if (e.persisted) show(); });
-    $('#q').addEventListener('input', e => renderList(e.target.value));
-    $('#menuBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
+    $('#q').addEventListener('input', e => {
+      const clr = $('#qclr');
+      if (clr) clr.hidden = !e.target.value;
+      renderList(e.target.value);
+    });
+    /* 搜索框里按回车直接跳第一个命中项，不用再挪鼠标 */
+    $('#q').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const first = document.querySelector('#list .item');
+        if (first) { location.hash = first.getAttribute('href'); e.target.blur(); }
+      }
+    });
+    const clr = $('#qclr');
+    if (clr) clr.addEventListener('click', () => { $('#q').value = ''; clr.hidden = true; renderList(''); $('#q').focus(); });
+    /* 点了某个工具就把手机抽屉收起来，别挡着内容 */
+    $('#list').addEventListener('click', e => {
+      const a = e.target.closest ? e.target.closest('.item') : null;
+      if (a && window.innerWidth <= 860) setSide(false);
+    });
+    /* 点分类标题收起/展开（键名进 localStorage，刷新后还是你收的那个样子） */
+    $('#list').addEventListener('click', e => {
+      const h = e.target.closest ? e.target.closest('.cat') : null;
+      if (!h) return;
+      const c = h.dataset.cat;
+      lsSet(NAVK.fold(c), !isFolded(c));
+      renderList($('#q').value);
+    });
+    /* / 聚焦搜索框，Esc 清空；在输入框/文本域里打字时不抢键 */
+    document.addEventListener('keydown', e => {
+      const tg = e.target;
+      const tag = (tg.tagName || '').toLowerCase();
+      const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || tg.isContentEditable;
+      if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault(); $('#q').focus(); $('#q').select();
+      } else if (e.key === 'Escape' && tg === $('#q')) {
+        $('#q').value = ''; if (clr) clr.hidden = true; renderList(''); $('#q').blur();
+      }
+    });
+    $('#menuBtn').addEventListener('click', () => setSide(!$('#side').classList.contains('open')));
+    /* 手机抽屉自己的关闭按钮（顶栏那条 ☰ 在抽屉外，抽屉盖上后点不到） */
+    const closeBtn = $('#sideClose');
+    if (closeBtn) closeBtn.addEventListener('click', () => setSide(false));
+    const scrim = $('#scrim');
+    if (scrim) scrim.addEventListener('click', () => setSide(false));
     document.addEventListener('click', e => {
       const side = $('#side');
       if (window.innerWidth <= 860 && side.classList.contains('open') &&
@@ -1251,5 +1487,47 @@
     });
   }
 
-  window.TT = { add, el, btn, flash, copyText, copyBtn, area, outArea, textField, selectField, row, btns, lab, note, table, convert, download, start, tools: () => tools };
+  /* ---------- 大库按需加载（1224c） ----------
+     jsQR / omggif / pdf-lib 三个库合计 795KB 源码，只有 3 个工具用得到，
+     原来内联在 tools-data.js 里让另外 95 个工具一起下载解析。改成用到才拉。
+     离线单文件（offline.html）里这三个库仍是全量内联，libReady() 一上来就是 true，
+     不会去发任何请求，断网也照常。 */
+  const LIBS = { jsqr: 'lib-jsqr.js', gif: 'lib-gif.js', pdf: 'lib-pdf.js' };
+  /* 版本号从本脚本自己的 ?v= 上取：index.html 里每个 script 都带同一串，
+     取不到（离线单文件是内联执行，没有 src）就空串，本来也不走网络 */
+  const VER = (() => {
+    try {
+      const s = document.currentScript;
+      const m = s && s.src && s.src.match(/[?&]v=([^&]+)/);
+      return m ? m[1] : '';
+    } catch (e) { return ''; }
+  })();
+  function libReady(name) {
+    if (name === 'jsqr') return typeof jsQR === 'function';
+    if (name === 'gif') return typeof GifWriter === 'function';
+    if (name === 'pdf') return !!window.PDFLib;
+    return false;
+  }
+  const libP = {};
+  function lib(name) {
+    if (libReady(name)) return Promise.resolve();
+    if (libP[name]) return libP[name];
+    const file = LIBS[name];
+    if (!file) return Promise.reject(new Error('未知的库：' + name));
+    libP[name] = new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = file + (VER ? '?v=' + VER : '');
+      s.async = true;
+      s.onload = () => {
+        if (libReady(name)) return ok();
+        libP[name] = null;
+        no(new Error(file + ' 下载完了但没挂上全局'));
+      };
+      s.onerror = () => { libP[name] = null; no(new Error('下载失败：' + file)); };
+      document.head.append(s);
+    });
+    return libP[name];
+  }
+
+  window.TT = { add, el, btn, flash, copyText, copyBtn, area, outArea, textField, selectField, row, btns, lab, note, table, convert, download, start, lib, tools: () => tools };
 })();

@@ -46,28 +46,99 @@ a.lnk:hover { color: var(--ink); }
 .shell { display: flex; align-items: flex-start; gap: 18px; max-width: 1180px; margin: 0 auto; padding: 18px 20px 80px; }
 
 .side {
-  width: 244px; flex: none; position: sticky; top: 68px;
-  max-height: calc(100vh - 88px); overflow-y: auto;
-  padding: 12px; background: var(--card); border: 1px solid var(--line);
+  width: 264px; flex: none; position: sticky; top: 68px;
+  max-height: calc(100vh - 88px);
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--card); border: 1px solid var(--line);
   border-radius: var(--radius); box-shadow: var(--shadow);
+  overflow: hidden;
 }
-.side input {
+/* 搜索头固定，脏活交给下面 #list 自己滚 —— 分类标题才能粘在搜索框下面 */
+.sidebar-top { flex: none; padding: 10px 11px 8px; border-bottom: 1px solid var(--line); background: var(--card); }
+.sbar { position: relative; display: flex; align-items: center; }
+.sbar .sico {
+  position: absolute; left: 9px; font-size: 14px; color: var(--ink-3); pointer-events: none;
+}
+.sbar input {
   width: 100%; height: 34px; border-radius: 9px; border: 1px solid var(--line);
-  background: var(--bg); padding: 0 10px; font: inherit; font-size: 13px; color: var(--ink); outline: 0;
+  background: var(--bg); padding: 0 46px 0 28px; font: inherit; font-size: 13px; color: var(--ink); outline: 0;
 }
-.side input:focus { border-color: rgba(208,102,79,.5); box-shadow: 0 0 0 3px rgba(208,102,79,.1); }
+.sbar input::-webkit-search-cancel-button { display: none; }
+.sbar input:focus { border-color: rgba(208,102,79,.5); box-shadow: 0 0 0 3px rgba(208,102,79,.1); background: var(--card); }
+.sbar kbd {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  font: inherit; font-size: 11px; color: var(--ink-3); border: 1px solid var(--line);
+  border-radius: 5px; padding: 0 5px; line-height: 17px; background: var(--card);
+}
+.sbar .qclear {
+  position: absolute; right: 28px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; border: 0; border-radius: 50%; background: rgba(27,25,23,.08);
+  color: var(--ink-2); font-size: 13px; line-height: 1; cursor: pointer; padding: 0;
+}
+.sbar .qclear:hover { background: rgba(27,25,23,.16); color: var(--ink); }
+.smeta { margin-top: 7px; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
-.side .cat {
-  font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
-  color: var(--ink-3); margin: 14px 0 6px 8px;
+/* 最近用过：一排小胶囊，最多 5 个 */
+.recent { flex: none; padding: 8px 11px 9px; border-bottom: 1px solid var(--line); }
+.recent .rlab { font-size: 10.5px; letter-spacing: .1em; color: var(--ink-3); margin-bottom: 6px; }
+.recent .rrow { display: flex; flex-wrap: wrap; gap: 5px; }
+.rchip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  padding: 3px 8px; border-radius: 999px; font-size: 12px; color: var(--ink-2);
+  background: rgba(27,25,23,.05); border: 1px solid transparent;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.rchip:hover { background: rgba(208,102,79,.12); color: var(--ink); border-color: rgba(208,102,79,.25); }
+.rchip .ico { font-size: 11px; }
+
+#list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 10px; overscroll-behavior: contain; }
+
+/* 分类标题：粘在滚动区顶部，右边带数量，点一下收起 */
+.side .cat {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  margin: 4px 0 2px; padding: 7px 8px 5px; border: 0; border-radius: 7px;
+  background: var(--card); font: inherit; font-size: 11.5px; font-weight: 600;
+  letter-spacing: .06em; color: var(--ink-3); text-align: left; cursor: pointer;
+  position: sticky; top: 0; z-index: 2;
+}
+.side .cat:hover { color: var(--ink); background: rgba(27,25,23,.03); }
+.side .cat .catnm { flex: 1; }
+.side .cat .n {
+  font-size: 10.5px; font-weight: 500; letter-spacing: 0; color: var(--ink-3);
+  background: rgba(27,25,23,.06); border-radius: 999px; padding: 1px 6px; font-variant-numeric: tabular-nums;
+}
+.side .cat .chev { font-size: 10px; color: var(--ink-3); width: 10px; text-align: center; }
+.side .cat.fold { color: var(--ink-2); }
+/* 当前工具所在的分类标题高亮一下，滚到哪儿心里有数 */
+.side .cat.on { color: var(--accent); background: var(--card); }
+.side .cat.on .n { color: var(--accent); background: rgba(208,102,79,.12); }
+
+/* 用途小节（1224c）：大类下面再分一层，98 个工具不用一口气扫完 */
+#list .grp { margin: 0 0 4px 9px; padding-left: 6px; border-left: 1px solid var(--line); }
+#list .subh {
+  padding: 7px 8px 2px; font-size: 10.5px; letter-spacing: .07em;
+  color: var(--ink-3); opacity: .9;
+}
+#list .empty { padding: 6px 10px 12px; }
+#list .empty .note { margin: 0 0 8px; line-height: 1.7; }
+#list .empty .btn { margin-right: 6px; }
 .item {
   display: flex; align-items: center; gap: 8px;
-  padding: 7px 9px; border-radius: 9px; font-size: 13.5px; color: var(--ink-2);
+  padding: 6px 9px; border-radius: 8px; font-size: 13.5px; color: var(--ink-2);
+  border-left: 3px solid transparent;
 }
 .item:hover { background: rgba(27,25,23,.04); color: var(--ink); }
-.item.on { background: var(--ink); color: #fbf8f3; }
+.item.on {
+  background: rgba(208,102,79,.13); border-left-color: var(--accent);
+  color: var(--ink); font-weight: 600;
+}
 .item .ico { width: 18px; text-align: center; font-size: 14px; flex: none; }
+.item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item mark { background: rgba(208,102,79,.22); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+.sidefoot { flex: none; padding: 8px 11px; border-top: 1px solid var(--line); font-size: 11px; color: var(--ink-3); line-height: 1.6; }
+.sidefoot kbd { font: inherit; font-size: 10.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--bg); }
+.sideclose { display: none; }
 
 .main { flex: 1; min-width: 0; }
 .pane { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px; }
@@ -75,6 +146,9 @@ a.lnk:hover { color: var(--ink); }
 .pane .desc { margin: 0 0 18px; color: var(--ink-2); font-size: 13.5px; line-height: 1.7; }
 
 .menu-btn { display: none; }
+
+/* 手机抽屉遮罩（桌面不显示） */
+.scrim { display: none; }
 
 /* ---------- 表单构件 ---------- */
 .field { margin-bottom: 14px; }
@@ -129,6 +203,22 @@ select {
 .install-btn { border-color: rgba(208,102,79,.45); color: #b8533e; }
 .install-btn:hover { border-color: rgba(208,102,79,.8); color: #a8482f; }
 @media (max-width: 720px) { .install-btn { font-size: 12px; padding: 0 10px; } }
+
+/* 顶栏的「下载离线版」：整包存成一个 HTML，断网 / 转给别人都用得上。
+   放在顶栏而不是只塞页脚——页脚那行手机上根本翻不到。窄屏只留 ⤓ 图标。 */
+.dl-offline { border-color: rgba(208,102,79,.35); color: #b8533e; white-space: nowrap; }
+.dl-offline:hover { border-color: rgba(208,102,79,.7); color: #a8482f; }
+.brand { white-space: nowrap; }
+
+/* 手机上顶栏塞不下这么多字：安装 / 下载 / 回首页 / ☰ 一律只留图标，
+   品牌名的「小网页集」也收掉，不然一行全挤成竖排 */
+@media (max-width: 760px) {
+  .top { gap: 8px; padding: 10px 12px; }
+  .brand small { display: none; }
+  .top .t { display: none; }
+  .menu-btn, .install-btn, .dl-offline { padding: 0 10px; }
+  .top a.back { border-bottom: 0; font-size: 15px; }
+}
 
 .btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 16px; }
 
@@ -332,11 +422,25 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 @media (max-width: 860px) {
   .shell { flex-direction: column; padding: 14px 12px 60px; }
   .side {
-    position: fixed; inset: 56px auto 0 0; width: 76%; max-width: 300px; z-index: 30;
+    position: fixed; inset: 56px auto 0 0; width: 84%; max-width: 320px; z-index: 30;
     transform: translateX(-102%); transition: transform .22s ease; border-radius: 0 14px 14px 0;
-    max-height: none;
+    max-height: none; padding: 0;
   }
   .side.open { transform: none; }
+  .scrim.show { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(27,25,23,.34); }
+  /* 手机上没键盘，把「/」提示隐掉，把宽度让给输入框；关闭按钮挪到右上角 */
+  .sidebar-top { padding-right: 46px; }
+  .sbar kbd { display: none; }
+  .sbar input { padding-right: 30px; }
+  .sbar .qclear { right: 8px; }
+  .sideclose {
+    display: flex; position: absolute; right: 8px; top: 10px; z-index: 5;
+    width: 26px; height: 26px; align-items: center; justify-content: center;
+    border: 0; border-radius: 50%; background: rgba(27,25,23,.08);
+    color: var(--ink-2); font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  .item { padding: 9px 9px; font-size: 14px; }
+  .side .cat { font-size: 12px; padding: 8px 8px 6px; }
   .menu-btn { display: inline-flex; }
   .pane { padding: 16px; }
   .grid2, .grid3 { grid-template-columns: 1fr; }

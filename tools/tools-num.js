@@ -980,6 +980,11 @@
       { value: '0', label: '自定义中央子午线' }
     ], '3');
     const cmIn = textField('中央子午线（经纬度输入留空会按点自动推；平面输入请填，或让 Y 带 8 位带号）', '比如 117', '', 'number');
+    /* 1224c：带号 ↔ 中央子午线 互推。测绘上习惯直接报「第几带」，
+       3 度带 CM = 3×带号（39 带 → 117），6 度带 CM = 6×带号−3（20 带 → 117）。
+       反向：3 度带 带号 = CM÷3，6 度带 带号 = (CM+3)÷6，除不尽就说明不是整带，带号留空。
+       带号只是「少按几下」的快捷输入，计算仍以中央子午线为准（cmFor 只读 cmIn）。 */
+    const zoneNo = textField('带号（与中央子午线互推）', '如 39', '', 'number');
     const zoneOut = selectField('输出 Y 是否带带号', [
       { value: '0', label: '不带（6 位，如 39712345.6）' },
       { value: '1', label: '带带号（8 位，如 3939712345.6）' }
@@ -1035,6 +1040,61 @@
     let lastPts = [], lastPlane = false, lastCM = 117, lastZone = 0;
     const dstKey = () => dstSel.sel.value;
     const srcKeyOf = () => srcSel.sel.value;
+
+    /* ---- 带号 ↔ 中央子午线 联动 ----
+       src 说明：'zone' 带号被改 → 写中央子午线；'cm' 中央子午线被改 → 反推带号；
+                 'band' 换了分带 → 有带号按带号重算，没带号就把现有子午线换成新分带的带号。
+       用 linking 挡住互相触发的死循环（改 .value 本身不派发事件，这里只是保险）。 */
+    let linking = false;
+    const cmOfBand = (z, band) => (band === '6' ? 6 * z - 3 : 3 * z);
+    function zoneNoOfCm(cm, band) {
+      const z = band === '6' ? (cm + 3) / 6 : cm / 3;
+      const r = Math.round(z);
+      /* 容差 1e-6：117÷3=39 干净；117.5÷3=39.1667 就不是整带，别硬凑成 39 */
+      return Math.abs(z - r) < 1e-6 ? r : null;
+    }
+    function linkZone(src) {
+      if (linking) return;
+      const band = bandSel.sel.value;
+      /* 自定义子午线：带号没有意义，输入框禁用（内容由 sync 清掉） */
+      if (band === '0') return;
+      linking = true;
+      try {
+        if (src === 'zone') {
+          const z = parseFloat(zoneNo.input.value);
+          if (!isFinite(z)) return;
+          const cm = cmOfBand(z, band);
+          /* 带号本身要合理：算出来的子午线超出 ±180° 说明带号填错了，不倒塞给中央子午线 */
+          if (Math.abs(cm) <= 180) cmIn.input.value = String(+cm.toFixed(6));
+        } else if (src === 'cm') {
+          const cm = parseFloat(cmIn.input.value);
+          if (!isFinite(cm)) { zoneNo.input.value = ''; return; }
+          const z = zoneNoOfCm(cm, band);
+          zoneNo.input.value = z != null && Math.abs(cmOfBand(z, band)) <= 180 ? String(z) : '';
+        } else if (src === 'band') {
+          const z = parseFloat(zoneNo.input.value);
+          const cm = parseFloat(cmIn.input.value);
+          if (isFinite(cm)) {
+            /* 换分带时位置不变：中央子午线留着，只把带号换成分带下的号
+               （6 度带 20 带 117° 切到 3 度带 = 39 带，否则一换带坐标整体平移 57°） */
+            const z2 = zoneNoOfCm(cm, band);
+            zoneNo.input.value = z2 != null && z2 >= 1 && z2 <= 60 ? String(z2) : '';
+          } else if (isFinite(z)) {
+            /* 只有带号、没填子午线：按新分带算出来 */
+            const cm2 = cmOfBand(z, band);
+            if (Math.abs(cm2) <= 180) cmIn.input.value = String(+cm2.toFixed(6));
+          }
+        }
+      } finally { linking = false; }
+    }
+    /* 分带相关的显示同步：自定义模式禁带号，其余给对应的占位提示 */
+    function linkZoneDisplay() {
+      const band = bandSel.sel.value;
+      const off = band === '0';
+      zoneNo.input.disabled = off;
+      if (off) { zoneNo.input.value = ''; zoneNo.input.placeholder = '自定义子午线不用带号'; }
+      else zoneNo.input.placeholder = band === '6' ? '如 20（6 度带）' : '如 39（3 度带）';
+    }
 
     function params() {
       const mode = datumSel.sel.value;
@@ -1668,6 +1728,7 @@
       const isXY = inKind.sel.value === 'xy' || outKind.sel.value === 'xy';
       bandSel.sel.parentElement.style.display = isXY ? '' : 'none';
       cmIn.parentElement.style.display = isXY ? '' : 'none';
+      linkZoneDisplay();
       zoneOut.sel.parentElement.style.display = outKind.sel.value === 'xy' ? '' : 'none';
       zoneIn.sel.parentElement.style.display = inKind.sel.value === 'xy' ? '' : 'none';
       const planeSide = inKind.sel.value === 'xy' || outKind.sel.value === 'xy';
@@ -1691,10 +1752,16 @@
       run();
     }
 
-    [srcSel.sel, dstSel.sel, inKind.sel, outKind.sel, bandSel.sel, zoneIn.sel, zoneOut.sel, datumSel.sel, orderSel.sel, xyOrderSel.sel]
+    [srcSel.sel, dstSel.sel, inKind.sel, outKind.sel, zoneIn.sel, zoneOut.sel, datumSel.sel, orderSel.sel, xyOrderSel.sel]
       .forEach(s2 => s2.addEventListener('change', () => { sync(); run(); }));
+    /* 分带：先刷显示（切到自定义会把带号清掉并禁用），再按带号重算中央子午线 */
+    bandSel.sel.addEventListener('change', () => { sync(); linkZone('band'); run(); });
     [cmIn.input, p.dx.input, p.dy.input, p.dz.input, p.rx.input, p.ry.input, p.rz.input, p.k.input]
       .forEach(i => i.addEventListener('input', run));
+    /* 中央子午线手改 → 反推带号；带号手改 → 正算中央子午线，都得重跑一遍结果；
+       sync() 顺手把下方那句「现在写作 … 中央子午线 …」的说明跟着更新 */
+    cmIn.input.addEventListener('input', () => { linkZone('cm'); sync(); });
+    zoneNo.input.addEventListener('input', () => { linkZone('zone'); sync(); run(); });
     inp.ta.addEventListener('input', run);
     fileCSV.addEventListener('change', async () => {
       const f = fileCSV.files && fileCSV.files[0];
@@ -1710,8 +1777,8 @@
     });
 
     root.append(
-      row(srcSel, dstSel), row(inKind, outKind, orderSel, nameColSel), row(bandSel, cmIn, xyOrderSel),
-      row(zoneIn, zoneOut, datumSel), pRow1, pRow2,
+      row(srcSel, dstSel), row(inKind, outKind, orderSel, nameColSel), row(bandSel, zoneNo, cmIn),
+      row(zoneIn, zoneOut, xyOrderSel, datumSel), pRow1, pRow2,
       btns(btn('批量转换', run, 'primary'),
         btn('导入 CSV', () => fileCSV.click(), 'ghost'),
         btn('导入 SHP', () => fileSHP.click(), 'ghost'),
@@ -5281,7 +5348,7 @@
     {
       id: 'coord', cat: '数值与单位', icon: '🌐', title: '坐标系互转',
       desc: '北京 54 / 西安 80 / WGS84 / CGCS2000 / 火星 GCJ-02 / 百度 BD09 批量互转，经纬度与高斯平面双向；内置度分秒、度.分秒 ↔ 十进制度互转；支持导入 CSV 与 SHP（点/线/面都认，自动读 prj 判断经纬度/平面、中央子午线与基准），导出 CSV 与 SHP（可选点 / 封闭线 / 封闭面）并标明目标坐标系。',
-      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 中央子午线 shp shapefile 矢量 导出 图层 arcgis qgis 度分秒 dms 十进制度 度 分 秒 角度 换算',
+      kw: 'coord 坐标 坐标系 54 80 84 2000 北京54 西安80 WGS84 CGCS2000 火星 GCJ02 高德 腾讯 百度 BD09 加偏 偏移 大地坐标 高斯 投影 七参数 三参数 经纬度 度分秒 批量 带号 换带 分带 3度带 6度带 中央子午线 shp shapefile 矢量 导出 图层 arcgis qgis 度分秒 dms 十进制度 度 分 秒 角度 换算',
       ui: coordUI
     },
     {

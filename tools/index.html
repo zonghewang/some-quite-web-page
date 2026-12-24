@@ -13,12 +13,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="工具箱">
 <meta name="application-name" content="工具箱">
-<link rel="stylesheet" href="style.css?v=1224a">
+<link rel="stylesheet" href="style.css?v=1224d">
 </head>
 <body>
 
 <header class="top">
-  <button class="btn ghost menu-btn" id="menuBtn" type="button">☰ 工具</button>
+  <button class="btn ghost menu-btn" id="menuBtn" type="button">☰<span class="t"> 工具</span></button>
   <a class="brand" href="../index.html">
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <circle cx="50" cy="51.5" r="43.5" fill="#d0664f"/>
@@ -29,14 +29,26 @@
     工具箱 <small>小网页集</small>
   </a>
   <span class="spacer"></span>
-  <button class="btn ghost install-btn" id="installBtn" type="button" hidden>⤓ 安装到桌面</button>
-  <a class="back" href="../index.html">← 回到首页</a>
+  <button class="btn ghost install-btn" id="installBtn" type="button" hidden>⤓<span class="t"> 安装到桌面</span></button>
+  <a class="btn ghost dl-offline" href="offline.html" download="工具箱-离线版.html" title="把整个工具箱存成一个 HTML 文件，断网也能用">⤓<span class="t"> 下载离线版</span></a>
+  <a class="back" href="../index.html">←<span class="t"> 回到首页</span></a>
 </header>
 
 <div class="shell">
   <aside class="side" id="side">
-    <input id="q" type="search" placeholder="搜工具，如 JSON、哈希、IP" autocomplete="off">
-    <nav id="list"></nav>
+    <div class="sidebar-top">
+      <div class="sbar">
+        <span class="sico" aria-hidden="true">⌕</span>
+        <input id="q" type="search" placeholder="搜工具：JSON、哈希、IP…" autocomplete="off" aria-label="搜索工具">
+        <button class="qclear" id="qclr" type="button" title="清空搜索" aria-label="清空搜索" hidden>×</button>
+        <kbd title="按 / 直接搜索">/</kbd>
+      </div>
+      <div class="smeta" id="smeta">共 98 个工具 · 6 类</div>
+    </div>
+    <div class="recent" id="recent" hidden></div>
+    <nav id="list" aria-label="工具列表"></nav>
+    <div class="sidefoot">点分类名收起 · 大类下按用途分小节 · 按 <kbd>/</kbd> 搜工具 · <kbd>Esc</kbd> 清空</div>
+    <button class="sideclose" id="sideClose" type="button" aria-label="关闭工具列表">×</button>
   </aside>
   <main class="main">
     <section class="pane" id="pane"></section>
@@ -44,15 +56,15 @@
 </div>
 
 <footer class="foot">
-  工具箱 · 98 个工具 · 版本 1224a · 全部在本地浏览器里跑，不上传任何内容 · <a href="#diag" style="border-bottom:1px solid currentColor">还原自检</a>
+  工具箱 · 98 个工具 · 版本 1224d · 全部在本地浏览器里跑，不上传任何内容 · <a href="offline.html" download="工具箱-离线版.html" style="border-bottom:1px solid currentColor">下载离线版</a> · <a href="#diag" style="border-bottom:1px solid currentColor">还原自检</a>
 </footer>
 
-<script src="core.js?v=1224a"></script>
-<script src="tools-num.js?v=1224a"></script>
-<script src="tools-text.js?v=1224a"></script>
-<script src="tools-code.js?v=1224a"></script>
-<script src="tools-data.js?v=1224a"></script>
-<script src="tools-web.js?v=1224a"></script>
+<script src="core.js?v=1224d"></script>
+<script src="tools-num.js?v=1224d"></script>
+<script src="tools-text.js?v=1224d"></script>
+<script src="tools-code.js?v=1224d"></script>
+<script src="tools-data.js?v=1224d"></script>
+<script src="tools-web.js?v=1224d"></script>
 <script>TT.start();</script>
 <script>
 /* 工具箱专用 PWA：manifest = tools/manifest.webmanifest，Service Worker 作用域 /tools/，
@@ -103,5 +115,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   setTimeout(function () { if (btn.hidden) btn.hidden = false; }, 2500);
 })();
 </script>
+<!-- 手机端抽屉的遮罩：点空白处收起抽屉，视觉上也把正文压下去 -->
+<div class="scrim" id="scrim"></div>
 </body>
 </html>
