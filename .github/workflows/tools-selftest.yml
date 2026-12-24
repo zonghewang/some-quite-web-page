@@ -22,6 +22,10 @@ jobs:
   selftest:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # 用例里的本地时间断言按上海时区写的；脚本自己也会用 CDP 把浏览器时区钉死，
+      # 这里再兜一层，免得 Chrome 的 ICU 时区跟系统不一致。
+      TZ: Asia/Shanghai
     steps:
       - uses: actions/checkout@v4
 

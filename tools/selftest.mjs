@@ -1067,6 +1067,10 @@ let crashed = null;
 try {
   serverProc = await ensureServer();
   cdp = await connectCDP();
+  /* 把浏览器时区钉成上海：timestamp 这类用例断言的是「本地时间」（1700000000 → 2023/11/15），
+     不钉的话在 UTC 的 CI runner 上会算成 11/14，变成一条假失败。
+     页面本身不改 —— 用户在哪个时区用就显示哪个时区的本地时间。 */
+  await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Shanghai' });
   for (const [key, name, fn] of pick) {
     const s = suite(name);
     const t0 = Date.now();
