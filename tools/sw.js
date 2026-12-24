@@ -11,7 +11,7 @@
    - 大库（lib-jsqr / lib-gif / lib-pdf）不预缓存，用到哪个下哪个，下过一次就留在缓存里
    - 站外请求不管 */
 
-const VER = 'tools-pwa-1224f';
+const VER = 'tools-pwa-1224g';
 const CORE = [
   './',
   './index.html',

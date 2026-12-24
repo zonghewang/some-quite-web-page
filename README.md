@@ -98,6 +98,14 @@ python3 -m http.server 8000
 
 ## 最近改动
 
+- 2026-12-24 按钮文字居中，顺手统一 `.btn` 盒模型（版本 1224g）
+  - **根因**：`.btn` 只给了高度和 padding，没声明 `display`。`<button>` 由浏览器自带内容垂直居中，`<a class="btn">` 却是普通 inline-block、按 line-height 排。顶栏「⤓ 下载离线版」正是 `<a>`，实测文字上偏 13px，「安装到桌面」是 `<button>` 所以看着正常——同一排两个按钮一个偏一个正，才显得"有些没居中"。
+  - **改法**：`.btn` 统一 `display: inline-flex; align-items: center; justify-content: center; gap: .35em; text-align: center; box-sizing: border-box`。图标与文字成了两个 flex item，`gap` 补回原来那个空格的距离（flex 会 trim 掉文本节点首尾空白）。
+  - **`.menu-btn` 被覆盖的坑**：`.btn.menu-btn` 的 `display: none` 原本是单类选择器，写在 `.btn` 之前，被后者的 `display: inline-flex` 顶掉，桌面端冒出个「☰ 工具」按钮。改 `.btn.menu-btn` 提权，窄屏媒体查询里的 `inline-flex` 同步提权。
+  - **顺带**：`.top a.back`（← 回到首页）也是 `<a>`，同样拉成 flex 居中；`.side .cat` 分类标题的 `padding: 7px 8px 5px` 上下不对称改成 `6px 8px`。
+  - **验证口径**：用 Range 逐文本节点取实际绘制范围，和按钮 content box 比左右差、和 border box 比上下差，桌面 1440px 与手机 390px 双视口跑全部 98 个工具。改前顶栏那个 `<a>` 偏差 13px，改后排除按钮组容器（`.btns`）与品牌区，整体最大偏差为 0（手机 685 个元素里仅剩 1 个 6px 的，是长文案按钮折行后末行较短导致的包围盒假象）。横向溢出 98 工具 0，`node --check` 全过。
+  - 离线单文件重打 1.57 MB，内联 11 块脚本全部过语法检查。
+
 - 2026-12-24 全工具箱自检：修 6 处（版本 1224f）
   - **做法**：不是点一遍看有没有反应，而是拿独立实现做基准——98 个工具逐个注入真实输入与非法输入，坐标类用 pyproj 算 12 组黄金值比对，图片 / PDF / 二维码 / 条码 / SHP / DXF 走真实文件端到端，再补 60KB 长文本压力、手机 390px 与桌面 1440px 逐工具溢出扫描。
   - **KML/GPX 生成丢行（真 bug）**：`kmlUI` 的 `runGen` 用 `t.length >= 4` 判断有没有点名，提示里写的却是「点名,经度,纬度[,标高]」。按提示填 3 列时点名被当成经度、`Number('A')` 得 NaN，整行被丢弃，预览一片空白还不说原因。改成判首列是不是数（`headIsName`），2 / 3 / 4 列均能认。

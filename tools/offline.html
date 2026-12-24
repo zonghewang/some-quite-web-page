@@ -56,7 +56,10 @@ a.lnk:hover { color: var(--ink); }
 .brand small { font-weight: 400; color: var(--ink-3); font-size: 12px; margin-left: 2px; }
 
 .top .spacer { flex: 1; }
-.top a.back { font-size: 13px; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.top a.back {
+  display: inline-flex; align-items: center; gap: .3em;
+  font-size: 13px; color: var(--ink-2); border-bottom: 1px solid var(--line);
+}
 
 /* ---------- 布局 ---------- */
 .shell { display: flex; align-items: flex-start; gap: 18px; max-width: 1180px; margin: 0 auto; padding: 18px 20px 80px; }
@@ -112,7 +115,7 @@ a.lnk:hover { color: var(--ink); }
 /* 分类标题：粘在滚动区顶部，右边带数量，点一下收起 */
 .side .cat {
   display: flex; align-items: center; gap: 6px; width: 100%;
-  margin: 4px 0 2px; padding: 7px 8px 5px; border: 0; border-radius: 7px;
+  margin: 4px 0 2px; padding: 6px 8px; border: 0; border-radius: 7px;
   background: var(--card); font: inherit; font-size: 11.5px; font-weight: 600;
   letter-spacing: .06em; color: var(--ink-3); text-align: left; cursor: pointer;
   position: sticky; top: 0; z-index: 2;
@@ -161,7 +164,7 @@ a.lnk:hover { color: var(--ink); }
 .pane .h2 { margin: 0 0 6px; font-size: 21px; letter-spacing: -.01em; }
 .pane .desc { margin: 0 0 18px; color: var(--ink-2); font-size: 13.5px; line-height: 1.7; }
 
-.menu-btn { display: none; }
+.btn.menu-btn { display: none; }
 
 /* 手机抽屉遮罩（桌面不显示） */
 .scrim { display: none; }
@@ -193,6 +196,10 @@ select {
   height: 36px; padding: 0 15px; border-radius: 10px; border: 1px solid var(--line-2);
   background: var(--card); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
   transition: .16s ease;
+  /* 按钮内容统一用 flex 居中：<a class="btn"> 不像 <button> 那样自带内容垂直居中，
+     带图标的按钮（顶栏「下载离线版」等）文字会偏上，这里拉齐 */
+  display: inline-flex; align-items: center; justify-content: center; gap: .35em;
+  text-align: center; box-sizing: border-box;
 }
 .btn:hover { border-color: rgba(27,25,23,.32); }
 .btn.primary { background: var(--ink); border-color: var(--ink); color: #fbf8f3; }
@@ -460,7 +467,7 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
   }
   .item { padding: 9px 9px; font-size: 14px; }
   .side .cat { font-size: 12px; padding: 8px 8px 6px; }
-  .menu-btn { display: inline-flex; }
+  .btn.menu-btn { display: inline-flex; }
   .pane { padding: 16px; }
   .grid2, .grid3 { grid-template-columns: 1fr; }
 }
@@ -556,7 +563,7 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 </div>
 
 <footer class="foot">
-  工具箱 · 98 个工具 · 版本 1224f · 全部在本地浏览器里跑，不上传任何内容 · <span title="当前这个文件就是离线版，收藏或存到手机里即可">当前就是离线版，存好这个文件</span> · <a href="#diag" style="border-bottom:1px solid currentColor">还原自检</a>
+  工具箱 · 98 个工具 · 版本 1224g · 全部在本地浏览器里跑，不上传任何内容 · <span title="当前这个文件就是离线版，收藏或存到手机里即可">当前就是离线版，存好这个文件</span> · <a href="#diag" style="border-bottom:1px solid currentColor">还原自检</a>
 </footer>
 
 <!-- jsQR 内联（离线版全量，在线版按需加载） -->
