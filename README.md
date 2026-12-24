@@ -66,6 +66,7 @@ build-pwa.py          生成图标（透明眨眼笑脸，16/32/48/128/180/192/5
 assets/pwa/           图标文件
 tools/manifest.webmanifest  工具箱专用 PWA 清单（独立 scope /tools/，带四个快捷方式）
 tools/sw.js           工具箱专用 Service Worker（离线缓存，VER = tools-pwa-1221x）
+tools/selftest.mjs    工具箱回归自检（8 个套件、上千条断言，发版前跑一遍）
 build-pwa-tools.py    生成工具箱图标（陶土红圆角方块 + 四格米白小方块）
 assets/pwa-tools/     工具箱 PWA 图标
 tests/                各个小页面（各自的 index.html）
@@ -92,11 +93,46 @@ python3 -m http.server 8000
 
 直接双击 `index.html`（`file://`）会读不到 `sites.json`，页面会显示提示，这是浏览器的跨域限制，不是代码问题。
 
+## 工具箱自检
+
+`tools/selftest.mjs` 是发版前的回归脚本，一条命令把 98 个工具按 8 个口径过一遍。
+
+```bash
+python3 -m http.server 8765 &                                  # 静态服务器（脚本会自己拉起，已在跑就复用）
+chromium --headless=new --remote-debugging-port=9222 about:blank &   # 一个可被 CDP 接管的浏览器
+node tools/selftest.mjs                                        # 全跑
+node tools/selftest.mjs --only=func,coord                      # 只跑某几个套件
+```
+
+退出码：`0` 全过、`1` 有失败项、`2` 自检本身没跑起来。可以直接接进发版脚本。
+
+| 套件 | 跑什么 | 判据 |
+| --- | --- | --- |
+| `func` | 77 条功能断言，覆盖编码/哈希/单位/日期/格式转换/测量类 | 按 label 填字段 → 点主按钮 → 输出区必须出现该出现的值 |
+| `coord` | 坐标 6 个点 × 带号/不带号 = 12 组 | 与 pyproj 算的黄金值比，落在 2cm 内 |
+| `numfuzz` | 342 条：每个数值字段灌 `abc`/空/`1e999`/`-`/`3.5.7`/`0x` | 输出区不许出现 `NaN`/`Infinity`/`undefined`/`[object Object]` |
+| `overflow` | 98 工具 × 手机 390px / 桌面 1440px | `scrollWidth` 不许超过 `clientWidth` |
+| `center` | 98 工具 × 两个视口，全部按钮 | 用 Range 量文字实际绘制范围，跟按钮 padding box 比，偏差超 6px 算不合格 |
+| `stress` | 每个带输入框的工具灌 60KB | 一次计算不许超过 2.5s |
+| `offline` | `tools/offline.html` | 不许有外链 script/css，工具数要够 |
+| `files` | 图片压缩、二维码、DXF 解析 | 素材在页面内现造（canvas 出 PNG、手写 DXF），走真实端到端 |
+
+两个设计上的取舍，改脚本时别绕回去：
+
+- **不点按钮看反应**。很多工具打开时默认示例已经算好了，点一下没变化是正常的。断言必须拿独立基准（标准测试向量、pyproj 黄金值、手算结果）去比。
+- **期望值要跟着显示格式走**。比对前把千分位逗号和分组空格抹掉（`3,715.09` ↔ `3715`、`D6 D0` ↔ `D6D0`），否则用例会因为格式化假失败。
+
 ## 浏览器扩展
 
 同目录上一层有 `webpage-extension/`：把首页做成了 Chrome / Edge 扩展，接管新标签页当卡片墙，带搜索弹窗。图标与本 PWA 同一套。
 
 ## 最近改动
+
+- 2026-12-24 自检脚本入库 `tools/selftest.mjs`（不改页面，版本仍 1224g）
+  - 上一轮的全工具箱自检是一堆临时脚本，跑完就随 `/tmp` 没了。这次固化成仓库里的一条命令：`node tools/selftest.mjs`，8 个套件、892 条断言、约 7 分钟跑完，退出码 0/1/2 可直接接发版流程。
+  - 套件：功能断言 77 条（标准测试向量 + 手算值）、坐标黄金值 12 组（pyproj 结果硬编码，运行时不依赖 python）、数值非法输入 342 条、横向溢出 196 条（98 工具 × 两视口）、按钮居中 196 条、60KB 压力 63 条、离线包 3 条、文件端到端 3 条（图片压缩 / 二维码 / DXF 解析，素材页面内现造）。
+  - 脚本自己会拉起静态服务器（已占用则复用），连不上 CDP 时给出可复制的 chromium 启动命令。
+  - 踩过的坑都写进注释了：`Range` 量文字要把首尾空白排除（折行处那个空格会让右侧凭空宽 6px）；容差 6px 而非 3px（中文全角字符 side bearing 本身就有 2~3px）；模板字符串里的正则要写 `\\S` 否则被当成字面 `S`。
 
 - 2026-12-24 按钮文字居中，顺手统一 `.btn` 盒模型（版本 1224g）
   - **根因**：`.btn` 只给了高度和 padding，没声明 `display`。`<button>` 由浏览器自带内容垂直居中，`<a class="btn">` 却是普通 inline-block、按 line-height 排。顶栏「⤓ 下载离线版」正是 `<a>`，实测文字上偏 13px，「安装到桌面」是 `<button>` 所以看着正常——同一排两个按钮一个偏一个正，才显得"有些没居中"。
