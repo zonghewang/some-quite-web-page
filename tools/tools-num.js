@@ -1007,6 +1007,14 @@
       { value: 'latlon', label: '纬度 在前' }
     ], 'lonlat');
 
+    /* 点号是数字时（1、2、103…）以前会被当成坐标吃掉。默认靠「按坐标解释会不会越界」判断，
+       判不准（比如纯数字的三列本来都合法）就把这一项改成「首列一定是点名」。 */
+    const nameColSel = selectField('首列', [
+      { value: 'auto', label: '自动（字母开头，或数字点号明显不像坐标时当点名）' },
+      { value: 'name', label: '首列一定是点名（点号是数字也算）' },
+      { value: 'none', label: '没有点名，全是坐标' }
+    ], 'auto');
+
     const xyOrderSel = selectField('平面坐标顺序', [
       { value: 'ne', label: 'X=北、Y=东（国内测量习惯）' },
       { value: 'en', label: 'X=东、Y=北（GIS / CAD / SHP 习惯）' }
@@ -1034,11 +1042,22 @@
       return { mode, dx: g('dx'), dy: g('dy'), dz: g('dz'), rx: g('rx'), ry: g('ry'), rz: g('rz'), k: g('k') };
     }
 
+    /* 前两个数是不是一对合理的坐标：经纬度按当前顺序查 ±180 / ±90；平面模式只要是有限数就算合理 */
+    function pairOk(ns) {
+      if (!ns || ns.length < 2 || !isFinite(ns[0]) || !isFinite(ns[1])) return false;
+      if (inKind.sel.value === 'xy') return true;
+      const a = ns[0], b = ns[1];
+      const lon = orderSel.sel.value === 'lonlat' ? a : b;
+      const lat = orderSel.sel.value === 'lonlat' ? b : a;
+      return Math.abs(lon) <= 180 && Math.abs(lat) <= 90;
+    }
+
     function splitLine(line) {
       const t = line.trim();
       if (!t) return null;
       let name = '', rest = t;
-      const m = t.match(/^([A-Za-z\u4e00-\u9fa5_][\w\-\u4e00-\u9fa5]*)\s*[,，;\t]\s*(.+)$/);
+      const wantName = nameColSel.sel.value !== 'none';
+      const m = wantName ? t.match(/^([A-Za-z\u4e00-\u9fa5_][\w\-\u4e00-\u9fa5]*)\s*[,，;\t]\s*(.+)$/) : null;
       if (m) { name = m[1]; rest = m[2]; }
       let nums = [];
       if (inKind.sel.value === 'dms') {
@@ -1057,6 +1076,20 @@
             if (!/[°′″'"]/.test(tok)) return parseFloat(tok);
             try { return parseDeg(tok, 'dms'); } catch (e) { return NaN; }
           });
+      }
+      /* 数字点号：字母/中文开头那条路走不到这里，补一层判断 */
+      if (!name && wantName && nums.length >= 3) {
+        const head = rest.split(/[\s,，;；\t]+/)[0];
+        if (/^-?\d+(?:\.\d+)?$/.test(head)) {
+          const restNums = nums.slice(1);
+          if (nameColSel.sel.value === 'name') { name = head; nums = restNums; }
+          else if (!pairOk(nums) && pairOk(restNums)) { name = head; nums = restNums; }  /* auto */
+          else if (inKind.sel.value === 'xy'
+            && Math.abs(nums[0]) < 1e4 && Math.abs(nums[1]) >= 1e4 && Math.abs(nums[2]) >= 1e4) {
+            /* 平面坐标里「1, 448481, 4419565」这种：首列小、后两列 6 位上下，基本就是点号 */
+            name = head; nums = restNums;
+          }
+        }
       }
       if (!name) name = 'P' + (splitLine.n = (splitLine.n || 0) + 1);
       return { name, nums };
@@ -1677,7 +1710,7 @@
     });
 
     root.append(
-      row(srcSel, dstSel), row(inKind, outKind, orderSel), row(bandSel, cmIn, xyOrderSel),
+      row(srcSel, dstSel), row(inKind, outKind, orderSel, nameColSel), row(bandSel, cmIn, xyOrderSel),
       row(zoneIn, zoneOut, datumSel), pRow1, pRow2,
       btns(btn('批量转换', run, 'primary'),
         btn('导入 CSV', () => fileCSV.click(), 'ghost'),
