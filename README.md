@@ -66,7 +66,8 @@ build-pwa.py          生成图标（透明眨眼笑脸，16/32/48/128/180/192/5
 assets/pwa/           图标文件
 tools/manifest.webmanifest  工具箱专用 PWA 清单（独立 scope /tools/，带四个快捷方式）
 tools/sw.js           工具箱专用 Service Worker（离线缓存，VER = tools-pwa-1221x）
-tools/selftest.mjs    工具箱回归自检（8 个套件、上千条断言，发版前跑一遍）
+tools/selftest.mjs    工具箱回归自检（执行器：套件、CDP、下载产物解析）
+tools/selftest-cases.mjs  自检用例数据（期望值与坐标黄金值，只有数据没有逻辑）
 build-pwa-tools.py    生成工具箱图标（陶土红圆角方块 + 四格米白小方块）
 assets/pwa-tools/     工具箱 PWA 图标
 tests/                各个小页面（各自的 index.html）
@@ -116,6 +117,12 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 | `stress` | 每个带输入框的工具灌 60KB | 一次计算不许超过 2.5s |
 | `offline` | `tools/offline.html` | 不许有外链 script/css，工具数要够 |
 | `files` | 图片压缩、二维码、DXF 解析 | 素材在页面内现造（canvas 出 PNG、手写 DXF），走真实端到端 |
+| `shp` | DXF → SHP 导出，带带号 / 不带带号各一轮 | 解开导出的 zip，读 `.shp` 文件头的 bbox 和 `.prj` 的 `False_Easting`，两边必须自洽 |
+| `crypto` | 坐标脱敏可逆、AES 往返、Base64 还原文件 | 脱敏后看不出原值、还原后一字不差；AES 解回来等于原文 |
+
+用例数据和执行逻辑是分开的两个文件：改断言只动 `tools/selftest-cases.mjs`，加新套件才动 `tools/selftest.mjs`。
+
+`shp` 这个套件值得单说：屏幕上显示 8 位东坐标、文件里写成 6 位，肉眼完全看不出来，`.prj` 里声明的假东也可能跟数据对不上，进了 ArcGIS 才发现偏一整带。所以它不读屏幕，走真实下载 → 解 zip → 读 SHP 二进制头（shapeType + bbox）→ 读 prj 的 `False_Easting` 与 `Central_Meridian`，三方对不上就报错。
 
 两个设计上的取舍，改脚本时别绕回去：
 
@@ -127,6 +134,13 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 同目录上一层有 `webpage-extension/`：把首页做成了 Chrome / Edge 扩展，接管新标签页当卡片墙，带搜索弹窗。图标与本 PWA 同一套。
 
 ## 最近改动
+
+- 2026-12-24 正则工具加常用规则；自检用例拆成独立文件（版本 1224h）
+  - **正则测试**加了「常用规则」下拉，17 条：手机号、邮箱、身份证、网址、IPv4、日期、时间、邮编、车牌、中文、UUID、MAC、十六进制颜色、HTML 配对标签、数字、空行。选中一条会把正则、标志、示例文本一起填好，下面跟一句这条正则的边界在哪（比如手机号那条没加 `\b`，所以 `138123456789` 里能抠出前 11 位）。
+  - 示例文本是故意带反例的：`12345`（位数不够）、`256.1.1.1`（段越界）、`2026-13-01`（月份越界）——点开就能看到「匹配到 N 处」和哪里没匹配上。
+  - **自检用例拆成 `tools/selftest-cases.mjs`**：期望值和坐标黄金值全在这个文件里，`selftest.mjs` 只剩执行器。以后加断言不用碰逻辑代码。
+  - **新增两个套件**：`shp` 走真实导出，解 zip 读 `.shp` 二进制头与 `.prj`，验带号与 `False_Easting` 自洽（带带号 Xmin 39448000 / FE 39500000，不带 Xmin 448000 / FE 500000）；`crypto` 验坐标脱敏可逆、AES 往返、Base64 还原文件。
+  - 回归：10 个套件 —— 见下方命令行输出。
 
 - 2026-12-24 自检脚本入库 `tools/selftest.mjs`（不改页面，版本仍 1224g）
   - 上一轮的全工具箱自检是一堆临时脚本，跑完就随 `/tmp` 没了。这次固化成仓库里的一条命令：`node tools/selftest.mjs`，8 个套件、892 条断言、约 7 分钟跑完，退出码 0/1/2 可直接接发版流程。

@@ -19,9 +19,12 @@
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { FUNC_CASES, COORD_GOLD } from './selftest-cases.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..'); // web-page 根目录，静态服务器的根
@@ -196,98 +199,6 @@ window.__st = {
 
 const installHelper = (ev) => ev(FILL_HELPER);
 
-// ================= 套件 1：功能断言（80 条） =================
-// 每条 = [工具 id, [[label, 值, 是否下拉], …], [输出里必须出现的关键字…]]。
-// 期望值全部来自公开标准或手算，不是"跑出来什么样就记什么样"。
-const FUNC_CASES = [
-  // —— 编码 / 哈希 / 单位 ——
-  ['base64', [['文本或 Base64', 'abc']], ['YWJj']],
-  ['hash', [['文本', 'abc']], ['ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad']],
-  ['hmac', [['密钥', 'key'], ['文本', 'The quick brown fox jumps over the lazy dog']], ['f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8']],
-  ['crc', [['数据', '31 32 33'], ['输入格式', 'HEX 字节', 1]], ['884863d2']],
-  ['crc', [['数据', '313233'], ['输入格式', 'HEX 字节', 1]], ['884863d2']],
-  ['basic-auth', [['用户名', 'user'], ['密码', 'pass']], ['dXNlcjpwYXNz']],
-  ['jwt', [['JWT', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c']], ['1234567890']],
-  ['gbk', [['做什么', '文本 → GBK 字节', 1], ['输入', '中']], ['D6D0']], // 输出写成「D6 D0」，比对时已抹掉空格
-  ['url', [['方式', '编码（单个参数值', 1], ['URL 或参数', '中文']], ['%E4%B8%AD%E6%96%87']],
-  ['entities', [['方向', '编码', 1], ['输入', '<']], ['&lt;']],
-  ['ascii', [['方向', '文本 → 编码', 1], ['编码形式', '十进制', 1], ['输入', 'A']], ['65']],
-  ['obfuscate', [['方式', 'ROT13', 1], ['文本', 'abc']], ['nop']],
-  ['roman', [['数字或罗马数字', '2024']], ['MMXXIV']],
-  ['base', [['数字', 'ff'], ['按几进制解读', '16 进制', 1]], ['255']],
-  ['math', [['表达式', '(1+2)*3^2+sqrt(16)']], ['31']],
-  // —— 网络 ——
-  ['ipv4-conv', [['IPv4 或整数', '192.168.1.1']], ['3232235777']],
-  ['ipv4-subnet', [['CIDR', '192.168.1.0/24']], ['255.255.255.0']],
-  ['chmod', [['数字权限', '755']], ['rwxr-xr-x']],
-  ['mac', [['数量', '2']], [':']],
-  ['ipv6-ula', [['数量', '2']], ['fd']],
-  ['mime', [['搜索扩展名或类型', 'json']], ['application/json']],
-  ['http-status', [['搜索', '404']], ['Not Found']],
-  // —— 数据格式 ——
-  ['json', [['JSON', '{"a":1}']], ['"a": 1']],
-  ['json-csv', [['方向', 'JSON 数组 → CSV', 1], ['输入', '[{"a":1,"b":2}]']], ['a,b']],
-  ['json-yaml', [['方向', 'JSON → YAML', 1], ['输入', '{"a":1}']], ['a: 1']],
-  ['json-toml', [['方向', 'JSON → TOML', 1], ['输入', '{"a":1}']], ['a = 1']],
-  ['xml-json', [['方向', 'XML → JSON', 1], ['输入', '<a>1</a>']], ['1']],
-  ['json2code', [['JSON', '{"a":1,"b":"x"}'], ['生成目标', 'TypeScript', 1]], ['interface']],
-  ['json-schema', [['JSON 样例', '{"a":1}'], ['要什么', 'JSON Schema', 1]], ['schema']],
-  ['md-html', [['方向', 'Markdown → HTML', 1], ['输入', '# hi']], ['<h1']],
-  ['sql', [['SQL', 'select a,b from t where a=1']], ['SELECT']],
-  ['csv-query', [['CSV 内容', 'a,b\n1,2\n3,4'], ['筛选条件', 'a > 2']], ['3']],
-  ['svg-min', [['SVG 源码', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="0.12345" y="0" width="10" height="10"/></svg>'], ['数字精度（小数位，-1 = 不动）', '2']], ['0.12']],
-  // —— 文本 ——
-  ['text-stats', [['文本', 'abc中文']], ['5']],
-  ['repeat', [['文本', 'ab'], ['重复次数', '3'], ['分隔符', '']], ['ababab']],
-  ['slug', [['标题', 'Hello World 中文'], ['连接符', '中划线', 1]], ['hello-world']],
-  ['lines', [['每行一条', 'b\na\nb'], ['处理', '去重并升序', 1]], ['a\nb']],
-  ['regex', [['正则', '\\d+'], ['标志', 'g'], ['测试文本', 'a1b22']], ['1', '22']],
-  ['case', [['原文', 'hello World 中文']], []],
-  ['sensitive', [['要检查的文案', '这是一段测试文字，包含敏感词']], []],
-  ['srt', [['字幕内容', '1\n00:00:01,000 --> 00:00:02,000\n你好\n'], ['整体平移（秒，可为负）', '1']], ['00:00:02,000']],
-  // —— 数值 / 日期 ——
-  ['percent', [['数值 A', '30'], ['数值 B', '120']], ['25 %']],
-  ['scale', [['比例怎么写', '比例 1 : N', 1], ['比例数值', '100'], ['算哪个维度', '长度', 1], ['原始数值', '100']], ['1']],
-  ['scale', [['比例怎么写', '比例 1 : N', 1], ['比例数值', '100'], ['算哪个维度', '面积', 1], ['原始数值', '100']], ['0.01']],
-  ['ratio', [['原值（改动前）', '100'], ['结果值（改动后）', '150']], ['1.5']],
-  ['factor', [['整数（2 以上）', '360']], ['2', '3', '5']],
-  ['rmb', [['方向', '数字 → 大写', 1], ['金额', '1234.56']], ['壹仟贰佰叁拾肆元伍角陆分']],
-  ['slope', [['输入方式', '水平距离', 1], ['水平距离（米）', '100'], ['高差（米，上坡为正）', '10']], ['5.71']],
-  ['date-calc', [['基准日期', '2026-12-24'], ['运算', '往后加', 1], ['数量', '10'], ['单位', '天', 1]], ['2027-01-03']],
-  ['holiday', [['基准日期', '2026-12-24'], ['往后几个工作日', '1']], ['2026-12-25']],
-  ['timestamp', [['时间戳或日期字符串', '1700000000']], ['2023/11/15']], // 本地时间用斜杠，ISO 行另给短横
-  ['timestamp', [['时间戳或日期字符串', '2026-12-24 08:00']], ['1798']],
-  ['timezone', [['基准城市', '北京', 1]], ['北京']],
-  ['loan-tax', [['房款总价（万元）', '100'], ['首付比例（%）', '30'], ['贷款年限（年）', '30'], ['年利率（%）', '4.9'], ['还款方式', '等额本息', 1]], ['3715']],
-  ['capacity', [['设计规模', '100'], ['规模单位', '吨 / 方', 1], ['这个规模是', '每天的', 1]], ['36500']],
-  // —— 单位换算（含质量/体积不能混算） ——
-  ['unit', [['换算类别', '长度', 1], ['数值', '1'], ['从', '米 · m', 1]], ['100', '厘米']],
-  ['unit', [['换算类别', '温度', 1], ['数值', '100'], ['从', '摄氏度', 1]], ['212']],
-  ['unit', [['换算类别', '流量 · 体积', 1], ['数值', '1'], ['从', '万立方米', 1], ['每年按几天', '365']], ['365']],
-  ['unit', [['换算类别', '重量', 1], ['数值', '1'], ['从', '斤', 1]], ['500']],
-  // —— 编码 / 生成器 ——
-  ['color', [['颜色', '#ff0000']], ['255']],
-  ['color-css', [['起始色', '#ff0000'], ['结束色', '#0000ff']], ['gradient']],
-  ['meta', [['标题', '测试页'], ['描述', 'desc'], ['地址', 'https://a.com']], ['<title>']],
-  ['docker', [['docker run 命令', 'docker run -d -p 8080:80 nginx']], ['services']],
-  ['cron', [['Cron', '0 9 * * 1']], ['9']],
-  ['url-parse', [['URL', 'https://a.com/x?b=1']], ['b']],
-  ['xlsx-formula', [['搜需求（中文就行）', '求和']], ['SUM']],
-  ['id', [['类型', 'UUID v4', 1], ['数量', '1']], ['-']],
-  ['password', [['长度', '20']], []],
-  ['random', [['最小值', '1'], ['最大值', '10'], ['个数', '5'], ['类型', '整数', 1]], []],
-  ['token', [['形式', '十六进制', 1], ['长度（字符）', '16'], ['数量', '2']], []],
-  ['idcard', [['单个号码', '11010519491231002X']], []],
-  // —— 测量类 ——
-  ['coord-area', [['多边形顶点', 'A,0,0\nB,100,0\nC,100,100\nD,0,100'], ['坐标类型', '平面', 1]], ['10000']],
-  ['azimuth', [['方向', '反算', 1], ['反算（每行', 'P1,0,0,P2,0,100']], ['90']],
-  ['helmert', [['求什么参数', '四参数', 1], ['公共点', 'P1,0,0,100,200\nP2,100,0,200,200\nP3,0,100,100,300\nP4,100,100,200,300']], ['100']],
-  ['earthwork', [['算法', '方格网', 1], ['设计标高（m）', '0'], ['网格间距（m，方格网用）', '10'], ['现状高程', '1,1\n1,1']], ['100']],
-  ['kml-gpx', [['做什么', '坐标 → 生成', 1], ['顶点（每行', 'A,116.4,39.9\nB,116.5,39.95'], ['格式', 'KML', 1], ['几何类型', '线', 1], ['图层 / 要素名', 'test']], ['coordinates']],
-  // —— 无固定期望值，只要求真的算出东西 ——
-  ['coordstr', [['坐标怎么读', '经纬度：X=经度、Y=纬度', 1], ['输出成', '跟输入同类型', 1]], []],
-];
-
 async function suiteFunc(ctx, s) {
   // 页面重新加载一次，保证 helper 与工具表都是最新
   await ctx.viewport(1440, 900, false);
@@ -333,18 +244,6 @@ async function suiteFunc(ctx, s) {
   }
 }
 
-
-// ================= 套件 2：坐标黄金值 =================
-// 由 pyproj 按 EPSG:4490（CGCS2000 地理）→ 对应高斯投影算出后硬编码，运行时不依赖 python。
-// 这组数就是"独立实现给的答案"，页面算的必须落在 2cm 内。
-const COORD_GOLD = [
-  { lon: '116.4', lat: '39.9', band: '3 度带', cm: '117', E: 448688.856, N: 4418598.001, zone: 39 },
-  { lon: '116.4', lat: '39.9', band: '3 度带', cm: '114', E: 705254.66, N: 4421184.039, zone: 38 },
-  { lon: '116.4', lat: '39.9', band: '6 度带', cm: '117', E: 448688.856, N: 4418598.001, zone: 20 },
-  { lon: '116.39', lat: '39.907', band: '3 度带', cm: '117', E: 447838.973, N: 4419381.031, zone: 39 },
-  { lon: '113.2', lat: '23.1', band: '3 度带', cm: '117', E: 110502.947, N: 2560684.629, zone: 39 },
-  { lon: '121.47', lat: '31.23', band: '3 度带', cm: '117', E: 926077.192, N: 3465102.937, zone: 39 },
-];
 
 async function suiteCoord(ctx, s) {
   await ctx.viewport(1440, 900, false);
@@ -700,6 +599,246 @@ async function suiteFiles(ctx, s) {
   }
 }
 
+
+// ================= 套件 9：DXF → SHP 导出（解二进制，不只看屏幕） =================
+// SHP 的带号问题肉眼在页面上看不出来：屏幕上 X 是 8 位、文件里可能是 6 位，
+// .prj 声明的 False_Easting 也可能跟数据对不上。这里把导出的 zip 解开、
+// 读 .shp 文件头（shapeType + bbox）和 .prj 的 False_Easting，两边必须自洽。
+function readZip(file) {
+  const b = fs.readFileSync(file);
+  let eocd = -1;
+  for (let i = b.length - 22; i >= 0; i--) {
+    if (b.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('不是 zip 文件');
+  const cnt = b.readUInt16LE(eocd + 10);
+  let p = b.readUInt32LE(eocd + 16);
+  const out = {};
+  for (let i = 0; i < cnt; i++) {
+    if (b.readUInt32LE(p) !== 0x02014b50) throw new Error('中央目录损坏');
+    const method = b.readUInt16LE(p + 10);
+    const csize = b.readUInt32LE(p + 20);
+    const nlen = b.readUInt16LE(p + 28);
+    const elen = b.readUInt16LE(p + 30);
+    const clen = b.readUInt16LE(p + 32);
+    const lho = b.readUInt32LE(p + 42);
+    const name = b.toString('utf8', p + 46, p + 46 + nlen);
+    const dStart = lho + 30 + b.readUInt16LE(lho + 26) + b.readUInt16LE(lho + 28);
+    const raw = b.slice(dStart, dStart + csize);
+    out[name] = method === 0 ? raw : zlib.inflateRawSync(raw);
+    p += 46 + nlen + elen + clen;
+  }
+  return out;
+}
+
+function readShpHead(buf) {
+  if (buf.readInt32BE(0) !== 9994) throw new Error('不是 shp（文件码不对）');
+  return {
+    shapeType: buf.readInt32LE(32),
+    xmin: buf.readDoubleLE(36),
+    ymin: buf.readDoubleLE(44),
+    xmax: buf.readDoubleLE(52),
+    ymax: buf.readDoubleLE(60),
+  };
+}
+
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+async function waitFile(dir, ext, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const hit = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(ext) && !f.endsWith('.crdownload'));
+    if (hit.length) return path.join(dir, hit.sort((a, b) => fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs)[0]);
+    await wait(250);
+  }
+  return null;
+}
+
+// 一段两线的 DXF：线 X 448000→448100、Y 4418000→4418100；折线在 448200~448300
+const DXF_SAMPLE = [
+  '0', 'SECTION', '2', 'ENTITIES',
+  '0', 'LINE', '8', '0', '10', '448000.0', '20', '4418000.0', '11', '448100.0', '21', '4418100.0',
+  '0', 'LWPOLYLINE', '8', '0', '90', '3', '70', '1',
+  '10', '448200.0', '20', '4418000.0',
+  '10', '448300.0', '20', '4418000.0',
+  '10', '448250.0', '20', '4418100.0',
+  '0', 'ENDSEC', '0', 'EOF',
+].join('\n');
+
+async function suiteShp(ctx, s) {
+  await ctx.viewport(1440, 900, false);
+  await ctx.goto(`${BASE}?t=${Date.now()}#dxf-shp`);
+  await installHelper(ctx.ev);
+  const parsed = await ctx.ev(`(async () => {
+    const f = __st.find('或者把 DXF');
+    if (!f) return { err: '没有粘贴框' };
+    const ta = f.querySelector('textarea');
+    ta.value = ${JSON.stringify(DXF_SAMPLE)};
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 200));
+    const log = [];
+    log.push(__st.set('投影', '高斯-克吕格 3 度带'));
+    log.push(__st.set('带号', '39'));
+    log.push(__st.set('中央子午线', '117'));
+    await new Promise((r) => setTimeout(r, 250));
+    const btn = [...document.querySelectorAll('#pane button')].find((b) => b.textContent.includes('解析这段文本'));
+    if (btn) btn.click();
+    await new Promise((r) => setTimeout(r, 900));
+    return { log: log.filter((x) => x !== 'ok'), text: document.querySelector('#pane').innerText.slice(0, 1500) };
+  })()`);
+  if (!parsed || parsed.err || parsed.__err) {
+    s.bad('DXF 解析', JSON.stringify(parsed && (parsed.err || parsed.__err)));
+    return;
+  }
+  if (parsed.log.length) s.bad('DXF 解析', '字段没找到 ' + parsed.log.join(','));
+  else if (/2\s*个?要素|要素\s*2|实线|折线/.test(parsed.text)) s.ok('DXF 解析出 2 个要素');
+  else if (/要素/.test(parsed.text)) s.ok('DXF 解析出要素');
+  else s.bad('DXF 解析', '输出区没提到要素：' + String(parsed.text).slice(0, 140).replace(/\n/g, ' ⏎ '));
+
+  // 两轮导出：带带号 / 不带带号，看 .shp 的 bbox 与 .prj 的 False_Easting 是否都跟着变
+  for (const round of [
+    { mode: '确实带带号', name: '带带号', wantXmin: 39448000, wantFE: 39500000 },
+    { mode: '不带带号', name: '不带带号', wantXmin: 448000, wantFE: 500000 },
+  ]) {
+    for (const f of fs.readdirSync(DL_DIR)) {
+      try {
+        fs.unlinkSync(path.join(DL_DIR, f));
+      } catch {}
+    }
+    const go = await ctx.ev(`(async () => {
+      const log = [__st.set('东坐标里的带号', ${JSON.stringify(round.mode)})];
+      await new Promise((r) => setTimeout(r, 300));
+      const btn = [...document.querySelectorAll('#pane button')].find((b) => b.textContent.includes('导出 SHP'));
+      if (!btn) return { err: '没有导出按钮' };
+      btn.click();
+      return { log: log.filter((x) => x !== 'ok') };
+    })()`);
+    const label = `DXF→SHP ${round.name}`;
+    if (!go || go.err) {
+      s.bad(label, JSON.stringify(go && go.err));
+      continue;
+    }
+    const zipPath = await waitFile(DL_DIR, '.zip', 12000);
+    if (!zipPath) {
+      s.bad(label, '12 秒内没等到 zip 下载');
+      continue;
+    }
+    try {
+      const z = readZip(zipPath);
+      const shpKey = Object.keys(z).find((k) => k.endsWith('.shp'));
+      const prjKey = Object.keys(z).find((k) => k.endsWith('.prj'));
+      if (!shpKey || !prjKey) {
+        s.bad(label, 'zip 里缺 .shp 或 .prj：' + Object.keys(z).join(','));
+        continue;
+      }
+      const head = readShpHead(z[shpKey]);
+      const prj = z[prjKey].toString('utf8');
+      const fe = Number((prj.match(/False_Easting",\s*([\d.]+)/) || [])[1]);
+      const cm = Number((prj.match(/Central_Meridian",\s*([\d.]+)/) || [])[1]);
+      if (head.shapeType !== 3) s.bad(label, 'shapeType 应为 3（折线），实际 ' + head.shapeType);
+      else if (!near(head.xmin, round.wantXmin, 1)) s.bad(label, `.shp Xmin 应为 ${round.wantXmin}，实际 ${head.xmin}`);
+      else if (!near(fe, round.wantFE, 1)) s.bad(label, `.prj False_Easting 应为 ${round.wantFE}，实际 ${fe}`);
+      else if (!near(cm, 117, 0.01)) s.bad(label, `.prj Central_Meridian 应为 117，实际 ${cm}`);
+      else s.ok(`${label}：Xmin ${head.xmin} / FE ${fe} / CM ${cm}`);
+    } catch (e) {
+      s.bad(label, '解析导出文件失败：' + ((e && e.message) || e));
+    }
+  }
+}
+
+// ================= 套件 10：可逆性（脱敏 / AES / Base64） =================
+async function suiteCrypto(ctx, s) {
+  await ctx.viewport(1440, 900, false);
+  await ctx.goto(`${BASE}?t=${Date.now()}#base`);
+  await installHelper(ctx.ev);
+
+  const OUT_BY_LABEL = `const outBy = (sub) => {
+    const t = [...document.querySelectorAll('#pane textarea')].find((x) => ((x.closest('.field') || {}).querySelector ? ((x.closest('.field').querySelector('label.lab') || {}).textContent || '') : '').includes(sub));
+    return t ? t.value : null;
+  };`;
+
+  // 坐标脱敏：同一密钥脱敏后再还原，必须一字不差回到原坐标
+  {
+    const r = await ctx.ev(`(async () => { ${OUT_BY_LABEL}
+      location.hash = '#base';
+      await new Promise((r) => setTimeout(r, 120));
+      location.hash = '#coord-mask';
+      await new Promise((r) => setTimeout(r, 400));
+      const log = [];
+      log.push(__st.set('操作', '脱敏'));
+      log.push(__st.set('坐标类型', '平面'));
+      log.push(__st.set('密钥', 'selftest-123'));
+      log.push(__st.set('坐标（每行', 'J1,500123.456,4001234.567\\nJ2,500223.456,4001334.567'));
+      await new Promise((r) => setTimeout(r, 220));
+      __st.run();
+      await new Promise((r) => setTimeout(r, 350));
+      const masked = outBy('结果');
+      if (!masked) return { log: log.filter((x) => x !== 'ok').concat(['无结果']) };
+      log.push(__st.set('操作', '还原'));
+      log.push(__st.set('坐标（每行', masked));
+      await new Promise((r) => setTimeout(r, 220));
+      __st.run();
+      await new Promise((r) => setTimeout(r, 350));
+      return { log: log.filter((x) => x !== 'ok'), masked: masked.slice(0, 80), back: outBy('结果') };
+    })()`);
+    if (!r || r.__err) s.bad('坐标脱敏可逆', '异常 ' + ((r && r.__err) || ''));
+    else if (r.log.length) s.bad('坐标脱敏可逆', '字段问题 ' + r.log.join(','));
+    else if (/500123\.456/.test(r.back || '') && /4001234\.567/.test(r.back || '') && !/500123\.456/.test(r.masked || ''))
+      s.ok('坐标脱敏可逆（脱敏后看不出原值，还原后一字不差）');
+    else s.bad('坐标脱敏可逆', `masked=${r.masked} back=${String(r.back).slice(0, 80)}`);
+  }
+
+  // AES：加密 → 解密回到原文
+  {
+    const r = await ctx.ev(`(async () => { ${OUT_BY_LABEL}
+      location.hash = '#base';
+      await new Promise((r) => setTimeout(r, 120));
+      location.hash = '#aes';
+      await new Promise((r) => setTimeout(r, 400));
+      const log = [];
+      log.push(__st.set('方向', '加密'));
+      log.push(__st.set('密码', 'abcd1234'));
+      log.push(__st.set('内容', 'hello 世界 123'));
+      await new Promise((r) => setTimeout(r, 220));
+      __st.run();
+      await new Promise((r) => setTimeout(r, 900));
+      const enc = outBy('结果');
+      if (!enc) return { log: log.filter((x) => x !== 'ok').concat(['无密文']) };
+      log.push(__st.set('方向', '解密'));
+      log.push(__st.set('内容', enc));
+      await new Promise((r) => setTimeout(r, 220));
+      __st.run();
+      await new Promise((r) => setTimeout(r, 1200));
+      return { log: log.filter((x) => x !== 'ok'), encLen: enc.length, dec: outBy('结果') };
+    })()`);
+    if (!r || r.__err) s.bad('AES 往返', '异常 ' + ((r && r.__err) || ''));
+    else if (r.log.length) s.bad('AES 往返', '字段问题 ' + r.log.join(','));
+    else if (String(r.dec || '').includes('hello 世界 123')) s.ok(`AES 往返（密文 ${r.encLen} 字符）`);
+    else s.bad('AES 往返', '解出来不对：' + String(r.dec).slice(0, 80));
+  }
+
+  // Base64 还原文件：给一段已知 Base64，页面应给出文件名与体积提示
+  {
+    const r = await ctx.ev(`(async () => {
+      location.hash = '#base';
+      await new Promise((r) => setTimeout(r, 120));
+      location.hash = '#base64-file';
+      await new Promise((r) => setTimeout(r, 400));
+      __st.set('Base64', 'aGVsbG8gd29ybGQ=');
+      await new Promise((r) => setTimeout(r, 200));
+      __st.run();
+      await new Promise((r) => setTimeout(r, 500));
+      return { text: document.querySelector('#pane').innerText.slice(-400) };
+    })()`);
+    if (!r || r.__err) s.bad('Base64 还原文件', '异常 ' + ((r && r.__err) || ''));
+    else if (/11\s*(B|字节)|\.bin|文件/.test(r.text)) s.ok('Base64 还原文件有反馈');
+    else s.bad('Base64 还原文件', '没看到文件反馈：' + String(r.text).slice(0, 120).replace(/\n/g, ' ⏎ '));
+  }
+}
+
 // ---------------- 主流程 ----------------
 const SUITES = [
   ['func', '功能断言', suiteFunc],
@@ -710,6 +849,8 @@ const SUITES = [
   ['stress', '60KB 压力', suiteStress],
   ['offline', '离线包', suiteOffline],
   ['files', '文件端到端', suiteFiles],
+  ['shp', 'DXF→SHP 导出', suiteShp],
+  ['crypto', '可逆性', suiteCrypto],
 ];
 
 const pick = ONLY ? SUITES.filter(([k]) => ONLY.includes(k)) : SUITES;

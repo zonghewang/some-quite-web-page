@@ -242,10 +242,99 @@
   }
 
   /* ---------- 正则测试 ---------- */
+  /* ---------- 正则测试 ---------- */
+  // 常用规则：选中后把正则、标志、示例文本一起填好，省得每次从零写
+  const RE_RULES = [
+    {
+      v: 'phone', label: '手机号（中国大陆）', re: '1[3-9]\\d{9}', flags: 'g',
+      sample: '13812345678 / 15900001111 / 12345（不匹配）/ 138123456789（多一位，也不匹配）',
+      tip: '1 开头、第二位 3–9、共 11 位。没有加 \\b 边界，所以「138123456789」里也能抠出前 11 位，要整段卡死就写成 \\b1[3-9]\\d{9}\\b。'
+    },
+    {
+      v: 'email', label: '邮箱', re: '[\\w.+-]+@[\\w-]+\\.[\\w.]+', flags: 'gi',
+      sample: 'hi@example.com / no-reply@mail.demo.cn / 写错的：abc@def / 结尾带句号的 a@b.com.',
+      tip: '够用就好：本地部分允许字母数字和 . _ + -，域名至少带一级点。结尾的句号也会被吞进去，因为 [\\w.]+ 允许点。'
+    },
+    {
+      v: 'idcard', label: '身份证（18 位）', re: '[1-9]\\d{5}(19|20)\\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])\\d{3}[\\dXx]', flags: 'g',
+      sample: '11010519491231002X / 44030419900307123X / 123456789012345678（月份 90，不匹配）',
+      tip: '只校验格式，不验最后一位校验码，也不验地区码是否真实存在。校验码得用代码算，正则干不了。'
+    },
+    {
+      v: 'url', label: '网址（http/https）', re: 'https?://[\\w.-]+(?::\\d+)?(?:/[^\\s<>]*)?', flags: 'gi',
+      sample: 'https://example.com/a?b=1 和 http://127.0.0.1:8080/x 以及 ftp://not.match',
+      tip: '只认 http/https，端口可选。ftp、file 这些协议不会匹配；路径里除了空白和尖括号都能吃，所以紧贴着的中文也会被算进路径。'
+    },
+    {
+      v: 'ipv4', label: 'IPv4 地址', re: '\\b(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\b', flags: 'g',
+      sample: '192.168.1.1 / 10.0.0.255 / 256.1.1.1（256 越界，不匹配）/ 1.2.3（段数不够）',
+      tip: '每段 0–255，且不允许 01 这种前导零。'
+    },
+    {
+      v: 'date', label: '日期 YYYY-MM-DD', re: '\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])', flags: 'g',
+      sample: '2026-12-24 / 2026-02-30（2 月没有 30 号，但这里会匹配）/ 2026-13-01（月份越界，不匹配）',
+      tip: '只管月份 1–12、日 1–31，不认大小月和闰年。要严格校验得用日期库。'
+    },
+    {
+      v: 'time', label: '时间 HH:MM[:SS]', re: '(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?', flags: 'g',
+      sample: '09:30 / 23:59:59 / 24:00（小时越界，不匹配）/ 9:30（少一位，不匹配）',
+      tip: '24 小时制，分钟秒 00–59。写成 9:30 不匹配，需要两位小时。'
+    },
+    {
+      v: 'zip', label: '中国邮政编码', re: '[1-9]\\d{5}(?!\\d)', flags: 'g',
+      sample: '100000 / 200030 / 012345（0 开头，不匹配）/ 1234567（七位，不匹配）',
+      tip: '六位且不以 0 开头，(?!\\d) 保证后面不再跟数字。'
+    },
+    {
+      v: 'plate', label: '车牌号', re: '[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-HJ-NP-Z][A-HJ-NP-Z0-9]{4}[A-HJ-NP-Z0-9挂学警港澳]', flags: 'g',
+      sample: '京A12345 / 粤B1234学 / 沪AD12345（新能源，这里只匹配到前 7 位）/ 京I12345（I 不用，不匹配）',
+      tip: '省份简称 + 字母（不含 I、O）+ 5 位。新能源 8 位牌会只命中前 7 位，要一并支持就把 {4} 改成 {4,5}。'
+    },
+    {
+      v: 'cjk', label: '中文字符', re: '[\\u4e00-\\u9fa5]+', flags: 'g',
+      sample: '你好 world 世界 123 汉字',
+      tip: '基本区汉字（U+4E00–U+9FA5）。生僻字在扩展区，会漏。'
+    },
+    {
+      v: 'uuid', label: 'UUID', re: '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', flags: 'gi',
+      sample: '550e8400-e29b-41d4-a716-446655440000 / 550E8400-E29B-41D4-A716-446655440000 / 550e8400e29b41d4a716446655440000（没有横线，不匹配）',
+      tip: '八-四-四-四-十二，大小写都认。不校验版本位。'
+    },
+    {
+      v: 'mac', label: 'MAC 地址', re: '(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}', flags: 'g',
+      sample: '00:1A:2B:3C:4D:5E / 00-1a-2b-3c-4d-5e / 00:1A:2B:3C:4D（少一段，不匹配）',
+      tip: '冒号和短横都认，但同一条里混用也会匹配（正则没卡一致性）。'
+    },
+    {
+      v: 'hexcolor', label: '十六进制颜色', re: '#(?:[0-9a-f]{3}|[0-9a-f]{6})\\b', flags: 'gi',
+      sample: '#fff / #d0664f / #12345（五位，不匹配）/ #GGGGGG（非十六进制，不匹配）',
+      tip: '三位缩写和六位都认，\\b 防止把 #1234567890 里的前六位当颜色。'
+    },
+    {
+      v: 'htmltag', label: 'HTML 标签（配对）', re: '<([a-z][a-z0-9]*)\\b[^>]*>([\\s\\S]*?)</\\1>', flags: 'gi',
+      sample: '<p>正文</p> / <div class="x">嵌套 <b>加粗</b></div> / <span>没闭合',
+      tip: '用 \\1 回引标签名保证开闭一致，[\\s\\S]*? 跨行非贪婪。'
+    },
+    {
+      v: 'number', label: '数字（含小数与负号）', re: '-?\\d+(?:\\.\\d+)?', flags: 'g',
+      sample: '价格 12.5 元，涨价 -3 元，编号 007，科学计数 1e9（只匹配 1）',
+      tip: '整数、小数、负号都认。不认千分位逗号和科学计数法。'
+    },
+    {
+      v: 'blankline', label: '空行', re: '^\\s*$', flags: 'gm',
+      sample: '第一段\n\n第二段\n   \n第三段',
+      tip: 'm 标志让 ^ $ 按行算，\\s* 也算纯空格行。可以用「替换成空」来删空行。'
+    }
+  ];
+
   function regexUI(root) {
+    const rule = selectField('常用规则', [{ value: '', label: '自己写（下面的正则可以直接改）' }]
+      .concat(RE_RULES.map(r => ({ value: r.v, label: r.label }))), '');
     const pat = textField('正则', '(\\w+)@(\\w+)\\.com');
     const flags = textField('标志', 'gim', 'g');
     const a = area('测试文本', 'hi@example.com 和 no@demo.com', 8);
+    a.ta.value = 'hi@example.com 和 no@demo.com';
+    const hint = el('div');
     const out = el('div');
     function run() {
       out.textContent = '';
@@ -290,8 +379,18 @@
       hl.append(box);
       out.append(hl);
     }
+    rule.sel.addEventListener('change', () => {
+      const r = RE_RULES.find(x => x.v === rule.sel.value);
+      hint.textContent = '';
+      if (!r) { run(); return; }
+      pat.input.value = r.re;
+      flags.input.value = r.flags;
+      a.ta.value = r.sample;
+      hint.append(note(r.tip));
+      run();
+    });
     [pat.input, flags.input, a.ta].forEach(n => n.addEventListener('input', run));
-    root.append(row(pat, flags), a, out);
+    root.append(row(rule), hint, row(pat, flags), a, out);
     run();
   }
 
@@ -1449,7 +1548,7 @@
     { id: 'diff', cat: '文本', icon: '⚖', title: '文本差异', desc: '两段文本逐行对比，标出增删。', kw: 'diff 对比 比较', ui: diffUI },
     { id: 'lorem', cat: '文本', icon: '📝', title: '占位文本', desc: '按段落数生成中英文 Lorem，排版试稿用。', kw: 'lorem ipsum 占位 假文', ui: loremUI },
     { id: 'ascii', cat: '文本', icon: '🔤', title: '文本与编码', desc: '文本 ↔ ASCII / 十六进制 / 二进制 / Unicode 转义 / Base64。', kw: 'ascii binary unicode 二进制 编码', ui: asciiUI },
-    { id: 'regex', cat: '文本', icon: '.*', title: '正则测试', desc: '写正则、贴文本，看匹配位置与分组。', kw: 'regex 正则 匹配', ui: regexUI },
+    { id: 'regex', cat: '文本', icon: '.*', title: '正则测试', desc: '写正则、贴文本，看匹配位置与分组；内置 17 条常用规则（手机号、邮箱、身份证、车牌…），选中即填好示例。', kw: 'regex 正则 匹配 手机号 邮箱 身份证 车牌 常用规则', ui: regexUI },
     { id: 'slug', cat: '文本', icon: '🔗', title: 'Slug 生成', desc: '标题转 URL 友好的短横线形式。', kw: 'slug url 标题', ui: slugUI },
     { id: 'entities', cat: '文本', icon: '&lt;', title: 'HTML 实体', desc: 'HTML 特殊字符与实体的互转。', kw: 'html entity 实体 转义', ui: entitiesUI },
     { id: 'obfuscate', cat: '文本', icon: '🙃', title: '文本混淆', desc: 'ROT13、反转、大小写交替，纯好玩。', kw: 'rot13 混淆 加密 玩笑', ui: obfuscateUI }
