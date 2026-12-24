@@ -1422,6 +1422,15 @@
     if (scrim) scrim.classList.toggle('show', !!open && window.innerWidth <= 860);
   }
 
+  /* 统一收起：抽屉和遮罩必须一起收。只收抽屉会留下一层 z-index 29 的全屏遮罩，
+     把整页（连☰）都盖死，只能刷新（1224l 修） */
+  function closeSide() {
+    const side = $('#side');
+    if (side) side.classList.remove('open');
+    const scrim = $('#scrim');
+    if (scrim) scrim.classList.remove('show');
+  }
+
   function start() {
     cats = [];
     tools.forEach(t => {
@@ -1451,7 +1460,7 @@
     /* 点了某个工具就把手机抽屉收起来，别挡着内容 */
     $('#list').addEventListener('click', e => {
       const a = e.target.closest ? e.target.closest('.item') : null;
-      if (a && window.innerWidth <= 860) setSide(false);
+      if (a && window.innerWidth <= 860) closeSide();
     });
     /* 点分类标题收起/展开（键名进 localStorage，刷新后还是你收的那个样子） */
     $('#list').addEventListener('click', e => {
@@ -1470,20 +1479,27 @@
         e.preventDefault(); $('#q').focus(); $('#q').select();
       } else if (e.key === 'Escape' && tg === $('#q')) {
         $('#q').value = ''; if (clr) clr.hidden = true; renderList(''); $('#q').blur();
+      } else if (e.key === 'Escape') {
+        const s2 = $('#side');
+        if (s2 && s2.classList.contains('open')) closeSide();
       }
     });
     $('#menuBtn').addEventListener('click', () => setSide(!$('#side').classList.contains('open')));
     /* 手机抽屉自己的关闭按钮（顶栏那条 ☰ 在抽屉外，抽屉盖上后点不到） */
     const closeBtn = $('#sideClose');
-    if (closeBtn) closeBtn.addEventListener('click', () => setSide(false));
-    const scrim = $('#scrim');
-    if (scrim) scrim.addEventListener('click', () => setSide(false));
+    if (closeBtn) closeBtn.addEventListener('click', closeSide);
+    /* 遮罩点击走 document 委托，不绑 #scrim：
+       #scrim 在 index.html 里排在 <script>TT.start()</script> 之后，绑监听那一刻它还不存在，
+       原来那句 scrim.addEventListener 一次都没生效，点遮罩只能靠下面这条兜底把抽屉关掉、
+       遮罩自己留着，整页就点不动了（1224l 修）。委托在 document 上，什么时候出现都能收到。 */
     document.addEventListener('click', e => {
       const side = $('#side');
-      if (window.innerWidth <= 860 && side.classList.contains('open') &&
-          !side.contains(e.target) && e.target.id !== 'menuBtn') {
-        side.classList.remove('open');
-      }
+      if (!side || window.innerWidth > 860) return;
+      if (!side.classList.contains('open')) return;
+      const t = e.target;
+      if (t && t.id === 'scrim') { closeSide(); return; }
+      if (t && t.closest && t.closest('#menuBtn')) return;   /* ☰ 自己负责开合 */
+      if (!side.contains(t)) closeSide();
     });
   }
 

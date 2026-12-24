@@ -872,6 +872,147 @@ async function suiteSmoke(ctx, s) {
   }
 }
 
+
+// ================= 套件 12：遮罩层 =================
+// 两层遮罩都要验：手机抽屉的 #scrim，和所有 .mask 弹窗（历史 / 导入 / 导出 / 二维码表 / PDF）。
+// 1224l 的 bug 是点遮罩只关了抽屉、scrim 的 show 留着 —— 一层 z-index 29 的全屏遮罩把整页
+// （连 ☰）都盖死，只能刷新。因此每条都同时断言「抽屉关」+「遮罩不可见」+「☰ 能再点」。
+async function suiteOverlay(ctx, s) {
+  const send = ctx.send;
+  await ctx.viewport(390, 844, true);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  const click = async (x, y) => {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    await wait(230);
+  };
+  const esc = async () => {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await wait(230);
+  };
+  const at = (sel) => ctx.ev(`(() => {
+    const n = document.querySelector(${JSON.stringify(sel)});
+    if (!n) return null;
+    n.scrollIntoView({ block: 'center' });
+    const r = n.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  const clickSel = async (sel) => { const c = await at(sel); if (!c || c.__err) return false; await click(c.x, c.y); return true; };
+  const clickText = async (txt) => {
+    const c = await ctx.ev(`(() => {
+      const b = [...document.querySelectorAll('button, .btn')].find((x) => x.textContent.trim() === ${JSON.stringify(txt)} && x.offsetParent);
+      if (!b) return null;
+      b.scrollIntoView({ block: 'center' });
+      const r = b.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    if (!c || c.__err) return false;
+    await click(c.x, c.y);
+    return true;
+  };
+  const state = () => ctx.ev(`(() => {
+    const sc = document.querySelector('#scrim');
+    const side = document.querySelector('#side');
+    const masks = [...document.querySelectorAll('.mask')];
+    const mb = document.querySelector('#menuBtn').getBoundingClientRect();
+    const hit = document.elementFromPoint(mb.x + mb.width / 2, mb.y + mb.height / 2);
+    return {
+      sideOpen: side ? side.classList.contains('open') : false,
+      scrimOn: sc ? getComputedStyle(sc).display !== 'none' : false,
+      masks: masks.length,
+      maskVisible: masks.some((m) => getComputedStyle(m).display !== 'none'),
+      menuHittable: !!hit && (hit.id === 'menuBtn' || !!hit.closest('#menuBtn'))
+    };
+  })()`);
+
+  await ctx.goto(`${BASE}?t=${Date.now()}#base64`);
+
+  // ---- 抽屉：#scrim ----
+  const drawer = async (label, closer, after) => {
+    const opened = await clickSel('#menuBtn');
+    if (!opened) { s.bad(label, '没找到 ☰'); return; }
+    const o = await state();
+    if (!(o.sideOpen && o.scrimOn)) { s.bad(label, '抽屉没打开：' + JSON.stringify(o)); return; }
+    await closer();
+    const c = await state();
+    if (c.sideOpen) s.bad(label, '抽屉还开着');
+    else if (c.scrimOn) s.bad(label, '抽屉关了但遮罩还留着，整页点不动');
+    else if (after && !(await after(c))) s.bad(label, '关掉后 ☰ 点不到');
+    else s.ok(label);
+  };
+  await drawer('遮罩 · 点遮罩收起', () => click(368, 500), async (c) => c.menuHittable);
+  await drawer('遮罩 · 点顶栏上方收起', () => click(370, 14), async (c) => c.menuHittable);
+  await drawer('遮罩 · 抽屉 × 收起', () => clickSel('#sideClose'), async (c) => c.menuHittable);
+  await drawer('遮罩 · ESC 收起', () => esc(), async (c) => c.menuHittable);
+  await drawer('遮罩 · 点工具项收起', () => clickSel('#list .item'), null);
+
+  // ---- 弹窗：.mask ----
+  await ctx.ev(`location.hash = '#base64'`);
+  await wait(600);
+  await clickSel('#pane textarea');
+  await send('Input.insertText', { text: 'hello 遮罩' });
+  await wait(500);
+
+  const openHist = async () => { await clickText('历史输入'); await wait(320); };
+  const maskOk = (c) => c.masks >= 1 && c.maskVisible;
+
+  await openHist();
+  let st = await state();
+  if (!maskOk(st)) s.bad('弹窗 · 历史打开', JSON.stringify(st));
+  else {
+    await clickSel('.mask .sheet-x');
+    st = await state();
+    if (st.masks === 0 && !st.maskVisible) s.ok('弹窗 · 历史点 × 关净');
+    else s.bad('弹窗 · 历史点 × 关净', JSON.stringify(st));
+  }
+
+  await openHist();
+  await esc();
+  st = await state();
+  if (st.masks === 0) s.ok('弹窗 · 历史 ESC 关净'); else s.bad('弹窗 · 历史 ESC 关净', JSON.stringify(st));
+
+  await openHist();
+  await click(195, 60);   // 点遮罩空白：1222d 起有意不关
+  st = await state();
+  if (maskOk(st)) s.ok('弹窗 · 点遮罩不误关（设计）'); else s.bad('弹窗 · 点遮罩不误关', JSON.stringify(st));
+  await clickSel('.mask .sheet-x');
+
+  await openHist();
+  if (await clickText('粘贴备份码')) {
+    await wait(320);
+    st = await state();
+    if (st.masks === 1 && st.maskVisible) s.ok('弹窗 · 导入打开（历史已让位）');
+    else s.bad('弹窗 · 导入打开', JSON.stringify(st));
+    await esc();
+    st = await state();
+    if (st.masks === 0) s.ok('弹窗 · 导入 ESC 关净'); else s.bad('弹窗 · 导入 ESC 关净', JSON.stringify(st));
+  } else s.skip('弹窗 · 导入（没有入口）');
+
+  await openHist();
+  if (await clickText('导出本工具')) {
+    await wait(320);
+    st = await state();
+    if (st.masks === 1 && st.maskVisible) s.ok('弹窗 · 导出打开');
+    else s.bad('弹窗 · 导出打开', JSON.stringify(st));
+    await clickSel('.mask .sheet-x');
+    st = await state();
+    if (st.masks === 0) s.ok('弹窗 · 导出点 × 关净'); else s.bad('弹窗 · 导出点 × 关净', JSON.stringify(st));
+    await openHist();
+    if (await clickText('导出本工具')) { await wait(320); await esc(); }
+  } else s.skip('弹窗 · 导出（没有历史可导）');
+
+  // ---- 收尾：遮罩全关干净后，页面还能正常输入 ----
+  st = await state();
+  if (st.masks === 0 && !st.scrimOn && st.menuHittable) {
+    await clickSel('#pane textarea');
+    await send('Input.insertText', { text: 'Z' });
+    const v = await ctx.ev(`document.querySelector('#pane textarea').value`);
+    if (typeof v === 'string' && v.endsWith('Z')) s.ok('遮罩 · 全部关闭后页面可操作');
+    else s.bad('遮罩 · 全部关闭后页面可操作', '打不进字：' + String(v).slice(-10));
+  } else s.bad('遮罩 · 全部关闭后页面可操作', JSON.stringify(st));
+}
+
 // ---------------- 主流程 ----------------
 const SUITES = [
   ['func', '功能断言', suiteFunc],
@@ -884,6 +1025,7 @@ const SUITES = [
   ['files', '文件端到端', suiteFiles],
   ['shp', 'DXF→SHP 导出', suiteShp],
   ['crypto', '可逆性', suiteCrypto],
+  ['overlay', '遮罩层', suiteOverlay],
   ['smoke', '全工具烟测', suiteSmoke],
 ];
 
