@@ -1228,7 +1228,12 @@
             const f = tmForward(g2.lat, g2.lon, eD, L0, 1);
             let yy = f.y, zone = 0;
             if (zoneOut.sel.value === '1') {
-              zone = zoneOf(g2.lon, bandSel.sel.value === '6' ? '6' : '3');
+              /* 带号必须和真正用来投影的中央子午线对应，所以先由 L0 反推；
+                 反推不出（自定义了非整带的子午线）才退回按点经度取带。
+                 早先直接按点经度取带，填带号 38（CM 114）却输入 116.4° 的点时，
+                 会写出 39 带前缀 + 114° 投影 —— 号和投影对不上，GIS 里偏一整带。 */
+              const bandNow = bandSel.sel.value === '6' ? '6' : '3';
+              zone = zoneNoOfCm(L0, bandNow) || zoneOf(g2.lon, bandNow);
               yy = zone * 1e6 + yy;
             }
             text = xyOrderSel.sel.value === 'en'
@@ -1686,6 +1691,9 @@
 
     /* 导出 Shapefile（点图层，打包成 zip） */
     function exportSHP(b) {
+      /* 先按当前设置重算一遍：改了「输出 Y 是否带带号」却没重新点「批量转换」时，
+         lastPts 还是上一次的 6 位值，导出就成了「屏幕上带号、文件里不带」。 */
+      try { run(); } catch (e) {}
       if (!lastPts.length) { TT.flash(b, '先转出点再导出'); return; }
       const kind = expTypeSel.sel.value;
       let built;
