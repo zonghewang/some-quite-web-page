@@ -45,6 +45,16 @@ latest_fail_id() {
 cmd="${1:-list}"
 shift || true
 
+# help 不需要 GH 认证，先处理掉，别让没登录的人连用法都看不到
+case "$cmd" in
+  -h|--help|help)
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+  list|status|ls|run|watch|log|open) ;;
+  *) die "不认识的命令：$cmd（试试 help）" ;;
+esac
+
 need_gh
 
 case "$cmd" in
@@ -88,11 +98,4 @@ case "$cmd" in
     gh run list --repo "$REPO" --workflow "$WF" --limit 1 --json url --jq '.[0].url' | xargs -r "${BROWSER:-xdg-open}"
     ;;
 
-  -h|--help|help)
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
-    ;;
-
-  *)
-    die "不认识的命令：$cmd（试试 help）"
-    ;;
 esac
