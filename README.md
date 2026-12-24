@@ -126,6 +126,24 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 
 精确断言（`func`）覆盖 71 个有确定期望值的工具；剩下 27 个（图片、二维码、PDF 这类拿不到单值期望的）由 `smoke` 兜底，保证 98 个工具每个至少有一条断言。
 
+### push 后自动跑（GitHub Actions）
+
+`.github/workflows/tools-selftest.yml`：只要这次推送动到 `tools/**`，Actions 就起一个 ubuntu runner 跑全量。
+
+- 自己起 headless Chrome 带 `--remote-debugging-port=9222`（脚本连的是 CDP，不是测试框架）
+- 装 `fonts-noto-cjk`：runner 默认没中文字体，缺了 `center` / `overflow` 会成片误报
+- `TZ=Asia/Shanghai` + 脚本内用 CDP `Emulation.setTimezoneOverride` 钉死时区：`timestamp` 用例断言的是「本地时间」，UTC runner 上会差一天
+- `set -o pipefail`：不加的话 `tee` 会把退出码吃掉，CI 永远绿
+- 日志留 artifact（14 天），失败也有
+
+本地看/触发用 `tools/gh-selftest.sh`：
+
+```bash
+./tools/gh-selftest.sh          # 最近 5 次运行
+./tools/gh-selftest.sh run      # 手动触发并实时等结果
+./tools/gh-selftest.sh log fail # 拉最近一次失败的日志
+```
+
 `shp` 这个套件值得单说：屏幕上显示 8 位东坐标、文件里写成 6 位，肉眼完全看不出来，`.prj` 里声明的假东也可能跟数据对不上，进了 ArcGIS 才发现偏一整带。所以它不读屏幕，走真实下载 → 解 zip → 读 SHP 二进制头（shapeType + bbox）→ 读 prj 的 `False_Easting` 与 `Central_Meridian`，三方对不上就报错。
 
 两个设计上的取舍，改脚本时别绕回去：
