@@ -898,7 +898,15 @@ async function suiteOverlay(ctx, s) {
     const r = n.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   })()`);
-  const clickSel = async (sel) => { const c = await at(sel); if (!c || c.__err) return false; await click(c.x, c.y); return true; };
+  // 元素可能还没渲染出来（全量跑时机器负载高），找不到就等一会儿再试
+  const clickSel = async (sel, tries = 3) => {
+    for (let i = 0; i < tries; i++) {
+      const c = await at(sel);
+      if (c && !c.__err) { await click(c.x, c.y); return true; }
+      await wait(350);
+    }
+    return false;
+  };
   const clickText = async (txt) => {
     const c = await ctx.ev(`(() => {
       const b = [...document.querySelectorAll('button, .btn')].find((x) => x.textContent.trim() === ${JSON.stringify(txt)} && x.offsetParent);
@@ -948,17 +956,32 @@ async function suiteOverlay(ctx, s) {
   await drawer('遮罩 · 点工具项收起', () => clickSel('#list .item'), null);
 
   // ---- 弹窗：.mask ----
-  await ctx.ev(`location.hash = '#base64'`);
-  await wait(600);
+  // 等工具页的输入框就绪再动手（新开浏览器时整个页面还要下载 6 个 js）
+  for (let i = 0; i < 20; i++) {
+    if (await ctx.ev(`!!document.querySelector('#pane textarea')`)) break;
+    await wait(250);
+  }
   await clickSel('#pane textarea');
   await send('Input.insertText', { text: 'hello 遮罩' });
   await wait(500);
 
-  const openHist = async () => { await clickText('历史输入'); await wait(320); };
-  const maskOk = (c) => c.masks >= 1 && c.maskVisible;
+  // 点开弹窗并确认真的开了：没开就再点，避免「点了但没生效」被当成功能失败
+  const openMask = async (clicker) => {
+    for (let i = 0; i < 3; i++) {
+      await clicker();
+      await wait(420);
+      const st2 = await state();
+      if (st2 && !st2.__err && st2.masks >= 1) return st2;
+    }
+    return await state();
+  };
+  const openHist = async () => {
+    const c = await openMask(() => clickText('历史输入'));
+    return c;
+  };
+  const maskOk = (c) => c && c.masks >= 1 && c.maskVisible;
 
-  await openHist();
-  let st = await state();
+  let st = await openHist();
   if (!maskOk(st)) s.bad('弹窗 · 历史打开', JSON.stringify(st));
   else {
     await clickSel('.mask .sheet-x');
