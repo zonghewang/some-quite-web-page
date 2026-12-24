@@ -436,7 +436,10 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 
 /* ---------- 窄屏 ---------- */
 @media (max-width: 860px) {
-  .shell { flex-direction: column; padding: 14px 12px 60px; }
+  /* column 方向也要 stretch：桌面那条 align-items:flex-start 在竖排里会让 main 按内容宽度撑开，
+     宽内容（比如坐标系互转的度分秒表）就把页面顶出 11px 横向滚动 */
+  .shell { flex-direction: column; align-items: stretch; padding: 14px 12px 60px; }
+  .main { width: 100%; max-width: 100%; }
   .side {
     position: fixed; inset: 56px auto 0 0; width: 84%; max-width: 320px; z-index: 30;
     transform: translateX(-102%); transition: transform .22s ease; border-radius: 0 14px 14px 0;
@@ -553,7 +556,7 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 </div>
 
 <footer class="foot">
-  工具箱 · 98 个工具 · 版本 1224e · 全部在本地浏览器里跑，不上传任何内容 · <span title="当前这个文件就是离线版，收藏或存到手机里即可">当前就是离线版，存好这个文件</span> · <a href="#diag" style="border-bottom:1px solid currentColor">还原自检</a>
+  工具箱 · 98 个工具 · 版本 1224f · 全部在本地浏览器里跑，不上传任何内容 · <span title="当前这个文件就是离线版，收藏或存到手机里即可">当前就是离线版，存好这个文件</span> · <a href="#diag" style="border-bottom:1px solid currentColor">还原自检</a>
 </footer>
 
 <!-- jsQR 内联（离线版全量，在线版按需加载） -->
@@ -14214,7 +14217,7 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
       const prm = params();
       const lines = inp.ta.value.split(/\r?\n/);
       const res = [];
-      let ok = 0, bad = 0;
+      let ok = 0, bad = 0, northTooBig = 0;
       const pts = [];
       let usedCM = null, usedZone = 0, planeOut = false;
       lines.forEach((line, idx) => {
@@ -14228,6 +14231,9 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
             if (!eS) throw new Error('火星 / 百度坐标请用经纬度输入（它们没有自己的投影）');
             let x = rec.nums[0], y = rec.nums[1];
             if (xyOrderSel.sel.value === 'en') { const t = x; x = y; y = t; }  /* 统一成 x=北 y=东 */
+            /* 北坐标超过 800 万米基本不可能（赤道到极地也才 1000 万），多半是把 8 位东坐标填进了 X。
+               以前会照算，算出一个 -5° 这种纬度，看着像工具坏了。 */
+            if (Math.abs(x) > 8e6) northTooBig++;
             let zone = null;
             if (Math.abs(y) > 1e6) {
               zone = Math.floor(Math.abs(y) / 1e6);
@@ -14311,6 +14317,9 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
       lastPts = pts; lastPlane = planeOut; lastCM = usedCM || parseFloat(cmIn.input.value) || 117; lastZone = usedZone;
       info.textContent = '';
       info.append(note('共 ' + (ok + bad) + ' 行：成功 ' + ok + '，失败 ' + bad + '。'
+        + (northTooBig
+          ? '<br>有 ' + northTooBig + ' 行的<b>北坐标超过 800 万米</b>，八成是 8 位东坐标填进了 X（北）。中国范围内北坐标最大约 590 万米：把「平面坐标顺序」切到 X=东、Y=北，或者手动把两个数对调。'
+          : '')
         + (prm.mode === 'none' && srcSel.sel.value !== dstSel.sel.value
           ? '<br>当前<b>没做基准转换</b>：只按各自椭球换投影/经纬度，54、80 的点位不会真正搬到 84/2000 上（差几十到一百多米）。要真实互转，请填当地的七参数。'
           : '')));
@@ -20475,25 +20484,33 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     });
 
     const back = area('或者：贴 Base64 / data URL 还原文件', 'data:image/png;base64,...', 5);
+    const backInfo = el('div', 'note');
     const backBtn = btn('还原并下载', () => {
+      backInfo.textContent = '';
+      const t = back.ta.value.trim();
+      if (!t) { flash(backBtn, '先贴 Base64'); backInfo.textContent = '把 Base64 或 data URL 贴到上面的框里，再点这个按钮。'; return; }
       try {
-        const t = back.ta.value.trim();
         const m = t.match(/^data:([^;]+);base64,(.*)$/s);
         const mime = m ? m[1] : 'application/octet-stream';
         const b64 = m ? m[2] : t.replace(/\s/g, '');
         const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const blob = new Blob([bytes], { type: mime });
+        /* octet-stream 不能直接当扩展名，退回 .bin；体积小于 1 KB 时按字节显示，别写成 0.0 KB */
+        const ext = mime === 'application/octet-stream' ? 'bin' : (mime.split('/')[1] || 'bin').replace(/[^a-z0-9.+-]/gi, '') || 'bin';
+        const nm = 'restored.' + ext;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'restored.' + (mime.split('/')[1] || 'bin');
+        a.download = nm;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        /* 下载不占页面，不提示的话点完像没反应；把文件名和体积写出来，被浏览器拦了也知道本该下什么 */
+        backInfo.textContent = '已生成 ' + nm + '（' + (bytes.length < 1024 ? bytes.length + ' B' : (bytes.length / 1024).toFixed(1) + ' KB') + '）。没看到文件就去浏览器的下载列表里找，或被拦截时允许本页下载。';
       } catch (e) {
-        alert('还原失败：' + e.message);
+        backInfo.textContent = '还原失败：' + e.message + '（标准 Base64 只含 A–Z a–z 0–9 + / =，带换行会自动忽略）';
       }
     }, 'primary');
 
-    root.append(el('label', 'lab', '选一个文件'), inp, info, btns(), actions, out, back, btns(backBtn),
+    root.append(el('label', 'lab', '选一个文件'), inp, info, btns(), actions, out, back, btns(backBtn), backInfo,
       note('文件不会上传，全部在本地浏览器里转。'));
   }
 
@@ -23404,8 +23421,11 @@ var qrcode = function() {
         const s = line.trim();
         if (!s || s[0] === '#') return;
         const t = s.split(/[,\s\t]+/).filter(Boolean);
-        const nm = t.length >= 4 ? t[0] : '';
-        const v = (t.length >= 4 ? t.slice(1) : t).map(Number);
+        /* 点名是可选的（提示就写「点名,经度,纬度[,标高]」）：判首列是不是数，是数就当经度。
+           以前用 t.length >= 4 判断，3 列「点名,经度,纬度」会把点名当经度、整行 Number 成 NaN 丢掉，预览空白还不说为什么。 */
+        const headIsName = t.length > 1 && !isFinite(Number(t[0]));
+        const nm = headIsName ? t[0] : '';
+        const v = (headIsName ? t.slice(1) : t).map(Number);
         if (v.length < 2 || !isFinite(v[0]) || !isFinite(v[1])) return;
         pts.push({ name: nm || nameIn.input.value || 'P' + (pts.length + 1), lon: v[0], lat: v[1], alt: isFinite(v[2]) ? v[2] : 0 });
       });
@@ -23712,7 +23732,8 @@ var qrcode = function() {
           const rowBtns = el('div', 'btns');
           const nm = 'qr-' + String(i + 1).padStart(2, '0') + '.png';
           rowBtns.append(btn('下载 PNG', () => cv.toBlob(b => saveBlob(nm, b, 'image/png')), 'ghost'));
-          rowBtns.append(btn('复制内容', () => TT.copyText(line).then(ok2 => { if (!ok2) alert('复制失败'); }), 'ghost'));
+          const cpBtn = btn('复制内容', () => TT.copyText(line).then(ok2 => flash(cpBtn, ok2 ? '已复制' : '复制失败（手动选中文本复制）')), 'ghost');
+          rowBtns.append(cpBtn);
           item.append(rowBtns);
           ok++;
         } catch (e) {
@@ -26568,6 +26589,17 @@ var qrcode = function() {
       state.shp = state.dbf = null; state.prj = '';
       const files = list || [];
       if (!files.length) { paint(); return; }
+      /* 选的是压缩包时给句明话：这里不解压，不然只是静静显示「选一个 .shp」看着像坏了 */
+      const zip = files.filter(f => /\.zip$/i.test(f.name));
+      if (zip.length) {
+        state.name = '';
+        out.append(note('选的是压缩包（' + zip.map(f => f.name).join('、') + '）。这个工具不解压：先解开，再把里面的 .shp 和同名 .dbf 一起选上（也可以直接拖进来）。'));
+        return;
+      }
+      if (!files.some(f => /\.(shp|dbf|prj|shx|cpg)$/i.test(f.name))) {
+        out.append(note('这些文件都不是 shapefile：要 .shp（几何）和同名 .dbf（属性）。'));
+        return;
+      }
       state.name = files.map(f => f.name).join(' + ');
       try {
         for (const f of files) {

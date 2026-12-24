@@ -1166,7 +1166,7 @@
       const prm = params();
       const lines = inp.ta.value.split(/\r?\n/);
       const res = [];
-      let ok = 0, bad = 0;
+      let ok = 0, bad = 0, northTooBig = 0;
       const pts = [];
       let usedCM = null, usedZone = 0, planeOut = false;
       lines.forEach((line, idx) => {
@@ -1180,6 +1180,9 @@
             if (!eS) throw new Error('火星 / 百度坐标请用经纬度输入（它们没有自己的投影）');
             let x = rec.nums[0], y = rec.nums[1];
             if (xyOrderSel.sel.value === 'en') { const t = x; x = y; y = t; }  /* 统一成 x=北 y=东 */
+            /* 北坐标超过 800 万米基本不可能（赤道到极地也才 1000 万），多半是把 8 位东坐标填进了 X。
+               以前会照算，算出一个 -5° 这种纬度，看着像工具坏了。 */
+            if (Math.abs(x) > 8e6) northTooBig++;
             let zone = null;
             if (Math.abs(y) > 1e6) {
               zone = Math.floor(Math.abs(y) / 1e6);
@@ -1263,6 +1266,9 @@
       lastPts = pts; lastPlane = planeOut; lastCM = usedCM || parseFloat(cmIn.input.value) || 117; lastZone = usedZone;
       info.textContent = '';
       info.append(note('共 ' + (ok + bad) + ' 行：成功 ' + ok + '，失败 ' + bad + '。'
+        + (northTooBig
+          ? '<br>有 ' + northTooBig + ' 行的<b>北坐标超过 800 万米</b>，八成是 8 位东坐标填进了 X（北）。中国范围内北坐标最大约 590 万米：把「平面坐标顺序」切到 X=东、Y=北，或者手动把两个数对调。'
+          : '')
         + (prm.mode === 'none' && srcSel.sel.value !== dstSel.sel.value
           ? '<br>当前<b>没做基准转换</b>：只按各自椭球换投影/经纬度，54、80 的点位不会真正搬到 84/2000 上（差几十到一百多米）。要真实互转，请填当地的七参数。'
           : '')));

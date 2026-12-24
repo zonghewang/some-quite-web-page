@@ -2828,8 +2828,11 @@ var qrcode = function() {
         const s = line.trim();
         if (!s || s[0] === '#') return;
         const t = s.split(/[,\s\t]+/).filter(Boolean);
-        const nm = t.length >= 4 ? t[0] : '';
-        const v = (t.length >= 4 ? t.slice(1) : t).map(Number);
+        /* 点名是可选的（提示就写「点名,经度,纬度[,标高]」）：判首列是不是数，是数就当经度。
+           以前用 t.length >= 4 判断，3 列「点名,经度,纬度」会把点名当经度、整行 Number 成 NaN 丢掉，预览空白还不说为什么。 */
+        const headIsName = t.length > 1 && !isFinite(Number(t[0]));
+        const nm = headIsName ? t[0] : '';
+        const v = (headIsName ? t.slice(1) : t).map(Number);
         if (v.length < 2 || !isFinite(v[0]) || !isFinite(v[1])) return;
         pts.push({ name: nm || nameIn.input.value || 'P' + (pts.length + 1), lon: v[0], lat: v[1], alt: isFinite(v[2]) ? v[2] : 0 });
       });
@@ -3136,7 +3139,8 @@ var qrcode = function() {
           const rowBtns = el('div', 'btns');
           const nm = 'qr-' + String(i + 1).padStart(2, '0') + '.png';
           rowBtns.append(btn('下载 PNG', () => cv.toBlob(b => saveBlob(nm, b, 'image/png')), 'ghost'));
-          rowBtns.append(btn('复制内容', () => TT.copyText(line).then(ok2 => { if (!ok2) alert('复制失败'); }), 'ghost'));
+          const cpBtn = btn('复制内容', () => TT.copyText(line).then(ok2 => flash(cpBtn, ok2 ? '已复制' : '复制失败（手动选中文本复制）')), 'ghost');
+          rowBtns.append(cpBtn);
           item.append(rowBtns);
           ok++;
         } catch (e) {
@@ -5992,6 +5996,17 @@ var qrcode = function() {
       state.shp = state.dbf = null; state.prj = '';
       const files = list || [];
       if (!files.length) { paint(); return; }
+      /* 选的是压缩包时给句明话：这里不解压，不然只是静静显示「选一个 .shp」看着像坏了 */
+      const zip = files.filter(f => /\.zip$/i.test(f.name));
+      if (zip.length) {
+        state.name = '';
+        out.append(note('选的是压缩包（' + zip.map(f => f.name).join('、') + '）。这个工具不解压：先解开，再把里面的 .shp 和同名 .dbf 一起选上（也可以直接拖进来）。'));
+        return;
+      }
+      if (!files.some(f => /\.(shp|dbf|prj|shx|cpg)$/i.test(f.name))) {
+        out.append(note('这些文件都不是 shapefile：要 .shp（几何）和同名 .dbf（属性）。'));
+        return;
+      }
       state.name = files.map(f => f.name).join(' + ');
       try {
         for (const f of files) {

@@ -505,25 +505,33 @@
     });
 
     const back = area('或者：贴 Base64 / data URL 还原文件', 'data:image/png;base64,...', 5);
+    const backInfo = el('div', 'note');
     const backBtn = btn('还原并下载', () => {
+      backInfo.textContent = '';
+      const t = back.ta.value.trim();
+      if (!t) { flash(backBtn, '先贴 Base64'); backInfo.textContent = '把 Base64 或 data URL 贴到上面的框里，再点这个按钮。'; return; }
       try {
-        const t = back.ta.value.trim();
         const m = t.match(/^data:([^;]+);base64,(.*)$/s);
         const mime = m ? m[1] : 'application/octet-stream';
         const b64 = m ? m[2] : t.replace(/\s/g, '');
         const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const blob = new Blob([bytes], { type: mime });
+        /* octet-stream 不能直接当扩展名，退回 .bin；体积小于 1 KB 时按字节显示，别写成 0.0 KB */
+        const ext = mime === 'application/octet-stream' ? 'bin' : (mime.split('/')[1] || 'bin').replace(/[^a-z0-9.+-]/gi, '') || 'bin';
+        const nm = 'restored.' + ext;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'restored.' + (mime.split('/')[1] || 'bin');
+        a.download = nm;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        /* 下载不占页面，不提示的话点完像没反应；把文件名和体积写出来，被浏览器拦了也知道本该下什么 */
+        backInfo.textContent = '已生成 ' + nm + '（' + (bytes.length < 1024 ? bytes.length + ' B' : (bytes.length / 1024).toFixed(1) + ' KB') + '）。没看到文件就去浏览器的下载列表里找，或被拦截时允许本页下载。';
       } catch (e) {
-        alert('还原失败：' + e.message);
+        backInfo.textContent = '还原失败：' + e.message + '（标准 Base64 只含 A–Z a–z 0–9 + / =，带换行会自动忽略）';
       }
     }, 'primary');
 
-    root.append(el('label', 'lab', '选一个文件'), inp, info, btns(), actions, out, back, btns(backBtn),
+    root.append(el('label', 'lab', '选一个文件'), inp, info, btns(), actions, out, back, btns(backBtn), backInfo,
       note('文件不会上传，全部在本地浏览器里转。'));
   }
 
