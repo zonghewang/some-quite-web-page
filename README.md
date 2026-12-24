@@ -119,8 +119,11 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 | `files` | 图片压缩、二维码、DXF 解析 | 素材在页面内现造（canvas 出 PNG、手写 DXF），走真实端到端 |
 | `shp` | DXF → SHP 导出，带带号 / 不带带号各一轮 | 解开导出的 zip，读 `.shp` 文件头的 bbox 和 `.prj` 的 `False_Easting`，两边必须自洽 |
 | `crypto` | 坐标脱敏可逆、AES 往返、Base64 还原文件 | 脱敏后看不出原值、还原后一字不差；AES 解回来等于原文 |
+| `smoke` | 98 个工具逐个打开 | 渲染出内容、不抛异常、界面不漏 `NaN`/`undefined`/`[object Object]` |
 
 用例数据和执行逻辑是分开的两个文件：改断言只动 `tools/selftest-cases.mjs`，加新套件才动 `tools/selftest.mjs`。
+
+精确断言（`func`）覆盖 71 个有确定期望值的工具；剩下 27 个（图片、二维码、PDF 这类拿不到单值期望的）由 `smoke` 兜底，保证 98 个工具每个至少有一条断言。
 
 `shp` 这个套件值得单说：屏幕上显示 8 位东坐标、文件里写成 6 位，肉眼完全看不出来，`.prj` 里声明的假东也可能跟数据对不上，进了 ArcGIS 才发现偏一整带。所以它不读屏幕，走真实下载 → 解 zip → 读 SHP 二进制头（shapeType + bbox）→ 读 prj 的 `False_Easting` 与 `Central_Meridian`，三方对不上就报错。
 

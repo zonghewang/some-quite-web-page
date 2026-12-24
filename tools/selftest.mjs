@@ -839,6 +839,39 @@ async function suiteCrypto(ctx, s) {
   }
 }
 
+
+// ================= 套件 11：全工具烟测 =================
+// 精确断言只覆盖了 71 个工具（有确定期望值的那些）。图片、二维码、PDF 这类拿不到
+// 单值期望的，用这条兜底：每个工具打开都要渲染出内容、不抛异常、不把 NaN/undefined 漏到界面上。
+async function suiteSmoke(ctx, s) {
+  await ctx.viewport(1440, 900, false);
+  await ctx.goto(`${BASE}?t=${Date.now()}#base`);
+  const ids = await ctx.ev(`TT.tools().map((t) => t.id)`);
+  for (const tid of ids) {
+    ctx.state.consoleErrors = [];
+    const r = await ctx.ev(`(async () => {
+      location.hash = '#' + ${JSON.stringify(tid)};
+      await new Promise((r) => setTimeout(r, 380));
+      const pane = document.querySelector('#pane');
+      if (!pane) return { err: 'pane 没渲染' };
+      const txt = pane.innerText;
+      return {
+        len: txt.length,
+        title: (pane.querySelector('h2') || {}).textContent || '',
+        dirty: (txt.match(/NaN|undefined|\\[object Object\\]/) || [])[0] || '',
+        blank: pane.querySelectorAll('input,textarea,select,button,canvas,table,img').length,
+      };
+    })()`);
+    const label = `烟测 ${tid}`;
+    if (!r || r.err || r.__err) s.bad(label, JSON.stringify(r && (r.err || r.__err)));
+    else if (r.len < 40) s.bad(label, `内容太少（${r.len} 字符），大概没渲染`);
+    else if (!r.blank) s.bad(label, '一个控件都没有');
+    else if (r.dirty) s.bad(label, `界面出现 ${r.dirty}`);
+    else if (ctx.state.consoleErrors.length) s.bad(label, '运行时异常 ' + ctx.state.consoleErrors[0]);
+    else s.ok(label);
+  }
+}
+
 // ---------------- 主流程 ----------------
 const SUITES = [
   ['func', '功能断言', suiteFunc],
@@ -851,6 +884,7 @@ const SUITES = [
   ['files', '文件端到端', suiteFiles],
   ['shp', 'DXF→SHP 导出', suiteShp],
   ['crypto', '可逆性', suiteCrypto],
+  ['smoke', '全工具烟测', suiteSmoke],
 ];
 
 const pick = ONLY ? SUITES.filter(([k]) => ONLY.includes(k)) : SUITES;
