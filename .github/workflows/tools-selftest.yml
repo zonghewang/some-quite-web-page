@@ -1,0 +1,73 @@
+name: tools 自检
+
+# 每次动到 tools/ 就自动跑一遍（12 个套件、约 1000 条断言）。
+# 本地跑法一样：node tools/selftest.mjs
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'tools/**'
+      - '.github/workflows/tools-selftest.yml'
+  pull_request:
+    paths:
+      - 'tools/**'
+  workflow_dispatch:        # 也可以在 Actions 页 / gh workflow run 手动点
+
+# 同一个分支连着推两次，取消前一次（省 runner 分钟）
+concurrency:
+  group: tools-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # runner 默认没有中文字体，缺了之后字体回退会改字形宽度，
+      # center 套件（按钮文字居中）和 overflow 套件会成片误报。
+      - name: 装中文字体
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk fonts-noto-color-emoji
+
+      # 自检脚本连的是 CDP，不是无头测试框架，所以这里自己起一个带调试端口的 Chrome。
+      # --no-sandbox 是必须的：runner 里以 root 跑。
+      - name: 启动 headless Chrome（CDP 9222）
+        run: |
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          if [ -z "$CHROME" ]; then echo "runner 上没有 chrome"; exit 1; fi
+          "$CHROME" --version
+          "$CHROME" --headless=new --remote-debugging-port=9222 \
+            --no-sandbox --disable-gpu --disable-dev-shm-usage \
+            --user-data-dir=/tmp/cdp-profile about:blank >/tmp/chrome.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf --max-time 2 http://127.0.0.1:9222/json/version >/dev/null; then
+              echo "CDP 已就绪"; exit 0
+            fi
+            sleep 1
+          done
+          echo "CDP 60 秒内没起来"; cat /tmp/chrome.log; exit 1
+
+      - name: 环境信息
+        run: |
+          node -v
+          python3 -V
+          nproc
+          free -m | head -2
+
+      # 静态服务器由脚本自己拉（python3），这里不用另起。
+      # set -o pipefail：不加的话 tee 会把非 0 退出码吃掉，CI 就永远是绿的。
+      - name: 跑自检
+        run: |
+          set -o pipefail
+          node tools/selftest.mjs 2>&1 | tee /tmp/selftest.log
+
+      - name: 留存日志（失败也要）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-log-${{ github.run_number }}
+          path: /tmp/selftest.log
+          retention-days: 14
