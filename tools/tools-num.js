@@ -946,11 +946,16 @@
 
   const PRJ_SHORT = { wgs84: 'WGS1984', cgcs2000: 'CGCS2000', xian80: 'Xian1980', bj54: 'Beijing1954', gcj02: 'GCJ02', bd09: 'BD09' };
 
-  function wktOf(key, isPlane, cm) {
+  function wktOf(key, isPlane, cm, zone) {
     const g = WKT_GEOG[key] || WKT_GEOG.wgs84;
     if (!isPlane) return g;
-    const nm = (PRJ_SHORT[key] || 'PRJ') + '_GK_CM_' + cm + 'E';
-    return 'PROJCS["' + nm + '",' + g + ',PROJECTION["Gauss_Kruger"],PARAMETER["False_Easting",500000.0],'
+    /* zone > 0：东坐标带 8 位带号前缀（如 3939712345.6）。这时假东必须写成
+       带号×10⁶ + 500000（EPSG 里「… / 3-degree Gauss-Kruger zone 39」就是这么定义的），
+       否则 .prj 声明的还是 500000，GIS 会把 3900 多万的 X 当成离谱值。 */
+    const pref = isFinite(zone) && zone > 0;
+    const fe = pref ? 500000 + zone * 1e6 : 500000;
+    const nm = (PRJ_SHORT[key] || 'PRJ') + (pref ? '_GK_Zone_' + zone : '_GK_CM_' + cm + 'E');
+    return 'PROJCS["' + nm + '",' + g + ',PROJECTION["Gauss_Kruger"],PARAMETER["False_Easting",' + fe + '.0],'
       + 'PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",' + cm + '],'
       + 'PARAMETER["Scale_Factor",1.0],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
   }
@@ -1019,7 +1024,7 @@
     ], 'point');
     const fileCSV = el('input'); fileCSV.type = 'file'; fileCSV.accept = '.csv,.txt,text/csv'; fileCSV.style.display = 'none';
     const fileSHP = el('input'); fileSHP.type = 'file'; fileSHP.accept = '.shp,.zip,.dbf'; fileSHP.style.display = 'none';
-    let lastPts = [], lastPlane = false, lastCM = 117;
+    let lastPts = [], lastPlane = false, lastCM = 117, lastZone = 0;
     const dstKey = () => dstSel.sel.value;
     const srcKeyOf = () => srcSel.sel.value;
 
@@ -1070,7 +1075,7 @@
       const res = [];
       let ok = 0, bad = 0;
       const pts = [];
-      let usedCM = null, planeOut = false;
+      let usedCM = null, usedZone = 0, planeOut = false;
       lines.forEach((line, idx) => {
         if (!line.trim()) return;
         try {
@@ -1128,14 +1133,20 @@
             if (!eD) throw new Error('火星 / 百度坐标只能输出经纬度（没有自己的投影带）');
             const L0 = cmFor(null, g2.lon);
             const f = tmForward(g2.lat, g2.lon, eD, L0, 1);
-            let yy = f.y;
-            if (zoneOut.sel.value === '1') yy = zoneOf(g2.lon, bandSel.sel.value === '6' ? '6' : '3') * 1e6 + yy;
+            let yy = f.y, zone = 0;
+            if (zoneOut.sel.value === '1') {
+              zone = zoneOf(g2.lon, bandSel.sel.value === '6' ? '6' : '3');
+              yy = zone * 1e6 + yy;
+            }
             text = xyOrderSel.sel.value === 'en'
               ? yy.toFixed(3) + '\t' + f.x.toFixed(3)
               : f.x.toFixed(3) + '\t' + yy.toFixed(3);
             usedCM = L0;
             planeOut = true;
-            pts.push({ name: rec.name, x: f.y, y: f.x });
+            /* 导出的点、CSV、SHP 一律用屏幕上显示的那份值（含带号前缀），
+               否则「输出带上带号」只在结果框里成立，文件里又变回 6 位。 */
+            pts.push({ name: rec.name, x: yy, y: f.x });
+            if (zone) usedZone = zone;
           } else if (outKind.sel.value === 'dms') {
             text = toDMS(g2.lon) + 'E\t' + toDMS(g2.lat) + 'N';
             pts.push({ name: rec.name, x: g2.lon, y: g2.lat });
@@ -1151,7 +1162,7 @@
         }
       });
       out.ta.value = res.join('\n');
-      lastPts = pts; lastPlane = planeOut; lastCM = usedCM || parseFloat(cmIn.input.value) || 117;
+      lastPts = pts; lastPlane = planeOut; lastCM = usedCM || parseFloat(cmIn.input.value) || 117; lastZone = usedZone;
       info.textContent = '';
       info.append(note('共 ' + (ok + bad) + ' 行：成功 ' + ok + '，失败 ' + bad + '。'
         + (prm.mode === 'none' && srcSel.sel.value !== dstSel.sel.value
@@ -1565,7 +1576,9 @@
     /* 导出 CSV：带一行坐标系说明，方便下次导回来 */
     function exportCSV() {
       if (!lastPts.length) { info.append(note('还没有转换结果，先点「批量转换」。')); return; }
-      const head = ['# 坐标系：' + SYS[dstKey()].label + (lastPlane ? '（高斯投影，中央子午线 ' + lastCM + '°，k=1）' : '（经纬度）') + ' —— 这是转换后的结果',
+      const head = ['# 坐标系：' + SYS[dstKey()].label + (lastPlane
+          ? '（高斯投影，中央子午线 ' + lastCM + '°，k=1' + (lastZone ? '，东坐标带 ' + lastZone + ' 带号前缀' : '') + '）'
+          : '（经纬度）') + ' —— 这是转换后的结果',
         '# 顺序：' + (lastPlane ? (xyOrderSel.sel.value === 'en' ? 'X=东,Y=北' : 'X=北,Y=东') : '经度,纬度'),
         '点名,X,Y'];
       const body = lastPts.map(p => {
@@ -1586,7 +1599,7 @@
       try { built = buildShape(lastPts, kind); } catch (e) { TT.flash(b, e.message || '导出失败'); return; }
       const { shp, shx, dbf } = built;
       const nm = kind === 'point' ? 'points' : kind === 'line' ? 'line' : 'polygon';
-      const prj = new TextEncoder().encode(wktOf(dstKey(), lastPlane, lastCM));
+      const prj = new TextEncoder().encode(wktOf(dstKey(), lastPlane, lastCM, lastPlane ? lastZone : 0));
       const blob = zipStore([
         { name: nm + '.shp', data: shp }, { name: nm + '.shx', data: shx },
         { name: nm + '.dbf', data: dbf }, { name: nm + '.prj', data: prj }
@@ -1669,7 +1682,8 @@
       btns(btn('批量转换', run, 'primary'),
         btn('导入 CSV', () => fileCSV.click(), 'ghost'),
         btn('导入 SHP', () => fileSHP.click(), 'ghost'),
-        btn('填示例', fillSample, 'ghost'),
+        /* 1222x：全站「示例」按钮按要求删掉，这里漏了一个（坐标串那边还有一个） */
+        /* btn('填示例', fillSample, 'ghost'), */
         copyBtn(() => out.ta.value),
         btn('导出 CSV', exportCSV, 'ghost'),
         btn('导出 SHP', function () { exportSHP(this); }, 'ghost')),
@@ -1948,7 +1962,7 @@
       out.ta.value = '';
       last = null;
       const text = inp.ta.value.trim();
-      if (!text) { info.append(note('粘一段坐标串进来试试，点「填示例」可以看格式。')); return; }
+      if (!text) { info.append(note('粘一段坐标串进来试试。格式：区域个数, 拐点个数, 点标识, X, Y, …, 起标高, 止标高, 矿体标识, 面积符号')); return; }
       let parsed;
       try { parsed = parseCoordStr(text, nameSel.sel.value); } catch (e) { info.append(note('解析失败：' + (e && e.message ? e.message : e))); return; }
       const regions = parsed.regions;
@@ -2288,7 +2302,7 @@
       row(datumSel, pf.dx, pf.dy, pf.dz),
       row(pf.rx, pf.ry, pf.rz, pf.k),
       row(inp),
-      btns(btn('解析并转换', run, 'primary'), btn('填示例', fillSample, 'ghost'),
+      btns(btn('解析并转换', run, 'primary'), /* 1222x 删示例：btn('填示例', fillSample, 'ghost'), */
         btn('导入 CSV', () => csvFile.click(), 'ghost'),
         btn('导入 SHP', () => shpFile.click(), 'ghost'),
         btn('→ 送到坐标系互转', function () { toCoord(this); }, 'ghost'),
@@ -3730,8 +3744,13 @@
         };
       }
       const mode = yzSel.sel.value;
-      const pref = mode === 'auto' ? hasZonePrefix() : (mode === 'keep' || mode === 'strip');
+      const dataHasPrefix = hasZonePrefix();
+      const pref = mode === 'auto' ? dataHasPrefix : (mode === 'keep' || mode === 'strip');
       const strip = mode === 'strip';
+      /* 选「确实带带号」但图纸里其实是 6 位（没前缀）：光把 .prj 的假东写成 39 500 000 不够——
+         数据本身还是 448481，GIS 里会落在偏西 39 000 000 m 的地方，看上去依然是「没带号」。
+         这种时候导出要真把带号补进 X。 */
+      const addPrefix = mode === 'keep' && !dataHasPrefix;
       const fe = (pr !== 'utm' && pref && !strip) ? 500000 + zone * 1e6 : 500000;
       const band = pr === 'utm' ? 'UTM 第 ' + zone + ' 带（北半球）'
         : (pr === 'gk3' ? '高斯 3 度带 第 ' + zone + ' 带' : '高斯 6 度带 第 ' + zone + ' 带');
@@ -3743,9 +3762,10 @@
         + 'PARAMETER["Scale_Factor",' + (pr === 'utm' ? '0.9996' : '1.0') + '],'
         + 'PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
       const epsg = (pr === 'utm' && dk === 'wgs84') ? String(32600 + zone) : '';
-      let note = pref
-        ? (strip ? '东坐标保留带号，导出时减 ' + zone + '000000（假东 500000）' : '东坐标保留带号前缀，假东写 ' + fe)
-        : '东坐标没有带号，假东写 500000';
+      let note = !pref ? '东坐标没有带号，假东写 500000'
+        : strip ? '东坐标保留带号，导出时减 ' + zone + '000000（假东 500000）'
+          : addPrefix ? '图纸里是 6 位不带号，导出时补上 ' + zone + ' 带前缀（X + ' + (zone * 1e6) + '），假东写 ' + fe
+            : '东坐标保留带号前缀，假东写 ' + fe;
       if (!isFinite(cm) || Math.abs(cm) > 180) {
         note += '；中央子午线超出 ±180°，带号多半填错了';
       } else if (pr === 'gk3' && Math.abs(cm / 3 - Math.round(cm / 3)) > 1e-9) {
@@ -3753,7 +3773,7 @@
       }
       return {
         wkt: wkt, label: D.nm + ' · ' + band + ' · 中央子午线 ' + cm + '°E', epsg: epsg, unit: unit,
-        strip: strip, zone: zone, plane: true, note: note
+        strip: strip, addPrefix: addPrefix, noPrefix: !dataHasPrefix, zone: zone, plane: true, note: note
       };
     }
 
@@ -4034,12 +4054,20 @@
       if (!feats.length) { headerInfo('勾选的图层里没有可导出的要素', 'bad'); return; }
       const plan = crsPlan();
       if (prjChk.checked && !plan.wkt) { headerInfo('坐标系还没设好：自定义模式要先粘一段 WKT', 'bad'); return; }
+      /* 图纸里 X 本来就只有 6 位，还选「导出时去掉带号」→ 会减出负数，这种结果没有任何意义，直接拦下 */
+      if (plan.strip && plan.noPrefix) {
+        headerInfo('图纸里的东坐标只有 6 位、没有带号，选「带带号，导出时去掉」会减成负数。'
+          + '要么改成「确实带带号，原样导出」（导出时自动补 ' + plan.zone + ' 带前缀），要么改成「不带带号」。', 'bad');
+        return;
+      }
       const prj = prjChk.checked ? plan.wkt : '';
       const enc = new TextEncoder();
       const files = [];
       const summary = [];
       const swap = xchk.checked;
-      const k = plan.unit, shift = plan.strip ? plan.zone * 1e6 : 0;
+      /* shift > 0：减带号；shift < 0：补带号（选了「确实带带号」但图纸是 6 位的）*/
+      const k = plan.unit;
+      const shift = plan.strip ? plan.zone * 1e6 : (plan.addPrefix ? -plan.zone * 1e6 : 0);
       const prep = kind => {
         let n = 0;
         const list = feats.filter(f => f.kind === kind).map(f => ({
@@ -4075,7 +4103,7 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       headerInfo('已导出 <strong>' + summary.join('、') + '</strong>'
         + (prj ? '，坐标系 <b>' + plan.label + '</b>' + (plan.epsg ? '（EPSG ' + plan.epsg + '）' : '') : '，没写 .prj（在 GIS 里记得手动指定坐标系）')
-        + (shift ? '，东坐标已减 ' + shift : '')
+        + (shift > 0 ? '，东坐标已减 ' + shift + '（去带号）' : shift < 0 ? '，东坐标已补 ' + plan.zone + ' 带前缀（+' + (-shift) + '）' : '')
         + (k !== 1 ? '，坐标已按 ' + unitSel.sel.selectedOptions[0].textContent + ' 换算' : '')
         + '。zip 里每个图层是标准四件套：.shp 几何、.shx 索引、.dbf 属性（NAME = 图层里的名称/文字）、.prj 坐标系，外加 .cpg 说明中文编码。');
     }, 'primary');
