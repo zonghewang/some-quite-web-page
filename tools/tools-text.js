@@ -327,6 +327,98 @@
     }
   ];
 
+  // 语法速查：这里讲的是正则语法本身（元字符、量词、分组、断言、标志），
+  // 不是业务规则（手机号、邮箱那些在上面「常用规则」里）。
+  // 每条都带一个能直接跑的最小示例，点「试试」就填进上面的输入框。
+  const RE_SYNTAX = [
+    {
+      g: '字符类：匹配「什么」', items: [
+        { t: '\\d', d: '一个数字 0–9', re: '\\d+', f: 'g', s: '订单 2026 号，共 3 件' },
+        { t: '\\D', d: '一个非数字字符', re: '\\D+', f: 'g', s: 'abc123中文456' },
+        { t: '\\w', d: '字母、数字、下划线（等价 [A-Za-z0-9_]）', re: '\\w+', f: 'g', s: 'user_name-123 和 中文' },
+        { t: '\\W', d: '\\w 的反面，标点空格都算', re: '\\W+', f: 'g', s: 'abc -- 中文 !!' },
+        { t: '\\s', d: '空白：空格、制表、换行', re: 'a\\sb', f: 'g', s: 'a b / a\tb / aXb' },
+        { t: '\\S', d: '非空白，常用来切词', re: '\\S+', f: 'g', s: 'one two  中文  four' },
+        { t: '.', d: '任意一个字符，但不含换行（加 s 标志才含）', re: 'a.c', f: 'g', s: 'abc / a c / a\nc（换行不匹配）' },
+        { t: '[abc]', d: '方括号里任意一个字符', re: '[aeiou]', f: 'g', s: 'hello world' },
+        { t: '[^abc]', d: '不在括号里的任意字符', re: '[^0-9]+', f: 'g', s: 'a1b2c3' },
+        { t: '[a-z0-9]', d: '范围，可以连写多个', re: '[A-Z][a-z]+', f: 'g', s: 'Hello World ABC' },
+        { t: '[\\u4e00-\\u9fa5]', d: '汉字区间，找中文常用', re: '[\\u4e00-\\u9fa5]+', f: 'g', s: '你好 world 世界 123' }
+      ]
+    },
+    {
+      g: '量词：匹配「多少个」', items: [
+        { t: '*', d: '前一项出现 0 次或多次', re: 'ab*', f: 'g', s: 'a / ab / abbb / axb' },
+        { t: '+', d: '前一项出现 1 次或多次（至少一个）', re: 'ab+', f: 'g', s: 'a（不匹配）/ ab / abbb' },
+        { t: '?', d: '前一项出现 0 次或 1 次，可有可无', re: 'colou?r', f: 'g', s: 'color / colour' },
+        { t: '{n}', d: '恰好 n 次', re: '\\d{4}', f: 'g', s: '2026 年 12 月 345 日' },
+        { t: '{n,}', d: '至少 n 次', re: '\\d{3,}', f: 'g', s: '12 / 345 / 6789' },
+        { t: '{n,m}', d: 'n 到 m 次', re: '\\d{2,4}', f: 'g', s: '1 / 22 / 333 / 4444 / 55555' },
+        { t: '*? +? {n,m}?', d: '懒惰版：在能匹配的前提下尽量少', re: '<.*?>', f: 'g', s: '<b>x</b> —— 懒惰只吃到第一个 >' },
+        { t: '<.*>', d: '对照：贪婪版一次吞到底', re: '<.*>', f: 'g', s: '<b>x</b> —— 贪婪整段吃掉' }
+      ]
+    },
+    {
+      g: '分组与引用', items: [
+        { t: '(x)', d: '捕获分组，结果里能单独取出来', re: '(\\w+)@(\\w+)', f: 'g', s: 'hi@example 和 a@b' },
+        { t: '(?:x)', d: '只分组不捕获，省得占编号', re: '(?:ab)+', f: 'g', s: 'ababab ab a' },
+        { t: '(?<name>x)', d: '命名分组，按名字取值', re: '(?<y>\\d{4})-(?<m>\\d{2})', f: 'g', s: '2026-12' },
+        { t: '\\1', d: '回引第 1 个分组已经匹配到的内容', re: '(\\w)\\1', f: 'g', s: 'aabbc 11 22 的' },
+        { t: '\\k<name>', d: '按名字回引', re: '(?<w>\\w+) \\k<w>', f: 'g', s: 'the the cat sat sat' },
+        { t: 'a|b', d: '或：左右任意一个', re: 'cat|dog', f: 'g', s: 'a cat and a dog' }
+      ]
+    },
+    {
+      g: '位置与断言：匹配「在哪」，不消耗字符', items: [
+        { t: '^', d: '开头。带 m 标志时按行算', re: '^\\w+', f: 'gm', s: 'one line\ntwo line\nthree' },
+        { t: '$', d: '结尾。带 m 标志时按行算', re: '\\w+$', f: 'gm', s: 'one line\ntwo line\nthree' },
+        { t: '\\b', d: '单词边界，卡住整词不咬半截', re: '\\bcat\\b', f: 'g', s: 'cat / concatenate / cat.' },
+        { t: '\\B', d: '非单词边界，找词内部的片段', re: '\\Bcat\\B', f: 'g', s: 'concatenate / cat（独立词不匹配）' },
+        { t: '(?=x)', d: '先行断言：后面得是 x', re: '\\d+(?=元)', f: 'g', s: '12元 34个 56元' },
+        { t: '(?!x)', d: '否定先行：后面不能是 x', re: '\\d+(?!元)', f: 'g', s: '12元 34个 56元' },
+        { t: '(?<=x)', d: '后行断言：前面得是 x', re: '(?<=¥)\\d+', f: 'g', s: '¥100 $200 300' },
+        { t: '(?<!x)', d: '否定后行：前面不能是 x', re: '(?<!¥)\\d+', f: 'g', s: '¥100 $200 300' }
+      ]
+    },
+    {
+      g: '标志（flags）', items: [
+        { t: 'g', d: '全局，找出所有匹配；不加只取第一个', re: '\\d+', f: '', s: '12 34 56 —— 不加 g 只拿 12' },
+        { t: 'g', d: '同一个正则加上 g 就看全部', re: '\\d+', f: 'g', s: '12 34 56' },
+        { t: 'i', d: '忽略大小写', re: 'abc', f: 'gi', s: 'ABC abc Abc' },
+        { t: 'm', d: '多行，^ $ 按每行算', re: '^\\w', f: 'gm', s: 'one\ntwo\nthree' },
+        { t: 's', d: 'dotAll，让 . 也能吃换行', re: 'a.b', f: 'gs', s: 'a\nb（不加 s 不匹配）' },
+        { t: 'u', d: 'Unicode 模式，支持 \\u{...} 和代理对', re: '\\u{1F600}', f: 'gu', s: '😀 笑脸 以及 😀😀' },
+        { t: 'y', d: '粘性：必须从 lastIndex 紧邻处开始', re: '\\d+', f: 'y', s: '12ab34 —— 只匹配开头的 12' }
+      ]
+    },
+    {
+      g: '转义与特殊写法', items: [
+        { t: '\\.', d: '反斜杠转义，匹配字面的点（不转义时是「任意字符」）', re: '\\d+\\.\\d+', f: 'g', s: '3.14 / 3x14（不匹配）' },
+        { t: '\\\\', d: '匹配一个反斜杠本身', re: '\\\\', f: 'g', s: 'C:\\path\\x' },
+        { t: '\\t', d: '制表符（Tab）', re: '\\t', f: 'g', s: '列1\t列2' },
+        { t: '\\x41', d: '十六进制字符码，41 就是 A', re: '\\x41+', f: 'g', s: 'ABC ABC' },
+        { t: '\\u4e2d', d: 'Unicode 码点，4e2d 就是「中」', re: '\\u4e2d', f: 'g', s: '中文 中间' }
+      ]
+    }
+  ];
+
+  // 语法速查面板：横向一行「语法 + 说明 + 试试」，窄屏自动折行
+  function syntaxPanel(apply) {
+    const wrap = el('div', 're-syn');
+    wrap.append(el('div', 'lab', '语法速查 —— 讲语法本身，点「试试」把这条填进上面跑一遍'));
+    RE_SYNTAX.forEach(sec => {
+      wrap.append(el('h3', null, sec.g));
+      sec.items.forEach(it => {
+        const r = el('div', 'res-row');
+        r.append(el('code', null, it.t));
+        r.append(el('span', null, it.d));
+        if (it.re) r.append(btn('试试', () => apply(it), 'ghost res-try'));
+        wrap.append(r);
+      });
+    });
+    return wrap;
+  }
+
   function regexUI(root) {
     const rule = selectField('常用规则', [{ value: '', label: '自己写（下面的正则可以直接改）' }]
       .concat(RE_RULES.map(r => ({ value: r.v, label: r.label }))), '');
@@ -390,7 +482,19 @@
       run();
     });
     [pat.input, flags.input, a.ta].forEach(n => n.addEventListener('input', run));
-    root.append(row(rule), hint, row(pat, flags), a, out);
+    // 语法速查里点「试试」：把该条语法的最小正则、标志、示例文本填好并立刻跑
+    function applySyn(it) {
+      pat.input.value = it.re;
+      flags.input.value = it.f || '';
+      a.ta.value = it.s;
+      hint.textContent = '';
+      const p1 = el('p', 'note');
+      p1.append(document.createTextNode('语法 '), el('code', null, it.t), document.createTextNode(' —— ' + it.d));
+      hint.append(p1);
+      run();
+      if (root.scrollIntoView) root.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+    root.append(row(rule), hint, row(pat, flags), a, out, syntaxPanel(applySyn));
     run();
   }
 

@@ -503,3 +503,30 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
   .pdftools .btn { padding: 5px 9px; }
   .pdftools { gap: 5px; }
 }
+
+/* 正则工具：语法速查。一行「语法 + 说明 + 试试」，窄屏自动折行，不撑破手机屏。
+   语法用等宽字体加浅底，说明占剩余宽度，按钮固定在行尾。 */
+.re-syn { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.re-syn > .lab { margin-bottom: 8px; }
+.re-syn h3 { font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin: 16px 0 4px; letter-spacing: .01em; }
+.res-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+.res-row code {
+  flex: 0 0 auto; max-width: 100%; overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px; color: var(--ink);
+  background: rgba(27,25,23,.055); padding: 1px 6px; border-radius: 5px;
+}
+.res-row span { flex: 1 1 170px; min-width: 0; font-size: 12.5px; line-height: 1.65; color: var(--ink-2); }
+.btn.res-try { height: 26px; padding: 0 10px; font-size: 12px; flex: 0 0 auto; }
+
+/* 语法速查在窄屏改两行网格：语法和「试试」同一行、说明整行铺开。
+   否则像 [\u4e00-\u9fa5] 这种长语法会撑满一行，把按钮挤到下一行去。 */
+@media (max-width: 560px) {
+  .res-row {
+    display: grid; grid-template-columns: 1fr auto; column-gap: 8px; row-gap: 3px;
+    grid-template-areas: "code try" "desc desc";
+  }
+  .res-row code { grid-area: code; justify-self: start; }
+  .res-row span { grid-area: desc; flex: none; }
+  .res-row .btn.res-try { grid-area: try; align-self: center; }
+}
