@@ -335,9 +335,11 @@ async function suiteCoord(ctx, s) {
       s.bad(round.label, '12 秒内没等到 zip 下载');
       continue;
     }
+    /* 不钉死基准名：这轮测试的源和目标都设成 WGS84，前缀是 WGS1984 而不是 CGCS2000。
+       要钉的是「标签 + 后缀」这段，基准名跟着用户选的目标坐标系走。 */
     const base = path.basename(zipPath);
-    if (base.includes('_CGCS2000') && base.includes(round.tag)) s.ok(`${round.label}：${base}`);
-    else s.bad(round.label, `文件名应是 *_CGCS2000${round.tag}_shp.zip，实际 ${base}`);
+    if (base.endsWith(round.tag + '_shp.zip')) s.ok(`${round.label}：${base}`);
+    else s.bad(round.label, `文件名应以 ${round.tag}_shp.zip 结尾，实际 ${base}`);
   }
 }
 
