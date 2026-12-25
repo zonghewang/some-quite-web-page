@@ -11,7 +11,12 @@ on:
   pull_request:
     paths:
       - 'tools/**'
-  workflow_dispatch:        # 也可以在 Actions 页 / gh workflow run 手动点
+  workflow_dispatch:        # Actions 页 / gh workflow run 手动触发
+    inputs:
+      only:
+        description: '只跑这些套件（逗号分隔，留空=全量 12 个）：func coord numfuzz overflow center stress offline files shp crypto overlay smoke'
+        required: false
+        default: ''
 
 # 同一个分支连着推两次，取消前一次（省 runner 分钟）
 concurrency:
@@ -29,12 +34,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 中文字体每次都要装（runner 默认没有）。缓存的是下载下来的 .deb，
+      # 装的时候不再走 apt 下载，省掉网络那一段；解包安装本身省不掉。
+      - name: 缓存字体 deb
+        uses: actions/cache@v4
+        with:
+          path: ~/deb-cache
+          key: deb-fonts-notocjk-${{ runner.os }}-v1
+
       # runner 默认没有中文字体，缺了之后字体回退会改字形宽度，
       # center 套件（按钮文字居中）和 overflow 套件会成片误报。
       - name: 装中文字体
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-noto-cjk fonts-noto-color-emoji
+          PKGS="fonts-noto-cjk fonts-noto-color-emoji"
+          if ls "$HOME"/deb-cache/*.deb >/dev/null 2>&1; then
+            echo "命中缓存：$(ls "$HOME"/deb-cache/*.deb | wc -l) 个 deb，离线安装"
+            sudo dpkg -i "$HOME"/deb-cache/*.deb || sudo apt-get install -f -y -qq
+          else
+            echo "没缓存，正常走 apt"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --download-only $PKGS
+            mkdir -p "$HOME/deb-cache"
+            sudo cp /var/cache/apt/archives/*.deb "$HOME/deb-cache"/ 2>/dev/null || true
+            sudo chown -R "$(id -u):$(id -g)" "$HOME/deb-cache" 2>/dev/null || true
+            sudo apt-get install -y -qq $PKGS
+          fi
+          fc-list :lang=zh | head -3
+          echo "中文字体数：$(fc-list :lang=zh | wc -l)"
 
       # 自检脚本连的是 CDP，不是无头测试框架，所以这里自己起一个带调试端口的 Chrome。
       # --no-sandbox 是必须的：runner 里以 root 跑。
@@ -63,10 +89,18 @@ jobs:
 
       # 静态服务器由脚本自己拉（python3），这里不用另起。
       # set -o pipefail：不加的话 tee 会把非 0 退出码吃掉，CI 就永远是绿的。
+      # ONLY 走 env 传，不拼进命令串 —— github.event.inputs 直接插值进 shell 是命令注入口子。
       - name: 跑自检
+        env:
+          ONLY: ${{ github.event.inputs.only }}
         run: |
           set -o pipefail
-          node tools/selftest.mjs 2>&1 | tee /tmp/selftest.log
+          if [ -n "${ONLY:-}" ]; then
+            echo "只跑：$ONLY"
+            node tools/selftest.mjs --only="$ONLY" 2>&1 | tee /tmp/selftest.log
+          else
+            node tools/selftest.mjs 2>&1 | tee /tmp/selftest.log
+          fi
 
       - name: 留存日志（失败也要）
         if: always()

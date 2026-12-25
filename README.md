@@ -142,7 +142,12 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 ./tools/gh-selftest.sh          # 最近 5 次运行
 ./tools/gh-selftest.sh run      # 手动触发并实时等结果
 ./tools/gh-selftest.sh log fail # 拉最近一次失败的日志
+./tools/gh-selftest.sh run -f only=overlay   # 只跑遮罩层，40 秒出结果
 ```
+
+`workflow_dispatch` 带一个 `only` 输入，手动触发时可以只跑指定套件（改一处小东西不必等全量 8 分钟）。
+
+缓存方面只缓存字体 deb：项目没有 npm 依赖（全用 node 内置模块 + 浏览器），`node_modules` 缓存无从谈起；8 分钟里约 7 分钟是 1009 条断言本身，缓存救不了这部分。
 
 `shp` 这个套件值得单说：屏幕上显示 8 位东坐标、文件里写成 6 位，肉眼完全看不出来，`.prj` 里声明的假东也可能跟数据对不上，进了 ArcGIS 才发现偏一整带。所以它不读屏幕，走真实下载 → 解 zip → 读 SHP 二进制头（shapeType + bbox）→ 读 prj 的 `False_Easting` 与 `Central_Meridian`，三方对不上就报错。
 

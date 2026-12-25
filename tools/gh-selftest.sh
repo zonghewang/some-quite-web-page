@@ -4,6 +4,7 @@
 #   ./tools/gh-selftest.sh            # 看最近 5 次运行
 #   ./tools/gh-selftest.sh run        # 手动触发一次并实时等结果
 #   ./tools/gh-selftest.sh run -q     # 只触发，不等待
+#   ./tools/gh-selftest.sh run -f only=overlay   # 只跑遮罩层，40 秒出结果
 #   ./tools/gh-selftest.sh log        # 拉最近一次的完整日志
 #   ./tools/gh-selftest.sh log fail   # 只拉最近一次失败的日志
 #   ./tools/gh-selftest.sh watch      # 盯着正在跑的那次
@@ -48,7 +49,8 @@ shift || true
 # help 不需要 GH 认证，先处理掉，别让没登录的人连用法都看不到
 case "$cmd" in
   -h|--help|help)
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    # 只打文件头那段 # 注释，不依赖行号（改注释就不用同步数字）
+    awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"
     exit 0
     ;;
   list|status|ls|run|watch|log|open) ;;
@@ -65,13 +67,30 @@ case "$cmd" in
     ;;
 
   run)
-    echo "触发 $WF …"
-    gh workflow run "$WF" --repo "$REPO" --ref master || die "触发失败（权限或分支名不对）"
+    # 支持 ./tools/gh-selftest.sh run -f only=overlay —— 只跑一部分套件，几十秒出结果
+    local only="" quiet=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -q) quiet="-q" ;;
+        --only) only="$2"; shift ;;
+        --only=*) only="${1#--only=}" ;;
+        -f) shift ;;
+        only=*) only="${1#only=}" ;;
+      esac
+      shift
+    done
+    if [ -n "$only" ]; then
+      echo "触发 $WF（only=$only）…"
+      gh workflow run "$WF" --repo "$REPO" --ref master -f "only=$only" || die "触发失败（权限或分支名不对）"
+    else
+      echo "触发 $WF（全量）…"
+      gh workflow run "$WF" --repo "$REPO" --ref master || die "触发失败（权限或分支名不对）"
+    fi
     sleep 4
     id="$(latest_id)"
     [ -n "$id" ] && [ "$id" != "null" ] || die "拿不到 run id，去 Actions 页面看"
     echo "run id = $id"
-    if [ "${1:-}" != "-q" ]; then
+    if [ "$quiet" != "-q" ]; then
       echo "等结果（约 8–12 分钟）…"
       exec gh run watch "$id" --repo "$REPO" --exit-status --interval 20
     fi
