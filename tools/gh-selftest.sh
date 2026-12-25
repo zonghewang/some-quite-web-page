@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 # tools 自检的 gh CLI 封装 —— 不用记 workflow 名字和 gh 那串子命令。
 #
-#   ./tools/gh-selftest.sh            # 看最近 5 次运行
-#   ./tools/gh-selftest.sh run        # 手动触发一次并实时等结果
+#   ./tools/gh-selftest.sh            # 看最近 5 次运行（发布链路）
+#   ./tools/gh-selftest.sh run        # 手动发布一次：自检全绿才上线，实时等结果
 #   ./tools/gh-selftest.sh run -q     # 只触发，不等待
-#   ./tools/gh-selftest.sh run -f only=overlay   # 只跑遮罩层，40 秒出结果
+#   ./tools/gh-selftest.sh test       # 只跑自检、不发版（全量）
+#   ./tools/gh-selftest.sh test -f only=overlay   # 只跑遮罩层，40 秒出结果
 #   ./tools/gh-selftest.sh log        # 拉最近一次的完整日志
 #   ./tools/gh-selftest.sh log fail   # 只拉最近一次失败的日志
 #   ./tools/gh-selftest.sh watch      # 盯着正在跑的那次
 #   ./tools/gh-selftest.sh open       # 浏览器打开 Actions 页面
 #
 # 前提：装了 gh 并 gh auth login（需要 repo + workflow 权限）。
-# push 后不需要手动跑 —— workflow 里配了 paths: tools/**，动了 tools 就自动触发。
+# push 到 master 会自动走 pages-deploy.yml：并行自检三组 → 全绿才部署 Pages。
 
 set -uo pipefail
 
-WF="tools-selftest.yml"
+WF_DEPLOY="pages-deploy.yml"      # 发布链路：自检三组 + 部署
+WF_TEST="tools-selftest.yml"      # 只自检，不发版
+WF="${TT_WF:-$WF_DEPLOY}"
 REPO="${TT_REPO:-zonghewang/some-quite-web-page}"
 
 die() { echo "✗ $*" >&2; exit 1; }
@@ -53,7 +56,7 @@ case "$cmd" in
     awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"
     exit 0
     ;;
-  list|status|ls|run|watch|log|open) ;;
+  list|status|ls|run|test|watch|log|open) ;;
   *) die "不认识的命令：$cmd（试试 help）" ;;
 esac
 
@@ -66,9 +69,13 @@ case "$cmd" in
     list "${1:-5}"
     ;;
 
-  run)
-    # 支持 ./tools/gh-selftest.sh run -f only=overlay —— 只跑一部分套件，几十秒出结果
-    local only="" quiet=""
+  run|test)
+    # run  → 触发 pages-deploy（全量自检 + 部署上线）
+    # test → 触发 tools-selftest（只自检），支持 -f only=overlay
+    # 注：这里不能用 local —— 脚本主体不在函数里，local 会直接报错退出。
+    only=""
+    quiet=""
+    if [ "$cmd" = "test" ]; then WF="$WF_TEST"; fi
     while [ $# -gt 0 ]; do
       case "$1" in
         -q) quiet="-q" ;;
@@ -80,6 +87,7 @@ case "$cmd" in
       shift
     done
     if [ -n "$only" ]; then
+      [ "$cmd" = "test" ] || die "run 不支持 only：发布必须全量自检。只验代码请用 test -f only=…"
       echo "触发 $WF（only=$only）…"
       gh workflow run "$WF" --repo "$REPO" --ref master -f "only=$only" || die "触发失败（权限或分支名不对）"
     else
@@ -91,7 +99,11 @@ case "$cmd" in
     [ -n "$id" ] && [ "$id" != "null" ] || die "拿不到 run id，去 Actions 页面看"
     echo "run id = $id"
     if [ "$quiet" != "-q" ]; then
-      echo "等结果（约 8–12 分钟）…"
+      if [ "$cmd" = "test" ] && [ -n "$only" ]; then
+        echo "等结果（只跑 $only，通常 1 分钟内）…"
+      else
+        echo "等结果（全量自检 + 部署，约 6–8 分钟）…"
+      fi
       exec gh run watch "$id" --repo "$REPO" --exit-status --interval 20
     fi
     ;;

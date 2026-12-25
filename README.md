@@ -126,9 +126,24 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 
 精确断言（`func`）覆盖 71 个有确定期望值的工具；剩下 27 个（图片、二维码、PDF 这类拿不到单值期望的）由 `smoke` 兜底，保证 98 个工具每个至少有一条断言。
 
-### push 后自动跑（GitHub Actions）
+### 发布闸门：自检通过才上线（GitHub Actions）
 
-`.github/workflows/tools-selftest.yml`：只要这次推送动到 `tools/**`，Actions 就起一个 ubuntu runner 跑全量。
+**push 到 master 不再直接上线。** `pages-deploy.yml` 接管发布：先并行跑完整自检，三组全绿才部署 Pages；任一组失败就不发版，线上保持上一次的版本。
+
+| workflow | 触发 | 干什么 |
+|---|---|---|
+| `pages-deploy.yml` | push master / 手动 | 并行调自检三组 → 全绿才 `deploy-pages` |
+| `tools-selftest.yml` | PR / 手动 / 被上面复用 | 只自检，不发版；支持 `only` 只跑部分套件 |
+
+三组按耗时切（每组独立 runner、各起一个 Chrome）：
+
+- `core`：`func coord overlay files shp crypto offline smoke`（212 条，含所有强断言）
+- `layout`：`overflow center`（392 条，最慢的布局类）
+- `fuzz`：`numfuzz stress`（405 条）
+
+代价是 push 到上线之间要等：自检约 5 分钟 + 部署 1 分钟。只想验代码不发版就走 `test`（见下）。
+
+`tools-selftest.yml` 本身：
 
 - 自己起 headless Chrome 带 `--remote-debugging-port=9222`（脚本连的是 CDP，不是测试框架）
 - 装 `fonts-noto-cjk`：runner 默认没中文字体，缺了 `center` / `overflow` 会成片误报
@@ -139,17 +154,18 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 本地看/触发用 `tools/gh-selftest.sh`：
 
 ```bash
-./tools/gh-selftest.sh          # 最近 5 次运行
-./tools/gh-selftest.sh run      # 手动触发并实时等结果
-./tools/gh-selftest.sh log fail # 拉最近一次失败的日志
-./tools/gh-selftest.sh run -f only=overlay   # 只跑遮罩层，40 秒出结果
+./tools/gh-selftest.sh                        # 最近 5 次发布链路运行
+./tools/gh-selftest.sh run                    # 手动发布一次（自检全绿才上线）
+./tools/gh-selftest.sh test                   # 只自检不发版
+./tools/gh-selftest.sh test -f only=overlay   # 只跑遮罩层，40 秒出结果
+./tools/gh-selftest.sh log fail               # 拉最近一次失败的日志
 ```
 
-`workflow_dispatch` 带一个 `only` 输入，手动触发时可以只跑指定套件（改一处小东西不必等全量 8 分钟）。
+`run` 不接受 `only` —— 发布必须全量自检，绕过闸门的口子不留。
 
 缓存方面只缓存字体 deb：项目没有 npm 依赖（全用 node 内置模块 + 浏览器），`node_modules` 缓存无从谈起；8 分钟里约 7 分钟是 1009 条断言本身，缓存救不了这部分。
 
-实测（1225a）：全量 8 分 30 秒；`only=overlay` 从触发到出结果 **39 秒**。字体 deb 缓存只省十几秒（无缓存装字体 19 秒，命中后 dpkg 离线装约 6 秒），别指望靠它提速 —— 要快就用 `only`。缓存 key 带版本号 `v1`，字体包升级要跟着改，否则一直吃旧 deb。
+实测（1225a）：单 job 全量 8 分 30 秒；拆三组并行后约 5 分钟；`only=overlay` 从触发到出结果 **39 秒**。字体 deb 缓存只省十几秒（无缓存装字体 19 秒，命中后 dpkg 离线装约 6 秒），别指望靠它提速 —— 要快就用 `only`。缓存 key 带版本号 `v1`，字体包升级要跟着改，否则一直吃旧 deb。
 
 `shp` 这个套件值得单说：屏幕上显示 8 位东坐标、文件里写成 6 位，肉眼完全看不出来，`.prj` 里声明的假东也可能跟数据对不上，进了 ArcGIS 才发现偏一整带。所以它不读屏幕，走真实下载 → 解 zip → 读 SHP 二进制头（shapeType + bbox）→ 读 prj 的 `False_Easting` 与 `Central_Meridian`，三方对不上就报错。
 

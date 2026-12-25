@@ -1,32 +1,39 @@
 name: tools 自检
 
-# 每次动到 tools/ 就自动跑一遍（12 个套件、约 1000 条断言）。
-# 本地跑法一样：node tools/selftest.mjs
+# 两种用法：
+#   1) 被 pages-deploy.yml 复用（workflow_call），发布前的闸门 —— 只有它全绿才会部署上线；
+#   2) 单独跑（PR / 手动），只看结果不发版。
+# push 到 master 不再直接触发本文件，改由 pages-deploy 调用，免得同一份代码跑两遍。
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'tools/**'
-      - '.github/workflows/tools-selftest.yml'
+  workflow_call:
+    inputs:
+      only:
+        description: '只跑这些套件（逗号分隔，留空=全量）'
+        type: string
+        required: false
+        default: ''
   pull_request:
     paths:
       - 'tools/**'
-  workflow_dispatch:        # Actions 页 / gh workflow run 手动触发
+  workflow_dispatch:
     inputs:
       only:
         description: '只跑这些套件（逗号分隔，留空=全量 12 个）：func coord numfuzz overflow center stress offline files shp crypto overlay smoke'
         required: false
         default: ''
 
-# 同一个分支连着推两次，取消前一次（省 runner 分钟）
+# group 里带 only：pages-deploy 会并行调本文件三次（各自 only 不同），
+# 不带的话三个会被判成同一组、互相取消。
 concurrency:
-  group: tools-selftest-${{ github.ref }}
+  group: tools-selftest-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 jobs:
   selftest:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       # 用例里的本地时间断言按上海时区写的；脚本自己也会用 CDP 把浏览器时区钉死，
       # 这里再兜一层，免得 Chrome 的 ICU 时区跟系统不一致。
@@ -36,6 +43,7 @@ jobs:
 
       # 中文字体每次都要装（runner 默认没有）。缓存的是下载下来的 .deb，
       # 装的时候不再走 apt 下载，省掉网络那一段；解包安装本身省不掉。
+      # 多个 job 并发恢复同一个 key 没问题，重复 save 只会 warn。
       - name: 缓存字体 deb
         uses: actions/cache@v4
         with:
@@ -89,10 +97,10 @@ jobs:
 
       # 静态服务器由脚本自己拉（python3），这里不用另起。
       # set -o pipefail：不加的话 tee 会把非 0 退出码吃掉，CI 就永远是绿的。
-      # ONLY 走 env 传，不拼进命令串 —— github.event.inputs 直接插值进 shell 是命令注入口子。
+      # ONLY 走 env 传，不拼进命令串 —— inputs 直接插值进 shell 是命令注入口子。
       - name: 跑自检
         env:
-          ONLY: ${{ github.event.inputs.only }}
+          ONLY: ${{ inputs.only }}
         run: |
           set -o pipefail
           if [ -n "${ONLY:-}" ]; then
@@ -106,6 +114,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: selftest-log-${{ github.run_number }}
+          name: selftest-log-${{ github.run_number }}${{ inputs.only && format('-{0}', inputs.only) || '' }}
           path: /tmp/selftest.log
           retention-days: 14

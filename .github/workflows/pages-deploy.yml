@@ -1,0 +1,74 @@
+name: 发布 Pages（自检通过才发）
+
+# 发版闸门：push 到 master 后先并行跑完整自检（12 套件 / 1009 条断言），
+# 三组全绿才部署到 Pages。任何一组失败就不发，线上保持上一次的版本。
+#
+# 代价是要等：全量自检约 5 分钟 + 部署 1 分钟。
+# 只想验代码不发版：用 tools-selftest.yml（手动触发，支持 only）。
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# 部署不能半路取消（会留半个站点），所以 cancel-in-progress: false。
+# 连推两次就排队依次跑，后一次最终覆盖前一次。
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  # 三组并行，按耗时分配：布局类（overflow/center 各 196 条）和模糊输入类最慢，单独拆开。
+  core:
+    uses: ./.github/workflows/tools-selftest.yml
+    permissions:
+      contents: read
+    with:
+      only: 'func,coord,overlay,files,shp,crypto,offline,smoke'
+
+  layout:
+    uses: ./.github/workflows/tools-selftest.yml
+    permissions:
+      contents: read
+    with:
+      only: 'overflow,center'
+
+  fuzz:
+    uses: ./.github/workflows/tools-selftest.yml
+    permissions:
+      contents: read
+    with:
+      only: 'numfuzz,stress'
+
+  deploy:
+    needs: [core, layout, fuzz]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 准备站点目录
+        run: |
+          mkdir -p _site
+          rsync -a --exclude='.git' --exclude='.github' --exclude='_site' ./ _site/
+          echo "体积：$(du -sh _site | cut -f1)"
+          test -f _site/index.html || { echo "没有 index.html"; exit 1; }
+          test -f _site/CNAME && echo "CNAME：$(cat _site/CNAME)"
+
+      - uses: actions/configure-pages@v5
+
+      - name: 打包 artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: 部署
+        id: deploy
+        uses: actions/deploy-pages@v4
