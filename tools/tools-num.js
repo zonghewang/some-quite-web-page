@@ -1006,7 +1006,10 @@
     const datumSel = selectField('基准转换（54/80 与 84/2000 之间必须要有当地参数）', [
       { value: 'none', label: '不做（只换椭球与投影，点位不动）' },
       { value: '3', label: '三参数（dx dy dz，米）' },
-      { value: '7', label: '七参数（dx dy dz + rx ry rz 秒 + 尺度 ppm）' }
+      { value: '7', label: '七参数（dx dy dz + rx ry rz 秒 + 尺度 ppm）' },
+      /* 1225b：四参数是平面模型（同一投影带内的 x/y 相似变换），不能跨椭球，
+         所以单独一档：只吃平面坐标、只出平面坐标，不碰投影和经纬度。 */
+      { value: '4', label: '四参数（平面 dx dy + 旋转 + 尺度，同一投影带内）' }
     ], 'none');
     const p = {};
     ['dx', 'dy', 'dz', 'rx', 'ry', 'rz', 'k'].forEach(k => {
@@ -1014,7 +1017,14 @@
     });
     const pRow1 = row(p.dx, p.dy, p.dz);
     const pRow2 = row(p.rx, p.ry, p.rz, p.k);
-    pRow1.style.display = pRow2.style.display = 'none';
+    /* 四参数的两个参数：旋转（度，也认度分秒）和尺度（ppm）。
+       公式与「七参数 / 四参数」求参工具同一套：x2 = dx + a·x1 − b·y1，
+       y2 = dy + b·x1 + a·y1，其中 a=(1+m)·cosα、b=(1+m)·sinα。 */
+    p.rot4 = textField('旋转 α（度，可写度分秒）', '0.0123', '0', 'text');
+    /* 名字不能跟七参数那个「尺度（ppm）」撞：label 一重，填写助手和用户都分不清填的是哪一个 */
+    p.scl4 = textField('比例因子（ppm）', '12', '0', 'number');
+    const pRow4 = row(p.rot4, p.scl4);
+    pRow1.style.display = pRow2.style.display = pRow4.style.display = 'none';
 
     const orderSel = selectField('输入顺序', [
       { value: 'lonlat', label: '经度 / X 在前（习惯写法）' },
@@ -1108,7 +1118,19 @@
     function params() {
       const mode = datumSel.sel.value;
       const g = k => parseFloat(p[k].input.value) || 0;
-      return { mode, dx: g('dx'), dy: g('dy'), dz: g('dz'), rx: g('rx'), ry: g('ry'), rz: g('rz'), k: g('k') };
+      const o = { mode, dx: g('dx'), dy: g('dy'), dz: g('dz'), rx: g('rx'), ry: g('ry'), rz: g('rz'), k: g('k') };
+      if (mode === '4') {
+        /* 旋转一栏认「度」也认度分秒（0°1′20.7″）。空格子当 0，别当 NaN 传下去。
+           尺度给 ppm，a = k·cosα、b = k·sinα，k = 1 + ppm×10⁻⁶。 */
+        const rot = parseAngleToDeg(p.rot4.input.value) || 0;
+        const ppm = g('scl4');
+        const kk = 1 + ppm * 1e-6;
+        o.rot = rot;
+        o.ppm = ppm;
+        o.a = kk * Math.cos(rot * D2R);
+        o.b = kk * Math.sin(rot * D2R);
+      }
+      return o;
     }
 
     /* 前两个数是不是一对合理的坐标：经纬度按当前顺序查 ±180 / ±90；平面模式只要是有限数就算合理 */
@@ -1173,6 +1195,17 @@
       const eS = isEll(srcKey) ? ellObj(srcKey) : null;
       const eD = isEll(dstKey) ? ellObj(dstKey) : null;
       const prm = params();
+      /* 四参数只定义在平面坐标上：给它经纬度、或者要它出经纬度，都没意义
+         （那得先高斯投影）。这里一次性提示，别逐行骂 N 遍。 */
+      if (prm.mode === '4' && (inKind.sel.value !== 'xy' || outKind.sel.value !== 'xy')) {
+        out.ta.value = '';
+        lastPts = [];
+        info.textContent = '';
+        info.append(note('四参数是<b>平面</b>模型（同一投影带内 x/y 的平移 + 旋转 + 尺度），只能吃平面坐标、只能出平面坐标。'
+          + '请把「输入坐标按什么读」切成平面坐标、「输出成什么」切成高斯平面坐标。'
+          + '<br>要跨椭球（54/80 ↔ 84/2000）请用七参数；要用经纬度请先投影成平面再套四参数。'));
+        return;
+      }
       const lines = inp.ta.value.split(/\r?\n/);
       const res = [];
       let ok = 0, bad = 0, northTooBig = 0;
@@ -1185,6 +1218,40 @@
           if (!rec) return;
           if (rec.nums.length < 2 || rec.nums.some(n => !isFinite(n))) throw new Error('这一行读不到两个数');
           let lat, lon;
+          /* 四参数：整条链停在平面 x/y 上，不经过经纬度和投影。
+             内部按 x=北、y=东 算（跟「七参数 / 四参数」求参工具同一套），
+             输出带号前缀放在平移算完之后再拼 —— 先拼带号就等于给平移量加了 10⁶ 量级。 */
+          if (prm.mode === '4') {
+            let x = rec.nums[0], y = rec.nums[1];
+            if (xyOrderSel.sel.value === 'en') { const t = x; x = y; y = t; }
+            if (Math.abs(x) > 8e6) northTooBig++;
+            let zIn = 0;
+            if (Math.abs(y) > 1e6) {
+              zIn = Math.floor(Math.abs(y) / 1e6);
+              if (zoneIn.sel.value === '1') y -= Math.sign(y) * zIn * 1e6;
+            }
+            const x2 = prm.dx + prm.a * x - prm.b * y;
+            const y2 = prm.dy + prm.b * x + prm.a * y;
+            let yy = y2, zOut = 0;
+            if (zoneOut.sel.value === '1') {
+              const cmNow = parseFloat(cmIn.input.value);
+              zOut = zIn
+                || (isFinite(cmNow) ? (zoneNoOfCm(cmNow, bandSel.sel.value === '6' ? '6' : '3') || 0) : 0)
+                || (parseFloat(zoneNo.input.value) || 0);
+              if (!zOut) throw new Error('输出要带带号，但看不出是第几带：填中央子午线（得是整带）或带号');
+              yy = zOut * 1e6 + yy;
+            }
+            const tx = xyOrderSel.sel.value === 'en'
+              ? yy.toFixed(3) + '\t' + x2.toFixed(3)
+              : x2.toFixed(3) + '\t' + yy.toFixed(3);
+            planeOut = true;
+            usedCM = parseFloat(cmIn.input.value) || 117;
+            if (zOut) usedZone = zOut;
+            pts.push({ name: rec.name, x: yy, y: x2 });
+            res.push(rec.name + '\t' + tx);
+            ok++;
+            return;
+          }
           if (inKind.sel.value === 'xy') {
             if (!eS) throw new Error('火星 / 百度坐标请用经纬度输入（它们没有自己的投影）');
             let x = rec.nums[0], y = rec.nums[1];
@@ -1748,6 +1815,9 @@
       const m = datumSel.sel.value;
       pRow1.style.display = m === 'none' ? 'none' : '';
       pRow2.style.display = m === '7' ? '' : 'none';
+      pRow4.style.display = m === '4' ? '' : 'none';
+      /* 四参数只有平面两向平移，dz 留着会让人以为要填三维 */
+      p.dz.style.display = m === '4' ? 'none' : '';
       const isXY = inKind.sel.value === 'xy' || outKind.sel.value === 'xy';
       bandSel.sel.parentElement.style.display = isXY ? '' : 'none';
       cmIn.parentElement.style.display = isXY ? '' : 'none';
@@ -1761,7 +1831,12 @@
         + SYS[srcSel.sel.value].label + (inKind.sel.value === 'xy' ? '，平面坐标按 ' + (xyOrderSel.sel.value === 'en' ? 'X=东、Y=北' : 'X=北、Y=东') : '，经纬度写法见下')
         + '；导出的 CSV / SHP 一律写<b>目标坐标系</b>的结果（<b>转换后</b>）：现在写作 ' + SYS[dstSel.sel.value].label
         + (outKind.sel.value === 'xy' ? '，高斯投影 ' + (bandSel.sel.value === '0' ? '自定义' : bandSel.sel.value + ' 度带') + '、中央子午线 ' + (parseFloat(cmIn.input.value) || '按点自动') + '°、k=1' : '，经纬度')
-        + '。文件名里也会带上目标坐标系，避免拿错。';
+        + '。文件名里也会带上目标坐标系，避免拿错。'
+        + (m === '4'
+          ? '<br><b>四参数</b>：平面坐标按 x₂ = dx + a·x₁ − b·y₁、y₂ = dy + b·x₁ + a·y₁ 变换'
+          + '（a = (1+m)·cosα、b = (1+m)·sinα，x=北、y=东），带号前缀在平移算完之后才拼上去。'
+          + '平移方向是<b>源 → 目标</b>；若点位整体反向旋转，把 α 取负。'
+          : '');
     }
 
     function fillSample() {
@@ -1779,7 +1854,7 @@
       .forEach(s2 => s2.addEventListener('change', () => { sync(); run(); }));
     /* 分带：先刷显示（切到自定义会把带号清掉并禁用），再按带号重算中央子午线 */
     bandSel.sel.addEventListener('change', () => { sync(); linkZone('band'); run(); });
-    [cmIn.input, p.dx.input, p.dy.input, p.dz.input, p.rx.input, p.ry.input, p.rz.input, p.k.input]
+    [cmIn.input, p.dx.input, p.dy.input, p.dz.input, p.rx.input, p.ry.input, p.rz.input, p.k.input, p.rot4.input, p.scl4.input]
       .forEach(i => i.addEventListener('input', run));
     /* 中央子午线手改 → 反推带号；带号手改 → 正算中央子午线，都得重跑一遍结果；
        sync() 顺手把下方那句「现在写作 … 中央子午线 …」的说明跟着更新 */
@@ -1801,7 +1876,7 @@
 
     root.append(
       row(srcSel, dstSel), row(inKind, outKind, orderSel, nameColSel), row(bandSel, zoneNo, cmIn),
-      row(zoneIn, zoneOut, xyOrderSel, datumSel), pRow1, pRow2,
+      row(zoneIn, zoneOut, xyOrderSel, datumSel), pRow1, pRow2, pRow4,
       btns(btn('批量转换', run, 'primary'),
         btn('导入 CSV', () => fileCSV.click(), 'ghost'),
         btn('导入 SHP', () => fileSHP.click(), 'ghost'),
@@ -1819,6 +1894,10 @@
       note('说明：<b>84 与 2000</b> 只差厘米级，可当同一套用；<b>54、80</b> 是不同椭球（克拉索夫斯基 / IAG75），要真正和 84/2000 对齐必须用当地七参数（向测绘部门要，一般一个市县一套），'
         + '本工具默认不编参数、也不假装能算。<br>旋转符号按 EPSG 位置矢量法（Position Vector），跟大多数测绘软件一致；若你的参数是坐标框架法，把 rx ry rz 三个符号反过来填。'
         + '<br>高斯投影按 k=1、Y 含 500 km 假东；3 度带中央子午线 = 3×带号，6 度带 = 6×带号−3。'
+        + '<br><b>四参数</b>是<b>平面</b>模型（2 平移 + 1 旋转 + 1 尺度），只在同一个投影带内换平面坐标：'
+        + '地方独立坐标系 ↔ 2000 平面坐标、换投影面、小区域校正都用它，形变改正范围一般几十平方公里。'
+        + '它<b>不能</b>跨椭球——54/80 与 84/2000 之间椭球形状和地心都对不上，必须用七参数（三参数是只补平移的简化版）。'
+        + '选了四参数后输入输出都只能是平面坐标，不经过经纬度和投影；带号前缀在平移算完之后才拼。'
         + '<br><b>火星 GCJ-02</b>（高德、腾讯、谷歌中国）和 <b>百度 BD-09</b> 是在 WGS84 上加偏的国标算法，只认经纬度；'
         + '反算（火星/百度 → WGS84）用迭代逼近，误差 1e-10 度以内。它们不能和 54/80 直接互转，请经 WGS84 分两步。'
         + '<br><b>导入 SHP</b>：点、线、面都认，线和面按「点名_序号」拆成顶点；面会自动去掉首尾重复的闭合点。多要素图层会全部拆成一串点，重新导出时只合成一个要素，要保留多个要素请分次导入。'

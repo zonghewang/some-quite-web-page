@@ -341,6 +341,94 @@ async function suiteCoord(ctx, s) {
     if (base.endsWith(round.tag + '_shp.zip')) s.ok(`${round.label}：${base}`);
     else s.bad(round.label, `文件名应以 ${round.tag}_shp.zip 结尾，实际 ${base}`);
   }
+
+  // 1225b：四参数（平面）。只吃平面、只出平面；带号前缀必须在平移算完之后才拼
+  //（先拼带号 = 给平移量加 10⁶ 量级）。
+  // 参数与期望值来自一套独立实现：α=45″、ppm=−8.5 都带符号，
+  // 把 a/b 写反、把 ppm 当米、把旋转当弧度、把带号先拼，都会立刻偏出去。
+  const F4_PRM = { dx: '-1234.567', dy: '2345.678', rot: '0°0′45″', ppm: '-8.5' };
+  const F4_PTS = [
+    { src: ['4210000.000', '512000.000'], x: 4208617.848, y: 515259.786 },
+    { src: ['4215000.000', '517000.000'], x: 4213616.714, y: 520260.834 },
+    { src: ['4200000.000', '500000.000'], x: 4198620.551, y: 503257.706 },
+  ];
+  for (const round of [
+    { label: '四参数 平面直转（不带带号）', inZone: '不带带号', outZone: '不带' },
+    { label: '四参数 带号进出（39 带）', inZone: '已带带号', outZone: '带带号' },
+  ]) {
+    const batch = F4_PTS
+      .map((p) => p.src[0] + ',' + (round.inZone === '已带带号' ? '39' + p.src[1] : p.src[1]))
+      .join('\n');
+    const r = await ctx.ev(`(async () => {
+      location.hash = '#base';
+      await new Promise((r) => setTimeout(r, 120));
+      location.hash = '#coord';
+      await new Promise((r) => setTimeout(r, 360));
+      const log = [];
+      log.push(__st.set('源坐标类型', '高斯平面'));
+      log.push(__st.set('输出成', '高斯平面'));
+      log.push(__st.set('分带', '3 度带'));
+      log.push(__st.set('中央子午线', '117'));
+      log.push(__st.set('平面坐标顺序', 'X=北、Y=东'));
+      log.push(__st.set('首列', '没有点名'));
+      log.push(__st.set('输入 Y 是否已带带号', ${JSON.stringify(round.inZone)}));
+      log.push(__st.set('输出 Y 是否带带号', ${JSON.stringify(round.outZone)}));
+      log.push(__st.set('基准转换', '四参数'));
+      await new Promise((r) => setTimeout(r, 120));
+      log.push(__st.set('dx', ${JSON.stringify(F4_PRM.dx)}));
+      log.push(__st.set('dy', ${JSON.stringify(F4_PRM.dy)}));
+      log.push(__st.set('旋转', ${JSON.stringify(F4_PRM.rot)}));
+      log.push(__st.set('比例因子', ${JSON.stringify(F4_PRM.ppm)}));
+      log.push(__st.set('批量坐标', ${JSON.stringify(batch)}));
+      await new Promise((r) => setTimeout(r, 150));
+      __st.run();
+      await new Promise((r) => setTimeout(r, 400));
+      const tas = [...document.querySelector('#pane').querySelectorAll('textarea')];
+      const res = tas.find((t) => ((t.closest('.field') || {}).querySelector && (t.closest('.field').querySelector('label.lab') || {}).textContent || '').includes('转换结果'));
+      return { log: log.filter((x) => x !== 'ok'), text: res ? res.value : tas.map((t) => t.value).join('|') };
+    })()`);
+    if (!r || r.__err || r.log.length) {
+      s.bad(round.label, JSON.stringify(r));
+      continue;
+    }
+    const lines = String(r.text).trim().split('\n').filter(Boolean);
+    let whip = null;
+    F4_PTS.forEach((p, i) => {
+      if (whip) return;
+      const nums = ((lines[i] || '').match(/-?\d+\.\d+/g) || []).map(Number);
+      const wantY = round.outZone === '带带号' ? 39e6 + p.y : p.y;
+      if (nums.length < 2 || Math.abs(nums[0] - p.x) > 0.02 || Math.abs(nums[1] - wantY) > 0.02) {
+        whip = `第 ${i + 1} 行期望 x=${p.x.toFixed(3)} y=${wantY.toFixed(3)}，实际 ${lines[i] || '(空)'}`;
+      }
+    });
+    if (whip) s.bad(round.label, whip);
+    else s.ok(round.label);
+  }
+
+  // 四参数给了经纬度输入就该拦住，而不是照算出一堆偏出去的平面值
+  {
+    const r = await ctx.ev(`(async () => {
+      location.hash = '#base';
+      await new Promise((r) => setTimeout(r, 120));
+      location.hash = '#coord';
+      await new Promise((r) => setTimeout(r, 360));
+      __st.set('源坐标类型', '经纬度（十进制度）');
+      __st.set('输出成', '经纬度（十进制度）');
+      __st.set('基准转换', '四参数');
+      await new Promise((r) => setTimeout(r, 120));
+      __st.set('批量坐标', '116.4,39.9');
+      await new Promise((r) => setTimeout(r, 150));
+      __st.run();
+      await new Promise((r) => setTimeout(r, 300));
+      const tas = [...document.querySelector('#pane').querySelectorAll('textarea')];
+      const res = tas.find((t) => ((t.closest('.field') || {}).querySelector && (t.closest('.field').querySelector('label.lab') || {}).textContent || '').includes('转换结果'));
+      return { res: res ? res.value : '', tip: document.querySelector('#pane').innerText || '' };
+    })()`);
+    const empty = !String((r || {}).res || '').trim();
+    const hint = String((r || {}).tip || '').includes('只能吃平面坐标');
+    if (empty && hint) s.ok('四参数 拒收经纬度输入');
+    else s.bad('四参数 拒收经纬度输入', `结果应空且带提示，实际 res="${String((r || {}).res || '').slice(0, 60)}" hint=${hint}`);
+  }
 }
 
 // ================= 套件 3：数值字段非法输入 =================
