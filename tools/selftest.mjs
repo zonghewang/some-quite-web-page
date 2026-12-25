@@ -291,6 +291,54 @@ async function suiteCoord(ctx, s) {
       else s.bad(label, `期望 E=${wantE.toFixed(3)} N=${g.N.toFixed(3)}，实际 ${String(r.text).slice(0, 140).replace(/\n/g, ' ⏎ ')}`);
     }
   }
+
+  // 导出的文件名必须能看出「带不带号」：带号 → _GK_Zone_39，不带 → _GK_CM_117E。
+  // 原来两种都写成 _GK117，用户下载下来根本分不清，也看不出坐标系与 .prj 是否对应。
+  for (const round of [
+    { prefix: '带带号', tag: '_GK_Zone_39', label: '导出名区分带号（带带号）' },
+    { prefix: '不带', tag: '_GK_CM_117E', label: '导出名区分带号（不带带号）' },
+  ]) {
+    for (const f of fs.readdirSync(DL_DIR)) {
+      try { fs.unlinkSync(path.join(DL_DIR, f)); } catch {}
+    }
+    const go = await ctx.ev(`(async () => {
+      location.hash = '#base';
+      await new Promise((r) => setTimeout(r, 120));
+      location.hash = '#coord';
+      await new Promise((r) => setTimeout(r, 360));
+      const log = [];
+      log.push(__st.set('源坐标系', 'WGS84'));
+      log.push(__st.set('目标坐标系', 'WGS84'));
+      log.push(__st.set('源坐标类型', '经纬度（十进制度'));
+      log.push(__st.set('输出成', '高斯平面坐标'));
+      log.push(__st.set('输入顺序', '经度 / X 在前'));
+      log.push(__st.set('首列', '没有点名'));
+      log.push(__st.set('分带', '3 度带'));
+      log.push(__st.set('中央子午线', '117'));
+      log.push(__st.set('输出 Y 是否带带号', ${JSON.stringify(round.prefix === '带带号' ? '带带号' : '不带')}));
+      log.push(__st.set('批量坐标', '116.4,39.9'));
+      await new Promise((r) => setTimeout(r, 150));
+      __st.run();
+      await new Promise((r) => setTimeout(r, 500));
+      const btn = [...document.querySelectorAll('#pane button')].find((b) => b.textContent.includes('导出 SHP'));
+      if (!btn) return { err: '没有导出 SHP 按钮' };
+      btn.click();
+      await new Promise((r) => setTimeout(r, 300));
+      return { log: log.filter((x) => x !== 'ok') };
+    })()`);
+    if (!go || go.err || go.__err || go.log.length) {
+      s.bad(round.label, JSON.stringify(go));
+      continue;
+    }
+    const zipPath = await waitFile(DL_DIR, '.zip', 12000);
+    if (!zipPath) {
+      s.bad(round.label, '12 秒内没等到 zip 下载');
+      continue;
+    }
+    const base = path.basename(zipPath);
+    if (base.includes('_CGCS2000') && base.includes(round.tag)) s.ok(`${round.label}：${base}`);
+    else s.bad(round.label, `文件名应是 *_CGCS2000${round.tag}_shp.zip，实际 ${base}`);
+  }
 }
 
 // ================= 套件 3：数值字段非法输入 =================
@@ -700,8 +748,8 @@ async function suiteShp(ctx, s) {
 
   // 两轮导出：带带号 / 不带带号，看 .shp 的 bbox 与 .prj 的 False_Easting 是否都跟着变
   for (const round of [
-    { mode: '确实带带号', name: '带带号', wantXmin: 39448000, wantFE: 39500000 },
-    { mode: '不带带号', name: '不带带号', wantXmin: 448000, wantFE: 500000 },
+    { mode: '确实带带号', name: '带带号', wantXmin: 39448000, wantFE: 39500000, wantTag: '_GK_Zone_39' },
+    { mode: '不带带号', name: '不带带号', wantXmin: 448000, wantFE: 500000, wantTag: '_GK_CM_117E' },
   ]) {
     for (const f of fs.readdirSync(DL_DIR)) {
       try {
@@ -742,6 +790,7 @@ async function suiteShp(ctx, s) {
       else if (!near(head.xmin, round.wantXmin, 1)) s.bad(label, `.shp Xmin 应为 ${round.wantXmin}，实际 ${head.xmin}`);
       else if (!near(fe, round.wantFE, 1)) s.bad(label, `.prj False_Easting 应为 ${round.wantFE}，实际 ${fe}`);
       else if (!near(cm, 117, 0.01)) s.bad(label, `.prj Central_Meridian 应为 117，实际 ${cm}`);
+      else if (!path.basename(zipPath).includes(round.wantTag)) s.bad(label, `文件名该含 ${round.wantTag}，实际 ${path.basename(zipPath)}`);
       else s.ok(`${label}：Xmin ${head.xmin} / FE ${fe} / CM ${cm}`);
     } catch (e) {
       s.bad(label, '解析导出文件失败：' + ((e && e.message) || e));

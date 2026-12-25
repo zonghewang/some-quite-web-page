@@ -946,6 +946,15 @@
 
   const PRJ_SHORT = { wgs84: 'WGS1984', cgcs2000: 'CGCS2000', xian80: 'Xian1980', bj54: 'Beijing1954', gcj02: 'GCJ02', bd09: 'BD09' };
 
+  /* 导出文件名的坐标系标记，跟 .prj 里 PROJCS 的名字同一套写法：
+     带号 → CGCS2000_GK_Zone_42，不带号 → CGCS2000_GK_CM_126E，经纬度 → CGCS2000_geo。
+     原来两种都写成 _GK126（只有中央子午线），下载下来根本看不出这份文件带不带带号。 */
+  function crsTag(key, isPlane, cm, zone) {
+    const p = PRJ_SHORT[key] || 'PRJ';
+    if (!isPlane) return p + '_geo';
+    return p + ((isFinite(zone) && zone > 0) ? '_GK_Zone_' + zone : '_GK_CM_' + cm + 'E');
+  }
+
   function wktOf(key, isPlane, cm, zone) {
     const g = WKT_GEOG[key] || WKT_GEOG.wgs84;
     if (!isPlane) return g;
@@ -954,7 +963,7 @@
        否则 .prj 声明的还是 500000，GIS 会把 3900 多万的 X 当成离谱值。 */
     const pref = isFinite(zone) && zone > 0;
     const fe = pref ? 500000 + zone * 1e6 : 500000;
-    const nm = (PRJ_SHORT[key] || 'PRJ') + (pref ? '_GK_Zone_' + zone : '_GK_CM_' + cm + 'E');
+    const nm = crsTag(key, true, cm, pref ? zone : 0);
     return 'PROJCS["' + nm + '",' + g + ',PROJECTION["Gauss_Kruger"],PARAMETER["False_Easting",' + fe + '.0],'
       + 'PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",' + cm + '],'
       + 'PARAMETER["Scale_Factor",1.0],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
@@ -1691,7 +1700,7 @@
           ? [p.name, p.x.toFixed(3), p.y.toFixed(3)].join(',')
           : [p.name, p.y.toFixed(3), p.x.toFixed(3)].join(',');
       });
-      TT.download('points_' + (PRJ_SHORT[dstKey()] || 'out') + (lastPlane ? '_GK' + lastCM : '_geo') + '.csv',
+      TT.download('points_' + crsTag(dstKey(), lastPlane, lastCM, lastPlane ? lastZone : 0) + '.csv',
         head.concat(body).join('\n'), 'text/csv;charset=utf-8');
     }
 
@@ -1713,7 +1722,7 @@
       ]);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = nm + '_' + (PRJ_SHORT[dstKey()] || 'out') + (lastPlane ? '_GK' + lastCM : '_geo') + '_shp.zip';
+      a.download = nm + '_' + crsTag(dstKey(), lastPlane, lastCM, lastPlane ? lastZone : 0) + '_shp.zip';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       TT.flash(b, '已导出 ' + lastPts.length + ' 点 → '
@@ -2208,7 +2217,8 @@
       const wkt = isLL ? WKT_GEOG[dstSel.sel.value] || WKT_GEOG.wgs84
         : wktOf(dstSel.sel.value, true, last.usedCM || parseFloat(cmIn.input.value) || 117);
       const prj = new TextEncoder().encode(wkt);
-      const base = isLL ? 'regions_geo' : 'regions_GK' + (last.usedCM || '');
+      const base = isLL ? 'regions_geo'
+        : 'regions_GK_CM_' + (last.usedCM || parseFloat(cmIn.input.value) || 117) + 'E';
       const blob = zipStore([
         { name: base + '.shp', data: built.shp }, { name: base + '.shx', data: built.shx },
         { name: base + '.dbf', data: built.dbf }, { name: base + '.prj', data: prj }
@@ -3886,7 +3896,8 @@
         note += '；注意 ' + cm + '°E 不是 3 度带整带中央子午线（' + (Math.floor(cm / 3) * 3) + ' / ' + (Math.ceil(cm / 3) * 3) + '），按自定义子午线写';
       }
       return {
-        wkt: wkt, label: D.nm + ' · ' + band + ' · 中央子午线 ' + cm + '°E', epsg: epsg, unit: unit,
+        wkt: wkt, name: nm,
+        label: D.nm + ' · ' + band + ' · 中央子午线 ' + cm + '°E', epsg: epsg, unit: unit,
         strip: strip, addPrefix: addPrefix, noPrefix: !dataHasPrefix, zone: zone, plane: true, note: note
       };
     }
@@ -4212,7 +4223,7 @@
       const blob = zipStore(files);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = (fileName.replace(/\.[^.]+$/, '') || 'drawing') + '-shp.zip';
+      a.download = (fileName.replace(/\.[^.]+$/, '') || 'drawing') + '_' + (plan.name || 'shp') + '-shp.zip';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       headerInfo('已导出 <strong>' + summary.join('、') + '</strong>'
