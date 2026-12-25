@@ -149,6 +149,8 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 
 缓存方面只缓存字体 deb：项目没有 npm 依赖（全用 node 内置模块 + 浏览器），`node_modules` 缓存无从谈起；8 分钟里约 7 分钟是 1009 条断言本身，缓存救不了这部分。
 
+实测（1225a）：全量 8 分 30 秒；`only=overlay` 从触发到出结果 **39 秒**。字体 deb 缓存只省十几秒（无缓存装字体 19 秒，命中后 dpkg 离线装约 6 秒），别指望靠它提速 —— 要快就用 `only`。缓存 key 带版本号 `v1`，字体包升级要跟着改，否则一直吃旧 deb。
+
 `shp` 这个套件值得单说：屏幕上显示 8 位东坐标、文件里写成 6 位，肉眼完全看不出来，`.prj` 里声明的假东也可能跟数据对不上，进了 ArcGIS 才发现偏一整带。所以它不读屏幕，走真实下载 → 解 zip → 读 SHP 二进制头（shapeType + bbox）→ 读 prj 的 `False_Easting` 与 `Central_Meridian`，三方对不上就报错。
 
 两个设计上的取舍，改脚本时别绕回去：
