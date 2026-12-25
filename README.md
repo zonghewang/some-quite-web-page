@@ -141,7 +141,16 @@ node tools/selftest.mjs --only=func,coord                      # 只跑某几个
 - `layout`：`overflow center`（392 条，最慢的布局类）
 - `fuzz`：`numfuzz stress`（405 条）
 
-代价是 push 到上线之间要等：自检约 5 分钟 + 部署 1 分钟。只想验代码不发版就走 `test`（见下）。
+代价是 push 到上线之间要等。实测（1225b）一次完整发布 **3 分 41 秒**（三组并行自检 + 部署），之前单 job 全量是 8 分 30 秒。只想验代码不发版就走 `test`（见下）。
+
+仓库设置也跟着改了：Settings → Pages 的 Source 从「Deploy from a branch」换成 **GitHub Actions**（`build_type: workflow`）。不换这一步闸门就是壳 —— branch 部署照样 push 即上线，deploy job 成功也白搭。换完 legacy 的 `pages build and deployment` 不再触发，站点只由 `pages-deploy.yml` 覆盖。
+
+几个要注意的点：
+
+- 部署 job 用 `rsync` 把仓库拷到 `_site/`（排除 `.git` / `.github` / `_site`）再上传，别直接传仓库根
+- `concurrency` 用 `cancel-in-progress: false`：部署不能半路取消，否则站点可能只传了一半。连推两次会排队，第二次等第一次跑完
+- 自检失败时线上保持上一次的版本，不会 404；修好再 push 即可
+- 自定义域名靠仓库根的 `CNAME` 跟着 artifact 一起发布，切到 Actions 后照样生效（实测 `https://web-page.879229764.xyz/` 200）
 
 `tools-selftest.yml` 本身：
 
