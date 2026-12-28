@@ -28,7 +28,7 @@ jobs:
     permissions:
       contents: read
     with:
-      only: 'func,coord,overlay,files,shp,crypto,offline,smoke'
+      only: 'func,coord,cfg,overlay,files,shp,crypto,offline,smoke'
 
   layout:
     uses: ./.github/workflows/tools-selftest.yml

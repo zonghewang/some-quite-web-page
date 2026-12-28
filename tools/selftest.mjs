@@ -431,6 +431,120 @@ async function suiteCoord(ctx, s) {
   }
 }
 
+// ================= 套件：CFG / INI ↔ JSON 往返 =================
+// 判据不是「点了有反应」，是往返一遍必须回到原对象：
+// CFG → JSON → CFG → JSON，两次 JSON 深度相等。这类转换器最容易出的错
+// 恰恰是往返才暴露的（顶层标量位置、前导零被当数字、路径被当转义、井号被当注释）。
+const CFG_SRC = [
+  '; 注释行',
+  'app_name = "Demo Tool"',
+  'version = 1',
+  '',
+  '[server]',
+  'host = 0.0.0.0',
+  'port = 8080',
+  'timeout = 30.5',
+  'debug = false',
+  '',
+  '[server.tls]',
+  'enabled = true',
+  'cert = "C:\\temp\\a.pem"',
+  '',
+  '[client]',
+  'theme = dark        ; 行尾注释',
+  'color = #4f8cff',
+  'nick = 0012',
+  '',
+  '[plugin]',
+  'addons = author',
+  'addons = backup',
+  'enable_debug',
+].join('\n');
+
+function deepEq(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    return ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEq(a[k], b[k]));
+  }
+  return false;
+}
+
+async function suiteCfg(ctx, s) {
+  await ctx.viewport(1440, 900, false);
+  await ctx.goto(`${BASE}?t=${Date.now()}#base`);
+  await installHelper(ctx.ev);
+  ctx.state.consoleErrors = [];
+
+  const pass = async (dir, input) => {
+    const r = await ctx.ev(`(async () => {
+      location.hash = '#base';
+      await new Promise((r) => setTimeout(r, 120));
+      location.hash = '#cfg-json';
+      await new Promise((r) => setTimeout(r, 380));
+      const log = [];
+      log.push(__st.set('方向', ${JSON.stringify(dir)}));
+      log.push(__st.set('值的类型', '自动推断'));
+      log.push(__st.set('输入', ${JSON.stringify(input)}));
+      await new Promise((r) => setTimeout(r, 220));
+      const tas = [...document.querySelector('#pane').querySelectorAll('textarea')];
+      const lab = (t) => ((t.closest('.field') || {}).querySelector && (t.closest('.field').querySelector('label.lab') || {}).textContent || '');
+      const o = tas.find((t) => lab(t).includes('输出'));
+      return { log: log.filter((x) => x !== 'ok'), out: o ? o.value : '' };
+    })()`);
+    if (!r || r.__err || r.log.length) throw new Error(JSON.stringify(r));
+    return r.out;
+  };
+
+  let j1, o1;
+  try {
+    j1 = await pass('CFG / INI', CFG_SRC);
+    o1 = JSON.parse(j1);
+  } catch (e) {
+    s.bad('CFG → JSON', String(e.message || e).slice(0, 200) + ' | ' + String(j1 || '').slice(0, 140).replace(/\n/g, ' ⏎ '));
+    return;
+  }
+
+  const checks = [
+    ['port 是数字 8080', o1.server && o1.server.port === 8080],
+    ['timeout 是数字 30.5', o1.server && o1.server.timeout === 30.5],
+    ['debug 是布尔 false', o1.server && o1.server.debug === false],
+    ['nick 保住前导零 "0012"', o1.client && o1.client.nick === '0012'],
+    ['路径里的 \\t 没被当转义', o1.server && o1.server.tls && o1.server.tls.cert === 'C:\\temp\\a.pem'],
+    ['color 的 # 没被当注释', o1.client && o1.client.color === '#4f8cff'],
+    ['行尾 ; 注释已切掉', o1.client && o1.client.theme === 'dark'],
+    ['重复键合成数组', o1.plugin && Array.isArray(o1.plugin.addons) && o1.plugin.addons.join(',') === 'author,backup'],
+    ['裸指令按 true', o1.plugin && o1.plugin.enable_debug === true],
+    ['[server.tls] 拆成嵌套', !!(o1.server && o1.server.tls)],
+  ];
+  const whip = checks.filter(([, ok]) => !ok).map(([n]) => n);
+  if (whip.length) s.bad('CFG → JSON 关键值', '不符：' + whip.join('、') + ' | ' + j1.slice(0, 200).replace(/\n/g, ' ⏎ '));
+  else s.ok(`CFG → JSON 关键值（${checks.length} 项：类型 / 前导零 / 路径 / 注释 / 重复键）`);
+
+  // 往返：JSON → CFG → JSON，两次结果必须完全一样
+  let cfg2, o3;
+  try {
+    cfg2 = await pass('JSON → CFG', j1);
+    o3 = JSON.parse(await pass('CFG / INI', cfg2));
+  } catch (e) {
+    s.bad('往返 CFG→JSON→CFG→JSON', String(e.message || e).slice(0, 200));
+    return;
+  }
+  if (deepEq(o1, o3)) s.ok('往返无损：CFG → JSON → CFG → JSON');
+  else s.bad('往返无损', '第二次 JSON 与第一次不一致：' + JSON.stringify(o3).slice(0, 300));
+
+  // 顶层标量必须排在第一个 [段] 之前，否则读回来会挂到那个段下面
+  const li = cfg2.split('\n');
+  const headAt = li.findIndex((l) => l.trim().startsWith('['));
+  const scalAt = li.findIndex((l) => /^[A-Za-z_][\w.\-]*\s*=/.test(l));
+  if (headAt > 0 && scalAt >= 0 && scalAt < headAt) s.ok('JSON → CFG：顶层标量写在第一个段之前');
+  else s.bad('JSON → CFG 顺序', `段头在第 ${headAt + 1} 行、首个顶层标量在第 ${scalAt + 1} 行（标量必须靠前）`);
+
+  if (ctx.state.consoleErrors.length) s.bad('cfg 套件运行时异常', ctx.state.consoleErrors[0]);
+}
+
 // ================= 套件 3：数值字段非法输入 =================
 // 判据：输出区不许出现 NaN / Infinity / undefined / [object Object]。
 const NUM_BAD = /NaN|Infinity|undefined|\[object Object\]/;
@@ -1179,6 +1293,7 @@ async function suiteOverlay(ctx, s) {
 const SUITES = [
   ['func', '功能断言', suiteFunc],
   ['coord', '坐标黄金值', suiteCoord],
+  ['cfg', 'CFG 往返', suiteCfg],
   ['numfuzz', '数值非法输入', suiteNumFuzz],
   ['overflow', '横向溢出', suiteOverflow],
   ['center', '按钮居中', suiteCenter],

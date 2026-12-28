@@ -39,6 +39,22 @@ export const FUNC_CASES = [
   ['json-csv', [['方向', 'JSON 数组 → CSV', 1], ['输入', '[{"a":1,"b":2}]']], ['a,b']],
   ['json-yaml', [['方向', 'JSON → YAML', 1], ['输入', '{"a":1}']], ['a: 1']],
   ['json-toml', [['方向', 'JSON → TOML', 1], ['输入', '{"a":1}']], ['a = 1']],
+  // CFG / INI：段式、扁平、重复键、注释、引号路径、前导零，各钉一条
+  ['cfg-json', [['方向', 'CFG / INI'], ['输入', '[db]\nhost = 1.2.3.4\nport = 8080\ndebug = false\npath = a/b']],
+    ['"port":8080', '"debug":false', '"host":"1.2.3.4"', '"path":"a/b"']],
+  // 重复键合成数组；`;` 行尾注释要切掉，行中的 # 和 // 不能当注释
+  ['cfg-json', [['方向', 'CFG / INI'], ['输入', 'addons = a\naddons = b\ncolor = #ff0000 ; 行尾\nurl = http://x//y']],
+    ['["a","b"]', '"#ff0000"', '"http://x//y"']],
+  // 前导零留字符串、引号路径里的 \t 不当转义
+  ['cfg-json', [['方向', 'CFG / INI'], ['输入', 'nick = 0012\ncert = "C:\\temp\\a.pem"\ntag = "w"']],
+    ['"nick":"0012"', '"C:\\\\temp\\\\a.pem"', '"tag":"w"']],
+  // 反向：顶层标量写在段前，数组写成重复键
+  ['cfg-json', [['方向', 'JSON → CFG'], ['输入', '{"a":1,"s":{"b":"x y","c":true},"l":[1,2]}']],
+    ['a = 1', '[s]', 'b = "x y"', 'l = 1', 'l = 2']],
+  // 一律留字符串：8080 与 true 都不许变类型。方向必须显式给回去：
+  // 同一个工具连续两条用例时 hash 不变，UI 不会重建，上一条的方向会留着。
+  ['cfg-json', [['方向', 'CFG / INI'], ['值的类型', '一律留字符串'], ['输入', 'port = 8080\nok = true']],
+    ['"port":"8080"', '"ok":"true"']],
   ['xml-json', [['方向', 'XML → JSON', 1], ['输入', '<a>1</a>']], ['1']],
   ['json2code', [['JSON', '{"a":1,"b":"x"}'], ['生成目标', 'TypeScript', 1]], ['interface']],
   ['json-schema', [['JSON 样例', '{"a":1}'], ['要什么', 'JSON Schema', 1]], ['schema']],

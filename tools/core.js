@@ -310,6 +310,7 @@
     'csv-query': '表格与 CSV', 'xlsx-formula': '表格与 CSV',
     json2code: 'JSON 系', 'json-schema': 'JSON 系', 'json-yaml': 'JSON 系',
     'json-csv': 'JSON 系', 'json-toml': 'JSON 系', json: 'JSON 系',
+    'cfg-json': 'JSON 系',
     xml: '标记与查询', 'xml-json': '标记与查询', 'md-html': '标记与查询',
     sql: '标记与查询', cron: '标记与查询',
     'pdf-tool': '文档', flashcard: '学习',

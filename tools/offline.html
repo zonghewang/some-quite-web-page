@@ -576,7 +576,7 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
         <button class="qclear" id="qclr" type="button" title="清空搜索" aria-label="清空搜索" hidden>×</button>
         <kbd title="按 / 直接搜索">/</kbd>
       </div>
-      <div class="smeta" id="smeta">共 98 个工具 · 6 类</div>
+      <div class="smeta" id="smeta">共 99 个工具 · 6 类</div>
     </div>
     <div class="recent" id="recent" hidden></div>
     <nav id="list" aria-label="工具列表"></nav>
@@ -589,7 +589,7 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
 </div>
 
 <footer class="foot">
-  工具箱 · 98 个工具 · 版本 1225b · 全部在本地浏览器里跑，不上传任何内容 · <a href="offline.html" download="工具箱-离线版.html" style="border-bottom:1px solid currentColor">下载离线版</a> · <a href="#diag" style="border-bottom:1px solid currentColor">还原自检</a>
+  工具箱 · 99 个工具 · 版本 1228a · 全部在本地浏览器里跑，不上传任何内容 · <a href="offline.html" download="工具箱-离线版.html" style="border-bottom:1px solid currentColor">下载离线版</a> · <a href="#diag" style="border-bottom:1px solid currentColor">还原自检</a>
 </footer>
 
 <script>
@@ -905,6 +905,7 @@ ul.plain code { background: rgba(27,25,23,.05); padding: 1px 5px; border-radius:
     'csv-query': '表格与 CSV', 'xlsx-formula': '表格与 CSV',
     json2code: 'JSON 系', 'json-schema': 'JSON 系', 'json-yaml': 'JSON 系',
     'json-csv': 'JSON 系', 'json-toml': 'JSON 系', json: 'JSON 系',
+    'cfg-json': 'JSON 系',
     xml: '标记与查询', 'xml-json': '标记与查询', 'md-html': '标记与查询',
     sql: '标记与查询', cron: '标记与查询',
     'pdf-tool': '文档', flashcard: '学习',
@@ -12455,6 +12456,181 @@ var qrcode = function() {
     return out.trim();
   }
 
+  /* ---------- CFG / INI 迷你解析（配置文件 → 对象） ----------
+     真实世界的 .cfg 混着四种写法，这里都要认：
+       ① 段式       [Server] / host = 0.0.0.0
+       ② 扁平       language en        （中间是空格，没有等号）
+       ③ 指令式     bind "w" "+forward"（游戏 cfg 那种，值带引号）
+       ④ 重复键     addons = a / addons = b  → 数组
+     三条安全规则，都是从真文件里踩出来的：
+       - `#` 和 `//` 只在**行首**算注释。`color = #ff0000`、`url = http://a//b`
+         里的 `#`、`//` 必须留在值里，否则值被啃掉半截还不报错。
+       - `;` 可以在行尾，但只在引号外、且前面是空白时才算注释。
+       - 引号里**只解 \\" 和 \\\\**，其余反斜杠原样留着。
+         把 \\t \\n 也当转义的话，`cert = "C:\\temp\\a.pem"` 会被改成真 tab，路径就废了。 */
+  function cfgParse(text, opt) {
+    const o = Object.assign({ typed: true, dup: 'array', dots: true }, opt || {});
+    const root = {};
+    const warns = [];
+    let cur = root, curPath = '';
+
+    /* 去掉行尾注释：引号外、且前面是空白的 `;` 才切；行首 `#` `//` 整行算注释 */
+    function stripComment(s) {
+      let q = null;
+      for (let k = 0; k < s.length; k++) {
+        const ch = s[k];
+        if (q) {
+          if (ch === '\\') { k++; continue; }
+          if (ch === q) q = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'") { q = ch; continue; }
+        if (k === 0 && (ch === '#' || (ch === '/' && s[1] === '/'))) return '';
+        if (ch === ';' && (k === 0 || /\s/.test(s[k - 1]))) return s.slice(0, k);
+      }
+      return s;
+    }
+
+    /* 找键值分隔：引号外的第一个 `=`，其次 `:`，最后空白。
+       先 `=` 后 `:` 是为了 `url = http://host:8080` 不被 `:` 抢先切开。 */
+    function splitKV(t) {
+      let q = null, eq = -1, co = -1;
+      for (let k = 0; k < t.length; k++) {
+        const ch = t[k];
+        if (q) {
+          if (ch === '\\') { k++; continue; }
+          if (ch === q) q = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'") { q = ch; continue; }
+        if (ch === '=' && eq < 0) eq = k;
+        else if (ch === ':' && co < 0) co = k;
+      }
+      if (eq >= 0) return [t.slice(0, eq), t.slice(eq + 1)];
+      if (co >= 0) return [t.slice(0, co), t.slice(co + 1)];
+      const sp = t.search(/\s/);
+      if (sp > 0) return [t.slice(0, sp), t.slice(sp + 1)];
+      return [t, null];   /* 只有键没有值：开关项 */
+    }
+
+    function cast(v) {
+      const s = v.trim();
+      if (!s) return '';
+      if (s.length >= 2) {
+        const q = s[0];
+        if ((q === '"' || q === "'") && s[s.length - 1] === q) {
+          const inner = s.slice(1, -1);
+          /* 只解 \" \\，其他反斜杠保留（Windows 路径里 \t \n 是目录名不是控制符） */
+          return q === '"' ? inner.replace(/\\(["\\])/g, '$1') : inner;
+        }
+      }
+      if (!o.typed) return s;
+      const low = s.toLowerCase();
+      if (low === 'true' || low === 'yes' || low === 'on') return true;
+      if (low === 'false' || low === 'no' || low === 'off') return false;
+      if (low === 'null' || low === 'none' || low === 'nil') return null;
+      /* 数字要严：前导零（0012）、+86、0x1F 一律留字符串，这些多是编号不是数量 */
+      if (/^-?(0|[1-9]\d*)$/.test(s)) return Number(s);
+      if (/^-?(0|[1-9]\d*)\.\d+$/.test(s)) return Number(s);
+      if (/^-?(0|[1-9]\d*)(\.\d+)?[eE][-+]?\d+$/.test(s)) return Number(s);
+      return s;
+    }
+
+    const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+    let i = 0;
+    while (i < lines.length) {
+      const ln = i + 1;
+      let raw = lines[i++];
+      /* 续行：行尾反斜杠接下一行（`\` 结尾的路径属于极小概率，认了） */
+      while (/\\[ \t]*$/.test(raw) && i < lines.length) {
+        raw = raw.replace(/\\[ \t]*$/, '') + ' ' + lines[i++].trim();
+      }
+      const t = stripComment(raw).trim();
+      if (!t) continue;
+
+      const sec = t.match(/^\[([^\]]*)\]$/);
+      if (sec) {
+        const name = sec[1].trim();
+        if (!name) { warns.push('第 ' + ln + ' 行：空段名 [ ]，跳过'); continue; }
+        const parts = o.dots ? name.split(/[./]/).map(x => x.trim()).filter(Boolean) : [name];
+        cur = root;
+        for (const p of parts) {
+          if (cur[p] == null) cur[p] = {};
+          else if (typeof cur[p] !== 'object' || Array.isArray(cur[p])) {
+            warns.push('第 ' + ln + ' 行：段 [' + name + '] 的 ' + p + ' 已经是普通值，改建成对象');
+            cur[p] = {};
+          }
+          cur = cur[p];
+        }
+        curPath = parts.join('.');
+        continue;
+      }
+
+      const kv = splitKV(t);
+      const key = kv[0].trim();
+      if (!key) { warns.push('第 ' + ln + ' 行：键是空的，跳过'); continue; }
+      let val;
+      if (kv[1] == null) {
+        val = true;   /* 裸指令当开关为 true */
+        warns.push('第 ' + ln + ' 行：「' + key + '」没有值，按 true 处理');
+      } else {
+        val = cast(kv[1]);
+        if (o.typed && o.list && typeof val === 'string' && val.indexOf(',') > 0) {
+          val = val.split(',').map(x => cast(x));
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(cur, key)) {
+        if (o.dup === 'array') {
+          if (Array.isArray(cur[key])) cur[key].push(val);
+          else { cur[key] = [cur[key], val]; warns.push('第 ' + ln + ' 行：' + (curPath ? '[' + curPath + '] 下 ' : '') + '「' + key + '」重复出现，合成数组'); }
+        } else {
+          cur[key] = val;
+          warns.push('第 ' + ln + ' 行：' + (curPath ? '[' + curPath + '] 下 ' : '') + '「' + key + '」重复出现，只留最后一个');
+        }
+      } else {
+        cur[key] = val;
+      }
+    }
+    return { obj: root, warns };
+  }
+
+  /* 对象 → CFG。顺序很重要：顶层标量必须写在第一个 [段] 之前，
+     否则读回去会挂到错误的段下面（这是 INI 的结构性坑，不是排版问题）。 */
+  function cfgDump(obj, opt) {
+    const o = Object.assign({ dot: '.', quote: true }, opt || {});
+    const lines = [];
+    const fmt = (v) => {
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'boolean') return v ? 'true' : 'false';
+      if (typeof v === 'number') return String(v);
+      if (typeof v === 'object') return JSON.stringify(v);
+      const s = String(v);
+      /* 空串、含空白或 = ; # " [ ] 的要加引号；纯数字串也加，
+         否则 "0012" 这种字符串读回去会被当成数字 12，前导零就没了 */
+      return (s === '' || /[\s"'=;#\[\]]/.test(s) || /^-?\d+$/.test(s)) ? JSON.stringify(s) : s;
+    };
+    function walk(node, path) {
+      const scalars = [], tables = [];
+      Object.keys(node).forEach(k => {
+        const v = node[k];
+        if (v && typeof v === 'object' && !Array.isArray(v)) tables.push(k);
+        else scalars.push(k);
+      });
+      scalars.forEach(k => {
+        const v = node[k];
+        if (Array.isArray(v)) v.forEach(x => lines.push(k + ' = ' + fmt(x)));
+        else lines.push(k + ' = ' + fmt(v));
+      });
+      tables.forEach(k => {
+        const sub = path ? path + o.dot + k : k;
+        lines.push('[' + sub + ']');
+        walk(node[k], sub);
+      });
+    }
+    walk(obj, '');
+    return lines.join('\n') + '\n';
+  }
+
   /* ---------- CSV ---------- */
   function csvParse(text) {
     const rows = [];
@@ -16942,6 +17118,136 @@ var qrcode = function() {
         dir.sel.addEventListener('change', run);
         root.append(row(dir), a, btns(copyBtn(() => out.ta.value)), out);
         run();
+      }
+    },
+    {
+      id: 'cfg-json', cat: '数据与格式', icon: '⌗', title: 'CFG / INI ↔ JSON',
+      desc: '配置文件四种写法一起认：段式 [Server]、扁平 key value、游戏指令、重复键；注释、引号、续行都在。',
+      kw: 'cfg ini json 配置 config 转换 section 段 属性 properties 游戏 重复键 key=value',
+      ui(root) {
+        const dir = selectField('方向', [
+          { value: 'c2j', label: 'CFG / INI → JSON' },
+          { value: 'j2c', label: 'JSON → CFG / INI' }
+        ], 'c2j');
+        const typedSel = selectField('值的类型', [
+          { value: '1', label: '自动推断（8080 → 数字，false → 布尔）' },
+          { value: '0', label: '一律留字符串（保住 0012、+86 这种写法）' }
+        ], '1');
+        const indSel = selectField('JSON 缩进', [
+          { value: '2', label: '2 空格' },
+          { value: '4', label: '4 空格' },
+          { value: 't', label: 'Tab' },
+          { value: '0', label: '压缩成一行' }
+        ], '2');
+        const a = area('输入', '', 14);
+        const out = outArea('输出', 14);
+        const diag = el('div');
+
+        const EX_CFG = [
+          '; 应用配置（段式 + 扁平 + 重复键混着来）',
+          'app_name = "Demo Tool"',
+          'version = 1',
+          '',
+          '[server]',
+          'host = 0.0.0.0',
+          'port = 8080',
+          'timeout = 30.5',
+          'debug = false',
+          'tags = a,b,c',
+          '',
+          '[server.tls]',
+          'enabled = true',
+          'cert = "C:\\temp\\a.pem"',
+          '',
+          '[client]',
+          'theme = dark          ; 行尾注释',
+          'color = #4f8cff       ; 井号在值里，不是注释',
+          'nick = 0012',
+          '',
+          '[plugin]',
+          'addons = author',
+          'addons = backup',
+          'enable_debug'
+        ].join('\n');
+
+        const EX_JSON = JSON.stringify({
+          app_name: 'Demo Tool',
+          version: 1,
+          server: {
+            host: '0.0.0.0', port: 8080, timeout: 30.5, debug: false,
+            tags: ['a', 'b', 'c'],
+            tls: { enabled: true, cert: 'C:\\temp\\a.pem' }
+          },
+          client: { theme: 'dark', color: '#4f8cff', nick: '0012' },
+          plugin: { addons: ['author', 'backup'], enable_debug: true }
+        }, null, 2);
+
+        const countLeaves = (o) => {
+          let n = 0;
+          (function w(x) {
+            Object.keys(x).forEach(k => {
+              const v = x[k];
+              if (v && typeof v === 'object' && !Array.isArray(v)) w(v);
+              else n++;
+            });
+          })(o);
+          return n;
+        };
+
+        function run() {
+          diag.textContent = '';
+          try {
+            if (dir.sel.value === 'c2j') {
+              const r = cfgParse(a.ta.value, { typed: typedSel.sel.value === '1' });
+              const sp = indSel.sel.value === 't' ? '\t' : indSel.sel.value === '0' ? 0 : Number(indSel.sel.value);
+              out.ta.value = JSON.stringify(r.obj, null, sp);
+              diag.append(note('读成 ' + countLeaves(r.obj) + ' 个键'
+                + (r.warns.length
+                  ? '，<b>' + r.warns.length + ' 条要留意</b>：<br>' + r.warns.slice(0, 12).join('<br>')
+                    + (r.warns.length > 12 ? '<br>…另 ' + (r.warns.length - 12) + ' 条' : '')
+                  : '，没有异常。')));
+            } else {
+              const obj = JSON.parse(a.ta.value);
+              if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+                throw new Error('顶层得是 JSON 对象 { }，数组或单个值没地方放段名');
+              }
+              out.ta.value = cfgDump(obj);
+              diag.append(note('顶层标量写在第一个 [段] 之前（写段后面就会被读进那个段），'
+                + '嵌套对象按 [父.子] 展开，数组写成重复键，含空格或 = ; # [ ] 的值自动加引号。'));
+            }
+          } catch (e) {
+            out.ta.value = '转换失败：' + (e.message || e);
+          }
+        }
+
+        function fillSample() {
+          a.ta.value = dir.sel.value === 'c2j' ? EX_CFG : EX_JSON;
+        }
+
+        let dirty = false;
+        function sync() {
+          const j2c = dir.sel.value === 'j2c';
+          indSel.sel.parentElement.style.display = j2c ? 'none' : '';
+          typedSel.sel.parentElement.style.display = j2c ? 'none' : '';
+          run();
+        }
+        a.ta.addEventListener('input', () => { dirty = true; run(); });
+        dir.sel.addEventListener('change', () => { if (!dirty) fillSample(); sync(); });
+        typedSel.sel.addEventListener('change', run);
+        indSel.sel.addEventListener('change', run);
+        fillSample();
+        root.append(row(dir, typedSel, indSel), a,
+          btns(copyBtn(() => out.ta.value),
+            btn('换个示例', function () { dirty = false; fillSample(); run(); }, 'ghost')),
+          out, diag,
+          note('写法对应：<code>[a.b]</code> 默认拆成 <code>{"a":{"b":}}</code>；同名键出现两次合成数组（不丢数据）；'
+            + '裸指令（一行只有键名）按 <code>true</code> 处理。<br>'
+            + '注释：行首 <code>;</code> <code>#</code> <code>//</code> 整行忽略，行尾 <code>;</code> 也忽略；'
+            + '<b><code>#</code> 和 <code>//</code> 只在行首才算注释</b>，所以 <code>color = #ff0000</code>、'
+            + '<code>url = http://a//b</code> 不会被啃掉。<br>'
+            + '值只解 <code>\\"</code> 和 <code>\\\\</code>：<code>"C:\\temp"</code> 里的 <code>\\t</code> 是目录名，不是制表符。<br>'
+            + '不转的数字写法：前导零 <code>0012</code>、<code>+86</code>、<code>0x1F</code> 一律留字符串——它们多是编号，转成数字就丢格式了。'));
+        sync();
       }
     },
     {
