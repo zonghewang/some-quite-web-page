@@ -6,9 +6,10 @@
 <meta name="theme-color" content="#0a0908">
 <link rel="icon" type="image/png" sizes="32x32" href="../../assets/pwa/icon-32.png?v=smile1">
 <link rel="icon" type="image/png" sizes="16x16" href="../../assets/pwa/icon-16.png?v=smile1">
-<title>挽回十二星座 · 15 关一句话定生死</title>
-<meta name="description" content="十五个真实场景、十五句星座台词，四个选项看起来都对，只有一个不把人推远。答错即出局。结果自动保存在本机。">
+<title>挽回十二星座 · 12 套题 · 每套 15 关</title>
+<meta name="description" content="十二个星座，十二套独立的十五关。每套的题目、台词、判词都不一样，四个选项看起来都对，只有一个不把人推远。答错即出局，结果自动保存在本机。">
 <style>
+
 /* 挽回十二星座 · 深色黑棕极简，单文件自包含 */
 :root{
   --bg:#0a0908;
@@ -62,23 +63,23 @@ body::after{
 @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 
 /* ============ 首页 ============ */
-.hero{padding:calc(56px + env(safe-area-inset-top)) 0 0;text-align:center}
+.hero{padding:calc(38px + env(safe-area-inset-top)) 0 0;text-align:center}
 .kicker{font-size:11px;letter-spacing:.34em;text-indent:.34em;color:var(--gold3);text-transform:uppercase;margin-bottom:26px}
-.zodiac-ring{position:relative;width:104px;height:104px;margin:0 auto 26px;display:flex;align-items:center;justify-content:center}
+.zodiac-ring{position:relative;width:88px;height:88px;margin:0 auto 18px;display:flex;align-items:center;justify-content:center}
 .zodiac-ring::before{content:"";position:absolute;inset:0;border-radius:50%;
   border:1px solid var(--line2);animation:spin 34s linear infinite}
 .zodiac-ring::after{content:"";position:absolute;inset:12px;border-radius:50%;
   border:1px dashed rgba(216,185,140,.16);animation:spin 26s linear infinite reverse}
 @keyframes spin{to{transform:rotate(360deg)}}
-.zodiac-ring span{font-size:40px;color:var(--gold);line-height:1;
+.zodiac-ring span{font-size:34px;color:var(--gold);line-height:1;
   font-variant-emoji:text;-webkit-font-feature-settings:"liga" 0;
   filter:drop-shadow(0 0 14px rgba(216,185,140,.28))}
 h1.title{font-family:"Songti SC","Noto Serif SC",Georgia,serif;font-weight:500;
-  font-size:clamp(30px,8.6vw,40px);line-height:1.28;letter-spacing:.02em;margin:0 0 6px}
+  font-size:clamp(27px,7.6vw,34px);line-height:1.3;letter-spacing:.02em;margin:0 0 6px}
 h1.title em{font-style:normal;
   background:linear-gradient(116deg,var(--gold2),var(--gold) 46%,var(--gold3));
   -webkit-background-clip:text;background-clip:text;color:transparent}
-.subline{color:var(--dim);font-size:13.5px;letter-spacing:.06em;margin-bottom:30px}
+.subline{color:var(--dim);font-size:13px;letter-spacing:.06em;margin-bottom:20px}
 .intro{color:#cfc4b4;font-size:14.5px;line-height:1.95;text-align:left;
   padding:22px 22px;border-radius:var(--r);
   background:linear-gradient(180deg,var(--card2),var(--card));
@@ -201,6 +202,8 @@ h1.title em{font-style:normal;
 .replay{font-size:13.5px;line-height:1.8;color:#bfb4a4;padding:14px 15px;border-radius:14px;
   background:rgba(180,100,90,.07);border:1px solid var(--badline);margin-bottom:10px}
 .replay b{display:block;font-weight:500;color:#d79c92;font-size:12px;letter-spacing:.1em;margin-bottom:6px}
+.verdict .die{display:block;margin-top:11px;padding-top:11px;border-top:1px solid var(--line);
+  color:var(--gold3);font-size:13px;line-height:1.9;letter-spacing:.01em}
 .verdict{font-size:13.5px;line-height:1.85;color:#b8ad9d;padding:0 2px 18px}
 .deathrate{border-radius:16px;padding:15px 16px 16px;margin-bottom:20px;
   background:rgba(255,255,255,.025);border:1px solid var(--line)}
@@ -216,11 +219,8 @@ h1.title em{font-style:normal;
 .lesson p{position:relative;margin:0 0 11px;padding-left:17px;font-size:13.4px;line-height:1.92;color:#b9ae9e}
 .lesson p::before{content:"";position:absolute;left:0;top:.72em;width:5px;height:5px;border-radius:50%;
   background:var(--gold3);opacity:.7}
-.sheet .acts{position:sticky;bottom:-24px;display:flex;flex-direction:column;gap:9px;
-  margin:22px -24px -24px;padding:18px 24px 24px;
-  background:linear-gradient(180deg,rgba(19,15,12,0) 0%,rgba(17,13,10,.72) 34%,rgba(16,12,10,.97) 58%,#100c0a 78%);
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.sheet.gold .acts{background:linear-gradient(180deg,rgba(20,16,12,0) 0%,rgba(19,15,12,.72) 34%,rgba(18,14,11,.97) 58%,#120e0b 78%)}
+.sheet .acts{display:flex;flex-direction:column;gap:9px;margin:26px 0 0;padding:0}
+.sheet .acts .btn{min-height:52px}
 
 /* 通关页 */
 .win-star{width:66px;height:66px;margin:0 auto 18px;border-radius:50%;display:flex;align-items:center;justify-content:center;
@@ -259,6 +259,50 @@ h1.title em{font-style:normal;
 @media (min-height:860px) and (min-width:520px){
   .hero{padding-top:96px}
 }
+/* ============ 星座墙 ============ */
+.zgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:20px 0 0}
+.zcard{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;
+  padding:15px 6px 12px;border-radius:16px;cursor:pointer;font-family:inherit;
+  background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.006));
+  border:1px solid var(--line);color:var(--txt);
+  transition:border-color .26s var(--ease),background .26s var(--ease),transform .26s var(--ease),box-shadow .3s var(--ease);
+  animation:optIn .5s var(--ease) both;animation-delay:calc(var(--i) * 40ms)}
+.zcard .zsym{font-size:20px;line-height:1;color:var(--gold);font-variant-emoji:text;
+  transition:filter .26s var(--ease)}
+.zcard b{font-size:13px;font-weight:500;letter-spacing:.02em;color:#efe6d8}
+.zcard i{font-style:normal;font-size:9.5px;letter-spacing:.03em;color:var(--dim2)}
+.zcard u{text-decoration:none;font-size:9px;letter-spacing:.1em;color:var(--gold3);opacity:.75;margin-top:1px}
+.zcard:hover{border-color:var(--line2);transform:translateY(-2px);
+  background:linear-gradient(180deg,rgba(216,185,140,.09),rgba(255,255,255,.01));
+  box-shadow:0 12px 26px -20px #000}
+.zcard:hover .zsym{filter:drop-shadow(0 0 10px rgba(216,185,140,.5))}
+.zcard:active{transform:scale(.985)}
+
+.dates{display:none;margin:14px 0 0;border-radius:16px;overflow:hidden;
+  border:1px solid var(--line);background:rgba(255,255,255,.018)}
+.dates.on{display:block;animation:fadeUp .34s var(--ease) both}
+.dates .drow{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 15px;border-bottom:1px solid rgba(216,185,140,.07);
+  font-size:12.5px;color:var(--dim);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;
+  width:100%;font-family:inherit;text-align:left;transition:background .2s,color .2s}
+.dates .drow:last-child{border-bottom:0}
+.dates .drow:hover{background:rgba(216,185,140,.06);color:var(--txt)}
+.dates .drow b{font-weight:500;color:var(--gold2);font-size:12.5px}
+.dates .drow span{color:var(--dim2);font-size:11px}
+
+.chip.suit{color:var(--gold3);background:transparent;border-color:var(--line)}
+.tip{margin:14px 0 0;font-size:11.5px;color:var(--dim2);line-height:1.8;text-align:center}
+
+@media (min-width:900px){
+  .app{max-width:760px;padding-left:26px;padding-right:26px}
+  .hero{padding-top:52px}
+  .zgrid{grid-template-columns:repeat(4,1fr);gap:12px}
+  .zcard{padding:19px 8px 15px}
+  .zcard .zsym{font-size:23px}
+  .zcard b{font-size:14px}
+  .opt{padding:18px 18px 18px 16px;font-size:15.2px}
+  .quote .say{font-size:19px}
+}
 </style>
 </head>
 <body>
@@ -266,31 +310,32 @@ h1.title em{font-style:normal;
 
 <main class="app">
 
-  <!-- ================= 首页 ================= -->
+  <!-- ================= 首页 · 星座墙 ================= -->
   <section class="view on" id="v-home">
     <div class="hero">
       <div class="kicker">Revive · 十二星座</div>
       <div class="zodiac-ring"><span>&#9800;&#65038;</span></div>
       <h1 class="title">挽回<em>十二星座</em></h1>
-      <div class="subline">15 关 · 一句话定生死</div>
+      <div class="subline">12 套题 · 每套 15 关 · 一句话定生死</div>
     </div>
 
     <div class="intro">
-十五个真实场景，十五句星座台词。每个问题有四个选项，<b>看起来都对</b>，但只有一个不会把人推得更远。选错立刻出局，没有第二次机会。前五关考你会不会着急，中间五关考你会不会绕路，最后五关考你会不会用诚意换承诺。
+十二个星座，十二套完全不同的题。每个星座一套十五关，<b>场景、台词、判词全是各自写的</b>，不换名字复用。每关四个选项，看起来都对，但只有一个不会把人推得更远。选错立刻出局。同一套里，前五关考你会不会急，中间五关考你会不会绕，最后五关考你会不会用诚意换承诺。
     </div>
 
     <div class="stats">
-      <div class="stat"><u>关卡</u><b>15<small>关</small></b></div>
-      <div class="stat"><u>星座</u><b>12<small>个</small></b></div>
-      <div class="stat"><u>通用危机</u><b>3<small>场</small></b></div>
-      <div class="stat"><u>平均阵亡率</u><b>74<small>%</small></b></div>
+      <div class="stat"><u>星座套数</u><b>12<small>套</small></b></div>
+      <div class="stat"><u>总关卡</u><b>180<small>关</small></b></div>
+      <div class="stat"><u>每套关卡</u><b>15<small>关</small></b></div>
+      <div class="stat"><u>平均阵亡率</u><b id="avgRate">&mdash;<small>%</small></b></div>
     </div>
 
-    <div class="play">
-      <button class="btn main" id="start">开始挑战</button>
-      <div class="under">答错即出局 · 一关只有一次机会</div>
-      <div class="under">结果自动存进 <a href="../history/index.html" target="_blank" rel="noopener">我的记录</a> · 可回看每一次阵亡</div>
-    </div>
+    <div class="zgrid" id="zgrid"></div>
+
+    <button class="btn flat" id="dateToggle">不知道他是哪个星座？按生日查</button>
+    <div class="dates" id="dates"></div>
+
+    <div class="under" style="margin-top:18px">结果自动存进 <a href="../history/index.html" target="_blank" rel="noopener">我的记录</a> · 可回看每一次阵亡</div>
 
     <div class="homenote">
       星座不是命，是人在那一刻护住自己的方式。<br>
@@ -301,7 +346,7 @@ h1.title em{font-style:normal;
   <!-- ================= 关卡页 ================= -->
   <section class="view" id="v-game">
     <div class="topbar">
-      <div class="lv" id="lvLabel">第 1 关 / 15</div>
+      <div class="lv" id="lvLabel">白羊座 · 第 1 关 / 15</div>
       <button class="quit" id="quit">退出</button>
     </div>
     <div class="track"><div class="fill" id="fill"></div></div>
@@ -311,7 +356,7 @@ h1.title em{font-style:normal;
       <div class="chips">
         <span class="chip sym" id="sym">&#9800;&#65038;</span>
         <span class="chip" id="sign">白羊座</span>
-        <span class="chip tag" id="tag">断联第 3 天</span>
+        <span class="chip tag" id="tag"></span>
       </div>
       <p class="scene" id="scene"></p>
       <div class="quote">
@@ -330,7 +375,7 @@ h1.title em{font-style:normal;
   <div class="sheet" id="deadSheet">
     <div class="cap">G A M E &nbsp; O V E R</div>
     <h2 id="deadTitle">你死在第 1 关</h2>
-    <div class="where" id="deadWhere">白羊座 · 断联第 3 天</div>
+    <div class="where" id="deadWhere"></div>
 
     <div class="replay"><b>你选了</b><span id="deadPick"></span></div>
     <div class="verdict" id="deadWhy"></div>
@@ -348,6 +393,7 @@ h1.title em{font-style:normal;
     <div class="acts">
       <button class="btn main" id="retry">继续挑战</button>
       <button class="btn ghost" id="restart">重新开始</button>
+      <button class="btn flat" id="changeZod">换一个星座</button>
     </div>
   </div>
 </div>
@@ -355,11 +401,11 @@ h1.title em{font-style:normal;
 <!-- ================= 通关页 ================= -->
 <div class="overlay" id="ov-win">
   <div class="sheet gold">
-    <div class="win-star">✦</div>
+    <div class="win-star">&#10022;</div>
     <div class="win-title">
       <div class="cap">ALL &nbsp; C L E A R</div>
       <h2 id="winTitle"></h2>
-      <div class="where">15 / 15 · 你走完了全程</div>
+      <div class="where" id="winWhere">15 / 15 · 你走完了全程</div>
     </div>
 
     <div class="prose" id="winProse"></div>
@@ -371,7 +417,7 @@ h1.title em{font-style:normal;
 
     <div class="acts">
       <button class="btn main" id="saveWin">保存这次战绩</button>
-      <button class="btn ghost" id="winAgain">再玩一次</button>
+      <button class="btn ghost" id="winAgain">再玩一套</button>
       <button class="btn flat" id="winHistory">查看我的记录</button>
     </div>
   </div>
@@ -379,559 +425,372 @@ h1.title em{font-style:normal;
 
 <div class="toast" id="toast"></div>
 
+<script src="data/aries.js"></script>
+<script src="data/taurus.js"></script>
+<script src="data/gemini.js"></script>
+<script src="data/cancer.js"></script>
+<script src="data/leo.js"></script>
+<script src="data/virgo.js"></script>
+<script src="data/libra.js"></script>
+<script src="data/scorpio.js"></script>
+<script src="data/sagittarius.js"></script>
+<script src="data/capricorn.js"></script>
+<script src="data/aquarius.js"></script>
+<script src="data/pisces.js"></script>
 <script>
-/* ============================================================
- * 挽回十二星座 · 15 关
- * 所有关卡、文案、判定、阵亡率、感悟全部写死在本文件里。
- * 设计原则：四个选项都像对的，错的那个一定在「把选择权和压力递回去」。
- * ============================================================ */
+/* 挽回十二星座 · 12 套 × 15 关
+ * 数据在 data/*.js，每个文件注册一套（window.SETS[key]）。
+ * 判定逻辑：正确答案 = 不把选择权和压力递回去的那一句。
+ */
+(function(){
+'use strict';
 
-var LEVELS = [
-  /* ---------- 第一段：别着急（1-5） ---------- */
-  {
-    sign:'白羊座', sym:'♈', tag:'断联第 3 天 · 23:07',
-    scene:'你们已经三天没联系。你刚准备关灯，手机亮了——是他。',
-    line:'「在吗」',
-    q:'这两个字后面什么都没有。',
-    die:'他不是在找答案，他在找一扇没关死的门。',
-    echo:'接住了。你给了回应，没给他作业。',
-    opts:[
-      {t:'「在，怎么了？」', why:'秒回加追问，等于告诉他「我一直等着」。他还没想好说什么，你就先给了他一件必须交代的事。'},
-      {t:'「在。你说，我不急。」', ok:true},
-      {t:'「这么晚了，是不是出什么事了？」', why:'连环追问把一句「在吗」变成了事故现场。他本来只是想试一下，现在得先解释自己。'},
-      {t:'先不回，等二十分钟再说。', why:'克制一旦开始计时，就不是克制，是筹码。他感受得到那个「我故意晚回」。'}
-    ]
-  },
-  {
-    sign:'金牛座', sym:'♉', tag:'断联第 7 天 · 傍晚',
-    scene:'他发来一张照片：你们以前常去的那家面馆，桌上还是那两碗。',
-    line:'「今天路过这儿，还是那个味道。」',
-    q:'他发这张图，什么要求都没提。',
-    die:'念旧是他的方式，不是你动手的信号。',
-    echo:'接住了。你只是陪他把那碗面记得更久一点。',
-    opts:[
-      {t:'「我也想去，周末一起？」', why:'他刚露出一点柔软，你立刻兑换成约见。金牛会马上缩回壳里：原来你等的就是这个。'},
-      {t:'「你是不是想我了？」', why:'把暗示翻译成结论，等于逼他承认或否认。他没有第三个选项，只能防守。'},
-      {t:'「这家店我也一直记得。」', ok:true},
-      {t:'回一张你自己的照片。', why:'等价交换式的怀念，把「我想你」变成「你看我也过得不错」。两个人都没往前走一步。'}
-    ]
-  },
-  {
-    sign:'双子座', sym:'♊', tag:'凌晨的动态',
-    scene:'他发了一条很丧的动态，配图是凌晨的马路。共同好友都在看，没人敢评论。',
-    line:'「（动态）有些路得自己走完。」',
-    q:'他什么都没@，什么都没说。',
-    die:'他不缺一个来救他的人，他缺一个不追问的人。',
-    echo:'接住了。你留了一个「我在」，没留需要他处理的东西。',
-    opts:[
-      {t:'私聊：「你还好吗？」', why:'一句「还好吗」是关心，也是一个问句。他会立刻切回「我没事」的版本，你就见不到真的他了。'},
-      {t:'转给共同朋友：「他最近怎么了？」', why:'绕过他去打听，是最快让他把门关死的做法。而且话传三手，一定变形。'},
-      {t:'发一条更丧的动态，让他来关心你。', why:'用情绪对冲情绪。他刷到只会更累：原来你也需要人接住。'},
-      {t:'评论一句「这条我懂」，然后什么都不做。', ok:true}
-    ]
-  },
-  {
-    sign:'巨蟹座', sym:'♋', tag:'傍晚 · 两个字的回复',
-    scene:'你上午发的消息，他傍晚回了一个「嗯嗯」，然后没有下文。',
-    line:'「嗯嗯」',
-    q:'对话框停在这里。',
-    die:'巨蟹最怕的不是冷淡，是被留在半句话里。',
-    echo:'接住了。一个体面的收尾，比十句追问更让人安心。',
-    opts:[
-      {t:'「那先这样，我去忙了，晚安。」', ok:true},
-      {t:'「你是不是不想聊？」', why:'把他的疲惫翻译成拒绝，还要求他当场否认。他会为了保护你而说「没有啊」，然后更累。'},
-      {t:'再发两三条，换个话题。', why:'用信息量换回应，等于替他做完了所有努力。他会觉得自己欠你一场对话。'},
-      {t:'也回一个「嗯嗯」，看他怎么办。', why:'对等的冷淡不是边界，是赌气。你们会一起卡在这三个字里。'}
-    ]
-  },
-  {
-    sign:'狮子座', sym:'♌', tag:'共同朋友转来一句话',
-    scene:'他的朋友跟你说：「他昨天喝多了，说你们那事儿，他没错。」',
-    line:'「（转述）他说他没错。」',
-    q:'这句话经过了三个人，才到你耳朵里。',
-    die:'狮子要的是台阶，不是战场。',
-    echo:'接住了。你没有在别人的嘴里跟他打架。',
-    opts:[
-      {t:'找他对质：「你到底跟谁说了什么？」', why:'你去追一句三手的话，等于承认自己正被这句话牵着走。他会觉得被审问。'},
-      {t:'让朋友带句话：「我没觉得是我的错。」', why:'在同一个传话渠道里应战，两个人都成了别人的谈资，而且谁都不肯先落地。'},
-      {t:'什么都不做，等他自己说。', ok:true},
-      {t:'发条朋友圈：「有些人永远觉得自己没错。」', why:'公开的讽刺会把他钉在「我必须更硬」的位置上。面子和关系，他只能选一个。'}
-    ]
-  },
+var ORDER = ['aries','taurus','gemini','cancer','leo','virgo','libra','scorpio','sagittarius','capricorn','aquarius','pisces'];
+var SETS = window.SETS || {};
+var HKEY = 'sqwp.history.v1';
+var TID  = 'revive12';
 
-  /* ---------- 第二段：别绕路（6-10） ---------- */
-  {
-    sign:'处女座', sym:'♍', tag:'一个月后 · 很客气的一句',
-    scene:'「最近怎么样。」后面是句号，不是问号。太客气了，客气得像同事。',
-    line:'「最近怎么样。」',
-    q:'他在用「正常」试探你还稳不稳。',
-    die:'你先把情绪端上桌了，他只好退回去。',
-    echo:'接住了。你像一个过得很好的人那样，正常回答了他。',
-    opts:[
-      {t:'「你突然这么客气，我有点不适应。」', why:'评价他的语气，会让他立刻意识到自己「暴露了」，然后把语气收得更紧。'},
-      {t:'「我不好，我一直在想你。」', why:'他没问到这个，你先交了底。他会想：这么久了你还停在这儿，我不敢再往前走一步。'},
-      {t:'「怎么，忽然想起我了？」', why:'反问带着刺。他要么尴尬收回，要么反刺一句，这轮对话没有第二次了。'},
-      {t:'「挺好的。你呢，工作那边还顺利吗？」', ok:true}
-    ]
-  },
-  {
-    sign:'天秤座', sym:'♎', tag:'共同朋友的生日局',
-    scene:'包间里人不少，你们被安排在同一张桌子。他进门时看见你了，点了下头。',
-    line:'「（他点头，然后去找位置坐。）」',
-    q:'接下来这几个小时，你要怎么待？',
-    die:'天秤在读你的分寸感，你却在演。',
-    echo:'接住了。你把他当普通朋友对待，这比任何表现都有分量。',
-    opts:[
-      {t:'全程避开他，只跟别人聊。', why:'刻意的回避，比打招呼更像「还没放下」。在场每个人都看得出来。'},
-      {t:'走过去打个招呼，说两句就自然走开。', ok:true},
-      {t:'找机会把他拉到阳台单独聊。', why:'在一个他走不掉的场合把他单独留下来，是最典型的情境逼迫。他会记你一账。'},
-      {t:'故意和别的异性聊得很开心，让他看见。', why:'刺激是最廉价的手段，也是他最熟悉的套路。他一晚上都不会再看你第二次。'}
-    ]
-  },
-  {
-    sign:'天蝎座', sym:'♏', tag:'一个月后的凌晨',
-    scene:'分手那天他说「以后别再联系了」。今天你睡醒摸手机，看到他给一张去年的旧照片点了赞。就一个赞。',
-    line:'（一个赞，没有别的。）',
-    q:'凌晨两点，一个赞。',
-    die:'天蝎的每个动作都在试探：你会不会被牵走。',
-    echo:'接住了。你没有为一条通知，改掉自己的作息。',
-    opts:[
-      {t:'立刻私聊：「你还有意思吗？」', why:'一个赞换来一句质问，等于告诉他「我一直在等这个信号」。他随时可以再收回去。'},
-      {t:'也去把他所有旧照都点一遍。', why:'以牙还牙看着解气，实际是两个成年人用点赞打架。他只会觉得你还没长大。'},
-      {t:'不回、不改头像、不发暗示，照常生活。', ok:true},
-      {t:'发一条只有他能看懂的动态。', why:'「只有他懂」的东西，他一定懂。他也会懂：你在钓他。'}
-    ]
-  },
-  {
-    sign:'射手座', sym:'♐', tag:'他突然发来行程',
-    scene:'「下周去云南，一个人。」这三个字像在留门，也像在划界。',
-    line:'「下周去云南，一个人。」',
-    q:'他把自由摊在桌上了。',
-    die:'他摊开的是自由，你伸手去拿了。',
-    echo:'接住了。你祝福了他的行程，没有试图占一个位置。',
-    opts:[
-      {t:'「云南这个季节不错，路上小心。」', ok:true},
-      {t:'「一个人？那我去找你吧。」', why:'他说的是「一个人」，你听成了「你可以来」。这一步跨过去，他下次不会再告诉你行程。'},
-      {t:'「一个人去干嘛，是不是想散心？」', why:'审问动机。射手最受不了被分析，他会笑着把话岔开，然后不再分享。'},
-      {t:'「你以前说带我去的。」', why:'旧账是最好的关门器。他会觉得这趟旅行还没出发，就已经欠你一次。'}
-    ]
-  },
-  {
-    sign:'摩羯座', sym:'♑', tag:'他公司出事，他一个字没说',
-    scene:'你从他同事那儿听说，他那个项目黄了，最近天天加班到凌晨。他的朋友圈一条没发。',
-    line:'（沉默。）',
-    q:'你知道，他不知道你知道。',
-    die:'摩羯不要「必须回应的关心」，要「可以选择的支撑」。',
-    echo:'接住了。你递了一只手，没递账单。',
-    opts:[
-      {t:'发一条长消息：「我一直在，需要我就说。」', why:'「我一直在」是承诺，也是一笔债。他回了就得交代，不回就欠着。于是他不回。'},
-      {t:'直接打电话过去。', why:'强行占用他的当下。他可能正在挨骂、正在崩，你的电话会变成又一件要处理的事。'},
-      {t:'发一句：「听说你那边有点麻烦，不用回。需要人，打个电话就行。」', ok:true},
-      {t:'什么都不做，怕打扰他。', why:'「怕打扰」常常是「怕被拒绝」的另一种说法。你没有打扰他，你只是缺席了。'}
-    ]
-  },
+var st = { k:null, lv:0, locked:false, saved:false, view:null };
 
-  /* ---------- 第三段：别用诚意换承诺（11-15） ---------- */
-  {
-    sign:'水瓶座', sym:'♒', tag:'凌晨一点 · 一句很重的话',
-    scene:'他发来：「你觉得我们当时，到底哪儿出问题了。」这个问题，可以聊一晚上，也可以聊崩。',
-    line:'「你觉得我们当时，到底哪儿出问题了。」',
-    q:'他想弄清楚，你想赢。',
-    die:'复盘一旦变成清算，谁都不肯先落地。',
-    echo:'接住了。你只认自己那半份，没去分他那半份。',
-    opts:[
-      {t:'一条条列出来：你那时候怎么怎么样。', why:'复盘变成清单，就是清算。他会一条条反驳，你们会从「哪儿出问题」聊到「谁更过分」。'},
-      {t:'「我那部分我认。你想聊到哪儿，我就聊到哪儿。」', ok:true},
-      {t:'「都过去了，别想了。」', why:'他难得打开的门，被你先关上。他会记住：原来你不想谈。'},
-      {t:'「问题是你不肯说心里话。」', why:'把指责说成坦诚，是最难反驳的一种攻击。他会沉默，然后结束这个话题。'}
-    ]
-  },
-  {
-    sign:'双鱼座', sym:'♓', tag:'凌晨 · 他喝多了',
-    scene:'一条 12 秒的语音，点开只有很长的呼吸声，和一个没说完的字。',
-    line:'（12 秒的呼吸。）',
-    q:'他可能已经睡了，也可能在等你说点什么。',
-    die:'你在趁一个不清醒的人，问清醒时不敢问的话。',
-    echo:'接住了。你把这一夜留给了他，也留给了明天。',
-    opts:[
-      {t:'立刻打回去。', why:'他喝多了，你打回去，等于把「你说了什么」变成一场必须当场交代的通话。明天他会后悔，并且记恨这个电话。'},
-      {t:'「我知道是你。」然后就不回了。', why:'半句话最伤人。你留下悬念，他会整夜猜你的意思，第二天带着疲惫来面对你。'},
-      {t:'「你说话啊。」', why:'逼一个喝多了的人组织语言，你只会得到一个更乱的答案，和一个更糟的早晨。'},
-      {t:'「你喝多了，先睡。醒了想说什么，我都在。」', ok:true}
-    ]
-  },
-  {
-    sign:'水逆期', sym:'✧', tag:'第 13 关 · 旧聊天记录',
-    scene:'他发来一张截图：三年前你们第一次吵架后，他说「我不会走的」。下面只跟了一句。',
-    line:'「那会儿真傻。」',
-    q:'他把过去摊开了一角。',
-    die:'你们一起沉进了过去，谁也没说话。',
-    echo:'接住了。你承认了过去，但把话头放在了现在。',
-    opts:[
-      {t:'「那会儿是挺傻的。现在呢，你过得还行吗？」', ok:true},
-      {t:'「是啊，那时候多好。」', why:'两个人一起怀旧很温柔，也很危险：你们用过去填满了现在的空白。聊完，还是原地。'},
-      {t:'「你要是舍不得，就直说。」', why:'点破是爽的，也是残忍的。他刚伸手，你就要他把手举高给你看。'},
-      {t:'不回，让他自己回味。', why:'用沉默惩罚他的主动，是最消耗的赢法。他下次不会再把过去递给你。'}
-    ]
-  },
-  {
-    sign:'他的生日', sym:'☾', tag:'第 14 关 · 日历提醒',
-    scene:'手机弹出提醒：今天是他生日。你们上一次说话，是两个月前。',
-    line:'（提醒：生日快乐。）',
-    q:'今天你要不要出现？',
-    die:'你把一个生日，过成了一场仪式。',
-    echo:'接住了。你在他的生日里出现了一下，然后退回自己的位置。',
-    opts:[
-      {t:'发一大段：谢谢你出现过，祝你以后都好。', why:'生日加告别，是双重压力。他要在一堆祝福里处理一段关系，最后只会回你一个「谢谢」。'},
-      {t:'不发，等他自己来找你。', why:'你把一次选择变成了一场考试。他今天不会知道你在考他，你在等一个不会来的信号。'},
-      {t:'「生日快乐。」就这四个字。', ok:true},
-      {t:'订一份礼物寄到他公司。', why:'礼物会到，也会被同事看见。你送的是心意，他要收的是解释。这份礼物最后会变成他的负担。'}
-    ]
-  },
-  {
-    sign:'见一面吧', sym:'✦', tag:'第 15 关 · 最后一道门',
-    scene:'三个月来第一次，他主动说：「见一面吧。就聊聊。」这句话可能是重新开始，也可能是一场体面的结束。',
-    line:'「见一面吧。就聊聊。」',
-    q:'你走到了门口。',
-    die:'你走到了门口，然后伸手去推他。',
-    echo:'接住了。你答应了，但没有把自己交出去。',
-    opts:[
-      {t:'「好，今晚？」', why:'急切会让三个月攒下的分寸，在一句话里掉光。他约的是见面，不是今晚。'},
-      {t:'「先告诉我你想聊什么。」', why:'设门槛是自我保护，但在这一刻，它听起来像审问。他会说「那算了」。'},
-      {t:'「见了面，是不是就能重新开始？」', why:'提前要一个承诺，等于逼他在见你之前先表态。没有人能在门口回答这种问题。'},
-      {t:'「好。你说时间地点，我配合。」', ok:true}
-    ]
+/* 选项顺序：正确项按「星座种子 + 关卡」轮换到 A/B/C/D，错误项随机打散，
+ * 这样每套 15 关里四个位置都出现，不会让人摸出规律。 */
+function seedOf(k){
+  var s = 2166136261;
+  for (var i=0;i<k.length;i++){ s ^= k.charCodeAt(i); s = (s * 16777619) >>> 0; }
+  return s >>> 0;
+}
+function arrange(L, k, lv){
+  var right = null, wrongs = [];
+  L.opts.forEach(function(o){ if (o.ok && !right) right = o; else wrongs.push(o); });
+  var x = seedOf(k) || 1;
+  function rnd(){
+    x ^= x << 13; x >>>= 0;
+    x ^= x >>> 17;
+    x ^= x << 5;  x >>>= 0;
+    return x / 4294967296;
   }
-];
-
-/* 关卡号按数组顺序补齐：以后插关、删关不用手工改 n */
-LEVELS.forEach(function(L, i){ L.n = i + 1; });
-
-/* 每一关的阵亡率：写死，不用随机，免得同一关数字跳来跳去 */
-var RATES = [38, 31, 44, 52, 47, 58, 63, 61, 69, 66, 74, 71, 79, 84, 88];
-
-/* 三段感悟：按关卡段位给三组，每组三段 */
-var LESSONS = [
-  [
-    '前五关考的不是话术，是「你能不能忍住不立刻要一个结果」。死在这里的人，都死在同一个动作上：太想马上知道答案。',
-    '一句「在吗」、一次念旧、一条丧动态，都不是邀约。它们只是对方在确认：靠近你，会不会被立刻黏住。你的回应决定了那扇门是开着还是关着。',
-    '保住自己的节奏，比说对一句话重要。你不需要秒回，也不需要故意晚回；你只需要让自己的生活，不因为一条消息就停摆。'
-  ],
-  [
-    '中间这五关，考的是「你会不会借别人的嘴、别人的场合、别人的情绪，替自己说话」。所有绕路，最后都会绕回来，变成更难看的场面。',
-    '客气不是冷淡，念旧不是信号，沉默不是拒绝。你一旦开始替对方翻译他的意思，你就在跟一个想象里的人谈恋爱了。',
-    '真正的关心是不带条件的：他不用回应，也不用感谢。你递出去的那只手，不该同时递出一张账单。'
-  ],
-  [
-    '最后五关的陷阱最漂亮：长消息、礼物、立刻赴约、提前要承诺。它们看起来都是「我很在乎你」，实际都是「你现在必须给我一个回应」。',
-    '越到后面，越容易拿诚意去换确定。但诚意一旦被用来交换，就变成了压力。你能做的只有把自己站稳，然后等他自己走过来。',
-    '这一关你输了，关系未必输。可你若在这里用压力把他拉回来，那段关系也已经不是你想要的那个了。'
-  ]
-];
-
-/* 通关长文案 */
-var WIN = {
-  title:'你没有挽回谁，你把自己接回来了',
-  ps:[
-    '十五关你都过了。回头看，你做的其实只有一件事：在每一个想冲上去的瞬间，选择了退半步。',
-    '那些台词不是星座在为难你，是人在自我保护。白羊的「在吗」、天蝎的一个赞、摩羯的沉默——背后都是同一句话：我怕再受一次伤。你没有拆穿他们，你只是没让他们更怕。',
-    '关系能不能回去，从来不取决于你多会说话，取决于两个人还愿不愿意为对方挪一点位置。这一半不在你手里。这不叫失败，这叫边界。',
-    '你真正学会的不是挽回技术，是「怎么在不丢掉自己的前提下，还愿意去爱一个人」。这个能力比一段关系长，它会跟你很久。',
-    '如果他还愿意，你们会有第二次开始，那一次你会走得更稳。如果没有，你也已经能好好过——你不再需要用一个人的回头，来证明自己值得。'
-  ],
-  bless:'愿你在被爱之前，先被自己善待。'
-};
-
-/* ============================================================
- * 状态与工具
- * ============================================================ */
-var KEY = 'sqwp.history.v1';
-var TID = 'revive12';
-var TNAME = '挽回十二星座挑战';
-var HREF = '../revive12/index.html';
-
-var st = { lv:0, locked:false, saved:false };
+  for (var w=0;w<2;w++) rnd();
+  for (var i=wrongs.length-1;i>0;i--){
+    var j = Math.floor(rnd() * (i+1));
+    var t = wrongs[i]; wrongs[i] = wrongs[j]; wrongs[j] = t;
+  }
+  var target = ((seedOf(k) >>> 8) + lv * 3 + ((lv >> 2) * 2)) % 4;
+  var out = [], wi = 0;
+  for (var p=0;p<4;p++){
+    if (p === target) out.push({ o:right });
+    else out.push({ o:wrongs[wi++] });
+  }
+  return out;
+}
 
 function $(id){ return document.getElementById(id); }
-function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
-  return ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]; }); }
-function show(id){ var n = $(id); n.classList.add('on'); }
-function hide(id){ var n = $(id); n.classList.remove('on'); }
+function S(){ return SETS[st.k]; }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
-var toastTm;
+/* ---------- 背景星点 ---------- */
+(function(){
+  var h='';
+  for (var i=0;i<26;i++){
+    h += '<i style="left:'+(Math.random()*100).toFixed(2)+'%;top:'+(Math.random()*100).toFixed(2)+
+         '%;animation-delay:-'+(Math.random()*6).toFixed(2)+'s"></i>';
+  }
+  $('stars').innerHTML = h;
+})();
+
+/* ---------- toast ---------- */
+var toastTimer;
 function toast(msg){
   var t = $('toast');
   t.textContent = msg;
   t.classList.add('on');
-  clearTimeout(toastTm);
-  toastTm = setTimeout(function(){ t.classList.remove('on'); }, 2400);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('on'); }, 1900);
 }
 
-/* 背景星点：固定位置，不随机（每次打开样子一样） */
-(function stars(){
-  var box = $('stars'), pts = [[8,12],[22,26],[37,8],[54,19],[68,7],[81,24],[92,13],[14,54],[31,68],[47,44],[63,62],[78,49],[89,71],[6,84],[26,91],[58,86],[73,79],[95,92],[42,31],[12,38]];
-  var html = '';
-  for (var i = 0; i < pts.length; i++){
-    html += '<i style="left:' + pts[i][0] + '%;top:' + pts[i][1] + '%;animation-delay:' + (i * .43).toFixed(2) + 's"></i>';
-  }
-  box.innerHTML = html;
-})();
+/* ---------- 首页：星座墙 ---------- */
+function renderWall(){
+  var avail = ORDER.filter(function(k){ return !!SETS[k]; });
 
-/* ============================================================
- * 渲染关卡
- * ============================================================ */
-function renderDots(){
-  var box = $('dots'), html = '';
-  for (var i = 0; i < LEVELS.length; i++){
-    var cls = i < st.lv ? 'past' : (i === st.lv ? 'now' : '');
-    html += '<i class="' + cls + '"></i>';
-  }
-  box.innerHTML = html;
+  $('zgrid').innerHTML = avail.map(function(k,i){
+    var s = SETS[k];
+    return '<button class="zcard" data-k="'+k+'" style="--i:'+i+'">'
+         +   '<span class="zsym">'+s.sym+'\uFE0E'+'</span>'
+         +   '<b>'+esc(s.sign)+'</b>'
+         +   '<i>'+esc(s.range)+'</i>'
+         +   '<u>'+s.levels.length+' 关</u>'
+         + '</button>';
+  }).join('');
+
+  $('dates').innerHTML = avail.map(function(k){
+    var s = SETS[k];
+    return '<button class="drow" data-k="'+k+'"><b>'+esc(s.sign)+'</b><span>'+esc(s.range)+'</span></button>';
+  }).join('');
+
+  // 平均阵亡率
+  var sum=0, n=0;
+  avail.forEach(function(k){
+    (SETS[k].rates||[]).forEach(function(v){ sum+=v; n++; });
+  });
+  if (n) $('avgRate').innerHTML = Math.round(sum/n) + '<small>%</small>';
+
+  var total = 0;
+  avail.forEach(function(k){ total += SETS[k].levels.length; });
+  $('statSets') && ($('statSets').textContent = avail.length);
+  $('statLevels') && ($('statLevels').textContent = total);
 }
 
+/* ---------- 视图 ---------- */
+function switchView(id){
+  ['v-home','v-game'].forEach(function(v){
+    $(v).classList.toggle('on', v === id);
+  });
+}
+
+function goHome(){
+  st.k = null;
+  $('ov-dead').classList.remove('on');
+  $('ov-win').classList.remove('on');
+  switchView('v-home');
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+  window.scrollTo(0,0);
+}
+
+/* ---------- 开始一套 ---------- */
+function startSet(k){
+  if (!SETS[k]) { toast('这一套还没写'); return; }
+  st = { k:k, lv:0, locked:false, saved:false, view:null };
+  $('ov-dead').classList.remove('on');
+  $('ov-win').classList.remove('on');
+  switchView('v-game');
+  window.scrollTo(0,0);
+  try { history.replaceState(null, '', '#' + k); } catch(e){}
+  render();
+}
+
+/* ---------- 渲染一关 ---------- */
 function render(){
-  var L = LEVELS[st.lv];
-  st.locked = false;
+  var s = S();
+  if (!s) { goHome(); return; }
+  if (st.lv >= s.levels.length) { showWin(); return; }
 
-  $('lvLabel').textContent = '第 ' + L.n + ' 关 / ' + LEVELS.length;
-  $('fill').style.width = (st.lv / LEVELS.length * 100) + '%';
-  renderDots();
+  var L = s.levels[st.lv];
 
-  $('sym').textContent = L.sym + '\uFE0E';
-  $('sign').textContent = L.sign;
+  $('lvLabel').textContent = s.sign + ' · 第 ' + (st.lv+1) + ' 关 / ' + s.levels.length;
+  $('fill').style.width = (st.lv / s.levels.length * 100) + '%';
+
+  var dh = '';
+  for (var i=0;i<s.levels.length;i++){
+    dh += '<i class="'+(i < st.lv ? 'past' : (i === st.lv ? 'now' : ''))+'"></i>';
+  }
+  $('dots').innerHTML = dh;
+
+  $('sym').textContent = s.sym + '\uFE0E';
+  $('sign').textContent = s.sign;
   $('tag').textContent = L.tag;
+  $('who').textContent = s.sign;
   $('scene').textContent = L.scene;
-  $('who').textContent = L.sign;
   $('say').textContent = L.line;
   $('ask').textContent = L.q;
-  $('echo').classList.remove('on');
-  $('echo').textContent = '';
 
-  var keys = ['A','B','C','D'];
-  var box = $('opts');
-  box.classList.remove('locked');
-  box.innerHTML = L.opts.map(function(o, i){
-    return '<button class="opt" data-i="' + i + '" style="--i:' + i + '" type="button">' +
-      '<span class="key">' + keys[i] + '</span><span class="tx">' + esc(o.t) + '</span></button>';
+  st.view = arrange(L, s.key, st.lv);
+  $('opts').className = 'opts';
+  $('opts').innerHTML = st.view.map(function(x, i){
+    return '<button class="opt" data-i="'+i+'" style="--i:'+i+'">'
+         +   '<span class="key">' + 'ABCD'.charAt(i) + '</span>'
+         +   '<span>' + esc(x.o.t) + '</span>'
+         + '</button>';
   }).join('');
 
-  // 重播入场动画
-  var stage = $('stage');
-  stage.style.animation = 'none';
-  void stage.offsetWidth;
-  stage.style.animation = '';
+  $('echo').className = 'echo';
+  $('echo').textContent = '';
+  st.locked = false;
 
-  Array.prototype.forEach.call(box.querySelectorAll('.opt'), function(btn){
-    btn.addEventListener('click', function(){ pick(Number(btn.getAttribute('data-i')), btn); });
-  });
+  $('stage').style.animation = 'none';
+  void $('stage').offsetWidth;
+  $('stage').style.animation = '';
 }
 
-function pick(i, btn){
-  if (st.locked) return;
-  var L = LEVELS[st.lv];
-  var o = L.opts[i];
-  st.locked = true;
+/* ---------- 选择 ---------- */
+$('opts').addEventListener('click', function(e){
+  var b = e.target.closest('.opt');
+  if (!b || st.locked) return;
+  var s = S();
+  if (!s) return;
 
-  var box = $('opts');
-  box.classList.add('locked');
-  Array.prototype.forEach.call(box.querySelectorAll('.opt'), function(b){ b.disabled = true; });
+  var i = parseInt(b.getAttribute('data-i'), 10);
+  var L = s.levels[st.lv];
+  var o = (st.view && st.view[i]) ? st.view[i].o : null;
+  if (!o) return;
+
+  st.locked = true;
+  $('opts').classList.add('locked');
 
   if (o.ok){
-    btn.classList.add('picked');
-    $('fill').style.width = ((st.lv + 1) / LEVELS.length * 100) + '%';
-    var dots = $('dots').children;
-    if (dots[st.lv]) { dots[st.lv].className = 'past'; }
-    var e = $('echo');
-    e.textContent = L.echo;
-    e.classList.add('on');
-
+    b.classList.add('picked');
+    $('echo').textContent = '· ' + L.echo + ' ·';
+    $('echo').classList.add('on');
     setTimeout(function(){
-      if (st.lv === LEVELS.length - 1){
-        st.lv = LEVELS.length;   // 通关，进度条满
-        $('fill').style.width = '100%';
-        showWin();
-      } else {
-        st.lv++;
-        render();
-        window.scrollTo({ top:0, behavior:'smooth' });
-      }
-    }, 720);
+      st.lv++;
+      render();
+    }, 780);
   } else {
-    btn.classList.add('wrong');
-    setTimeout(function(){ showDead(i); }, 300);
+    b.classList.add('wrong');
+    setTimeout(function(){ showDead(o); }, 400);
   }
-}
-
-/* ============================================================
- * 死亡页
- * ============================================================ */
-function showDead(i){
-  var L = LEVELS[st.lv];
-  var o = L.opts[i];
-  var rate = RATES[st.lv] || 60;
-
-  $('deadTitle').textContent = '你死在第 ' + L.n + ' 关';
-  $('deadWhere').textContent = L.sign + ' · ' + L.tag;
-  $('deadPick').textContent = o.t;
-  $('deadWhy').textContent = L.die + ' ' + o.why;
-  $('deadRate').textContent = rate + '%';
-  $('deadBar').style.width = '0%';
-
-  var group = st.lv <= 4 ? 0 : (st.lv <= 9 ? 1 : 2);
-  $('deadLesson').innerHTML = LESSONS[group].map(function(t){
-    return '<p>' + esc(t) + '</p>';
-  }).join('');
-
-  show('ov-dead');
-  setTimeout(function(){ $('deadBar').style.width = rate + '%'; }, 120);
-  $('deadSheet').scrollTop = 0;
-
-  saveRecord({
-    icon:'🕯️',
-    name:'第 ' + L.n + ' 关阵亡 · ' + L.sign,
-    sub:L.tag,
-    badge:'阵亡率 ' + rate + '%',
-    bars:[{ n:'走到第 ' + L.n + ' 关', v: Math.round(L.n / LEVELS.length * 100), note:L.n + ' / 15' }],
-    sections:[
-      { t:'最后一击：你选的是', body: o.t },
-      { t:'为什么这一句会把人推远', body: o.why },
-      { t:'这一关教你的三件事', body: LESSONS[group].join(' ') }
-    ],
-    tags:[L.sign, '第 ' + L.n + ' 关', '阵亡']
-  });
-}
-
-/* ============================================================
- * 通关页
- * ============================================================ */
-function showWin(){
-  $('winTitle').textContent = WIN.title;
-  $('winProse').innerHTML = WIN.ps.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('');
-  $('winBless').textContent = WIN.bless;
-  st.saved = false;
-  $('saveWin').textContent = '保存这次战绩';
-  show('ov-win');
-  $('ov-win').querySelector('.sheet').scrollTop = 0;
-}
-
-$('saveWin').addEventListener('click', function(){
-  if (st.saved){ toast('已经存过了'); return; }
-  saveRecord({
-    icon:'🌙',
-    name:'15 关全部通过',
-    sub:'一句话没把人推远',
-    badge:'完整通关 · 0 阵亡',
-    bars:[{ n:'通关进度', v:100, note:'15 / 15' }],
-    sections:[
-      { t:'通关寄语', body:WIN.bless },
-      { t:'你走完的路', body:WIN.ps[3] }
-    ],
-    tags:['完整通关','十五关','零阵亡']
-  });
-  st.saved = true;
-  $('saveWin').textContent = '已存入我的记录';
-  toast('已存进「我的记录」');
 });
 
-/* ============================================================
- * 本地记录（沿用站点 sqwp.history.v1 格式，历史页可直接读）
- * ============================================================ */
-function saveRecord(o){
-  var arr = [];
-  try {
-    arr = JSON.parse(localStorage.getItem(KEY) || '[]');
-    if (!Array.isArray(arr)) arr = [];
-  } catch(e){ arr = []; }
+/* ---------- 死亡页 ---------- */
+function showDead(o){
+  var s = S();
+  var L = s.levels[st.lv];
+  var g = st.lv < 5 ? 0 : (st.lv < 10 ? 1 : 2);
+  var rate = (s.rates && s.rates[st.lv]) || 0;
 
-  var now = Date.now();
-  // 同一结果一小时内只留最新一条：反复试玩不会刷屏，但换关卡、换结果各记一条
-  arr = arr.filter(function(r){
-    return !(r && r.tid === TID && r.name === o.name && now - (r.at || 0) < 3600e3);
-  });
+  $('deadTitle').textContent = '你死在第 ' + (st.lv+1) + ' 关';
+  $('deadWhere').textContent = s.sign + ' · ' + L.tag;
+  $('deadPick').textContent = o.t;
+  $('deadWhy').innerHTML = esc(o.why) + '<span class="die">' + esc(L.die) + '</span>';
+  $('deadRate').textContent = rate + '%';
+
+  $('deadBar').style.width = '0';
+  setTimeout(function(){ $('deadBar').style.width = rate + '%'; }, 120);
+
+  var ls = (s.lessons && s.lessons[g]) ? s.lessons[g] : [];
+  $('deadLesson').innerHTML = ls.map(function(t){ return '<p>' + t + '</p>'; }).join('');
+
+  $('ov-dead').classList.add('on');
+  $('deadSheet').scrollTop = 0;
+
+  saveRecord('dead');
+}
+
+/* ---------- 通关页 ---------- */
+function showWin(){
+  var s = S();
+  if (!s) { goHome(); return; }
+
+  if (s.win && s.win.title) $('winTitle').textContent = s.win.title;
+  $('winWhere').textContent = s.levels.length + ' / ' + s.levels.length + ' · ' + s.sign + '全程';
+  $('winProse').innerHTML = (s.win && s.win.ps ? s.win.ps : [])
+    .map(function(p){ return '<p>' + p + '</p>'; }).join('');
+  $('winBless').textContent = (s.win && s.win.bless) ? s.win.bless : '';
+
+  $('ov-win').classList.add('on');
+  saveRecord('win');
+}
+
+/* ---------- 本地记录 ---------- */
+function saveRecord(type){
+  if (st.saved) return;
+  var s = S();
+  if (!s) return;
+  st.saved = true;
+
+  var total = s.levels.length;
+  var isDead = (type === 'dead');
+  var lv = isDead ? st.lv + 1 : total;
+  var L = s.levels[Math.min(st.lv, total-1)];
 
   var rec = {
-    tid:TID, tname:TNAME, href:HREF, at:now,
-    icon:o.icon, name:o.name, sub:o.sub, badge:o.badge,
-    bars:o.bars, sections:o.sections, tags:o.tags
+    tid: TID,
+    tname: '挽回十二星座',
+    href: '../revive12/index.html#' + s.key,
+    at: Date.now(),
+    icon: '\uD83D\uDD6F\uFE0E',
+    name: s.sign + ' · ' + (isDead ? '第 ' + lv + ' 关阵亡' : total + ' 关全过'),
+    sub: isDead ? ('倒在第 ' + lv + ' 关 · ' + L.tag) : ('走完 ' + total + ' 关 · ' + s.tagline.slice(0,18)),
+    badge: isDead ? '阵亡' : '通关',
+    bars: [
+      { n:'通关进度', v: Math.round((isDead ? (lv-1) : total) / total * 100), note: lv + ' / ' + total },
+      { n:'本关阵亡率', v: (s.rates && s.rates[Math.min(st.lv,total-1)]) || 0, note: '全体平均' }
+    ],
+    sections: [
+      isDead
+        ? { t:'这一关的判词', body: L.die }
+        : { t:'通关寄语', body: (s.win && s.win.bless) || '' }
+    ],
+    tags: [ s.sign ]
   };
-  arr.unshift(rec);
 
-  for (var k = 0; k < 40; k++){
-    try { localStorage.setItem(KEY, JSON.stringify(arr)); return true; }
-    catch(e){
-      if (!arr.length) return false;
-      arr = arr.slice(0, Math.max(0, arr.length - (arr.length > 20 ? 10 : 1)));
-      // 把新记录留在最前
-      if (arr[0] !== rec && arr.indexOf(rec) === -1) arr.unshift(rec);
-    }
-  }
-  return false;
+  try {
+    var arr = JSON.parse(localStorage.getItem(HKEY) || '[]');
+    if (!Array.isArray(arr)) arr = [];
+    // 同套同结果 1 小时内去重
+    arr = arr.filter(function(r){
+      return !(r && r.tid === rec.tid && r.name === rec.name && Math.abs((r.at||0) - rec.at) < 3600000);
+    });
+    arr.unshift(rec);
+    localStorage.setItem(HKEY, JSON.stringify(arr.slice(0, 300)));
+  } catch(e){}
 }
 
-/* ============================================================
- * 流程控制
- * ============================================================ */
-function startGame(){
-  st.lv = 0;
-  hide('ov-dead'); hide('ov-win');
-  $('v-home').classList.remove('on');
-  $('v-game').classList.add('on');
-  render();
-  window.scrollTo({ top:0, behavior:'smooth' });
-}
+/* ---------- 按钮 ---------- */
+$('zgrid').addEventListener('click', function(e){
+  var c = e.target.closest('.zcard');
+  if (c) startSet(c.getAttribute('data-k'));
+});
 
-function backHome(){
-  hide('ov-dead'); hide('ov-win');
-  $('v-game').classList.remove('on');
-  $('v-home').classList.add('on');
-  window.scrollTo({ top:0, behavior:'smooth' });
-}
+$('dates').addEventListener('click', function(e){
+  var r = e.target.closest('.drow');
+  if (r) startSet(r.getAttribute('data-k'));
+});
 
-$('start').addEventListener('click', startGame);
+$('dateToggle').addEventListener('click', function(){
+  $('dates').classList.toggle('on');
+});
 
 $('quit').addEventListener('click', function(){
-  if (st.lv > 0 && !confirm('退出会丢掉这次进度，确定吗？')) return;
-  backHome();
+  toast('随时可以从星座墙重新开始');
+  goHome();
 });
 
 $('retry').addEventListener('click', function(){
-  hide('ov-dead');
+  $('ov-dead').classList.remove('on');
   st.locked = false;
-  render();          // 从本关重来，进度保留
+  st.saved = false;
+  render();
+  window.scrollTo(0,0);
 });
 
 $('restart').addEventListener('click', function(){
-  hide('ov-dead');
-  startGame();
+  st.lv = 0; st.locked = false; st.saved = false;
+  $('ov-dead').classList.remove('on');
+  render();
+  window.scrollTo(0,0);
+});
+
+$('changeZod').addEventListener('click', function(){ goHome(); });
+
+$('saveWin').addEventListener('click', function(){
+  toast('已经存进本机记录了');
 });
 
 $('winAgain').addEventListener('click', function(){
-  hide('ov-win');
-  startGame();
+  $('ov-win').classList.remove('on');
+  st.lv = 0; st.locked = false; st.saved = false;
+  render();
+  window.scrollTo(0,0);
 });
 
 $('winHistory').addEventListener('click', function(){
   window.open('../history/index.html', '_blank', 'noopener');
 });
 
-/* 键盘：手机无关，桌面顺手 */
-document.addEventListener('keydown', function(e){
-  if ($('ov-dead').classList.contains('on')){
-    if (e.key === 'Enter') { hide('ov-dead'); st.locked = false; render(); }
-    return;
-  }
-  if ($('ov-win').classList.contains('on')) return;
-  if (!$('v-game').classList.contains('on')) {
-    if (e.key === 'Enter') startGame();
-    return;
-  }
-  var k = e.key.toUpperCase();
-  var idx = { A:0, B:1, C:2, D:3 }[k];
-  if (idx != null){
-    var btns = $('opts').querySelectorAll('.opt');
-    if (btns[idx] && !btns[idx].disabled) btns[idx].click();
-  }
+/* ---------- 启动 ---------- */
+renderWall();
+
+(function(){
+  var h = (location.hash || '').replace('#','');
+  if (h && SETS[h]) startSet(h);
+})();
+
+window.addEventListener('hashchange', function(){
+  var h = (location.hash || '').replace('#','');
+  if (h && SETS[h] && st.k !== h) startSet(h);
+  else if (!h && st.k) goHome();
 });
+
+})();
 </script>
 </body>
 </html>
