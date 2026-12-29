@@ -2,28 +2,38 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>你愿意吗？</title>
+    <title>有个问题想问你</title>
     <link rel="stylesheet" href="style.css">
 
-    <meta name="description" content=""/>
-    <meta name="keywords" content="">
+    <meta name="keywords" content="表白 链接 问你 可以吗">
     <meta name="renderer" content="webkit">
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=0">
-  
-    <!-- 通用OG协议 -->
-    <meta property="og:title" id="ogTitle" content="你愿意吗？">
-    <meta property="og:description" content="">
-    <meta property="og:image" id="ogImage" content="https://quite-dog.879229764.xyz/custom/images/think.png">
+    <meta name="format-detection" content="telephone=no">
+
+    <!-- 分享卡片：微信 / QQ 抓的是这里写死的值，不执行 JS。
+         默认给一套通用文案，链接参数在页面里生效（见 script.js），
+         想让每条链接的卡片文案都不同，需走 og-worker（见同目录 README）。 -->
+    <meta name="description" content="点开看看，有个问题在等你回答。">
     <meta property="og:type" content="website">
-    
+    <meta property="og:site_name" content="一个问题">
+    <meta property="og:title" id="ogTitle" content="有个问题想问你">
+    <meta property="og:description" id="ogDescription" content="点开看看，有个问题在等你回答。">
+    <meta property="og:url" id="ogUrl" content="https://web-page.879229764.xyz/quite-dog/custom/index.html">
+    <meta property="og:image" id="ogImage" content="https://web-page.879229764.xyz/quite-dog/custom/images/share.jpg">
+    <meta property="og:image:width" content="512">
+    <meta property="og:image:height" content="512">
+
     <!-- 补充协议增强兼容性 -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:image" content="https://quite-dog.879229764.xyz/custom/images/think.png">
-    
-    <!-- 微信专属 -->
-    <meta itemprop="description" content="">
-    <meta itemprop="image" content="https://quite-dog.879229764.xyz/custom/images/think.png">
+    <meta name="twitter:title" id="twTitle" content="有个问题想问你">
+    <meta name="twitter:description" id="twDescription" content="点开看看，有个问题在等你回答。">
+    <meta name="twitter:image" id="twImage" content="https://web-page.879229764.xyz/quite-dog/custom/images/share.jpg">
+
+    <!-- 微信 / QQ 内核另一套读法（itemprop） -->
+    <meta itemprop="name" id="ipName" content="有个问题想问你">
+    <meta itemprop="description" id="ipDescription" content="点开看看，有个问题在等你回答。">
+    <meta itemprop="image" id="ipImage" content="https://web-page.879229764.xyz/quite-dog/custom/images/share.jpg">
 
     
 </head>

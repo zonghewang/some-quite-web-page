@@ -600,13 +600,16 @@
     const desc = textField('描述', '一句话说清这是什么');
     const url = textField('地址', 'https://example.com/');
     const img = textField('分享图 URL', 'https://example.com/cover.png');
-    const out = outArea('复制到 <head> 里', 14);
+    const site = textField('站点名（可选）', '我的小站');
+    const out = outArea('复制到 <head> 里', 20);
     function run() {
-      const t = title.input.value, d = desc.input.value, u = url.input.value, i = img.input.value;
+      const t = title.input.value, d = desc.input.value, u = url.input.value,
+            i = img.input.value, s = site.input.value;
       const lines = [
         '<title>' + t + '</title>',
         '<meta name="description" content="' + d + '">',
         '<meta property="og:type" content="website">',
+        s ? '<meta property="og:site_name" content="' + s + '">' : '',
         '<meta property="og:title" content="' + t + '">',
         '<meta property="og:description" content="' + d + '">',
         '<meta property="og:url" content="' + u + '">',
@@ -615,12 +618,23 @@
         '<meta name="twitter:title" content="' + t + '">',
         '<meta name="twitter:description" content="' + d + '">',
         i ? '<meta name="twitter:image" content="' + i + '">' : '',
+        '<meta itemprop="name" content="' + t + '">',
+        '<meta itemprop="description" content="' + d + '">',
+        i ? '<meta itemprop="image" content="' + i + '">' : '',
+        '<meta name="format-detection" content="telephone=no">',
         '<link rel="canonical" href="' + u + '">'
       ].filter(Boolean);
       out.ta.value = lines.join('\n');
     }
-    [title.input, desc.input, url.input, img.input].forEach(x => x.addEventListener('input', run));
-    root.append(title, desc, url, img, btns(copyBtn(() => out.ta.value)), out);
+    [title.input, desc.input, url.input, img.input, site.input].forEach(x => x.addEventListener('input', run));
+    root.append(title, desc, url, img, site, btns(copyBtn(() => out.ta.value)), out,
+      note('微信 / QQ 内置浏览器的分享卡片读的是 HTML 里写死的标签，抓取时不执行 JS：'
+        + '<b>标题</b>取 title（没有时才拿 og:title），<b>摘要</b>取 description，'
+        + '<b>缩略图</b>取 og:image / itemprop="image"。所以卡片文案必须写进静态 HTML，'
+        + '用 JS 后改的值抓不到。'),
+      note('三条容易踩的：① 分享图要大于 300×300、公网能直接打开（同域名下的相对路径微信不认，必须写全 https 地址）；'
+        + '② 微信抓过一次就缓存卡片，改了标签要换个带 ?v=2 的链接重新发才刷新；'
+        + '③ 同一份 HTML 的不同参数链接卡片文案都一样，想每条不同就得在服务端按参数渲染这几个标签。'));
     run();
   }
 
@@ -736,7 +750,7 @@
     { id: 'chmod', cat: '网络与开发', icon: '🔐', title: 'chmod 权限', desc: '数字和 rwx 符号权限互转。', kw: 'chmod 权限 linux 755', ui: chmodUI },
     { id: 'docker', cat: '网络与开发', icon: '🐳', title: 'docker run → compose', desc: '把一长串 docker run 参数变成 compose 文件。', kw: 'docker compose run 转换', ui: dockerUI },
     { id: 'device', cat: '网络与开发', icon: '💻', title: '设备信息', desc: '当前浏览器能拿到的屏幕、时区、UA、核数等。', kw: 'device 设备 屏幕 ua', ui: deviceUI },
-    { id: 'meta', cat: '网络与开发', icon: '🏷', title: 'Meta 标签生成', desc: '标题、描述、分享图一次生成 OG / Twitter 标签。', kw: 'meta og seo 分享', ui: metaUI },
+    { id: 'meta', cat: '网络与开发', icon: '🏷', title: 'Meta 标签生成', desc: '标题、描述、分享图一次生成 OG / Twitter / 微信分享标签。', kw: 'meta og seo 分享 微信 朋友圈 卡片 缩略图 itemprop', ui: metaUI },
     { id: 'git', cat: '网络与开发', icon: '⑂', title: 'Git 命令备忘', desc: '按提交 / 分支 / 远端 / 撤销 / 排查分类的常用命令，附一句说明。', kw: 'git 命令 备忘 stash rebase revert bisect', ui: gitUI }
   ]);
 })();

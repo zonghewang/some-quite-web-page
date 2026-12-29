@@ -200,6 +200,16 @@
   th, td{ text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th{ color: var(--ink-3); font-weight: 600; }
   td:first-child{ font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--pink-deep); white-space: nowrap; }
+  p.params-note{
+    margin-top: 10px; font-size: 12.5px; line-height: 1.75; color: var(--ink-3);
+    background: var(--milk-2, #fbf3f4); border-left: 3px solid var(--line-2);
+    border-radius: 8px; padding: 9px 12px;
+  }
+  p.params-note code{
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
+    color: var(--pink-deep); background: rgba(255,255,255,.7);
+    padding: 1px 5px; border-radius: 4px;
+  }
 
   /* toast */
   .toast{
@@ -283,7 +293,7 @@
         <span class="hint">留空用默认文案；同样支持 <code>{name}</code>。</span>
       </label>
       <label class="field">
-        <span class="label">网页标题<em>显示在标签页与微信分享卡片</em></span>
+        <span class="label">网页标题<em>显示在标签页；微信卡片要走 og 子域</em></span>
         <input type="text" id="f-title" maxlength="30" placeholder="有个问题想问你">
       </label>
       <label class="field">
@@ -346,11 +356,17 @@
         <tr><td>yes / no</td><td>两个按钮的文字</td></tr>
         <tr><td>nt</td><td>拒绝五连句，用 <code>|</code> 分隔</td></tr>
         <tr><td>end</td><td>答对后的文案，支持 <code>{name}</code></td></tr>
-        <tr><td>title</td><td>网页标题</td></tr>
-        <tr><td>description</td><td>分享描述</td></tr>
-        <tr><td>pic</td><td>分享缩略图，需完整图片地址</td></tr>
+        <tr><td>title</td><td>网页标题（微信卡片要生效，链接需走 og 子域，见下方说明）</td></tr>
+        <tr><td>description</td><td>分享描述（同上）</td></tr>
+        <tr><td>pic</td><td>分享缩略图，需 300×300 以上的完整 https 地址</td></tr>
         <tr><td>c1</td><td>主色，6 位十六进制，不带 #</td></tr>
       </table>
+      <p class="params-note">
+        微信抓分享卡片时不执行 JS，只读 HTML 里写死的标签。主站这条链接的卡片是通用的
+        「有个问题想问你 / 点开看看，有个问题在等你回答」+ 一张粉色封面；
+        想让每条链接的卡片各自不同，把域名换成 <code>og.879229764.xyz</code>
+        （边缘函数按参数渲染，见 <code>og-worker/README.md</code>）。
+      </p>
     </details>
 
   </aside>

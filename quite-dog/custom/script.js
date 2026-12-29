@@ -82,22 +82,32 @@
 
   document.title = titleInput || question;
 
+  /* 页面内把这几个标签一起对齐，浏览器标签、收藏、右上方「…」里的复制链接都一致。
+     注意：微信抓分享卡片时不执行这段脚本，卡片文案以 HTML 里写死的值为准。 */
   var ogTitle = document.getElementById('ogTitle');
   if (ogTitle) ogTitle.setAttribute('content', document.title);
+  ['ipName', 'twTitle'].forEach(function (id) {
+    var n = document.getElementById(id);
+    if (n) n.setAttribute('content', document.title);
+  });
+  var ogUrl = document.getElementById('ogUrl');
+  if (ogUrl) ogUrl.setAttribute('content', location.href);
 
   if (descriptionInput) {
-    ['meta[name="description"]', 'meta[property="og:description"]', 'meta[itemprop="description"]'].forEach(function (sel) {
-      var el = document.querySelector(sel);
-      if (el) el.setAttribute('content', descriptionInput);
+    ['ogDescription', 'twDescription', 'ipDescription'].forEach(function (id) {
+      var n = document.getElementById(id);
+      if (n) n.setAttribute('content', descriptionInput);
     });
+    var d = document.querySelector('meta[name="description"]');
+    if (d) d.setAttribute('content', descriptionInput);
   }
 
   if (picInput) {
     // 加时间戳强制刷新微信缓存
     var stamp = Date.now();
-    ['meta[property="og:image"]', 'meta[name="twitter:image"]', 'meta[itemprop="image"]'].forEach(function (sel) {
-      var el = document.querySelector(sel);
-      if (el) el.setAttribute('content', picInput + (picInput.indexOf('?') >= 0 ? '&' : '?') + 'v=' + stamp);
+    ['ogImage', 'twImage', 'ipImage'].forEach(function (id) {
+      var n = document.getElementById(id);
+      if (n) n.setAttribute('content', picInput + (picInput.indexOf('?') >= 0 ? '&' : '?') + 'v=' + stamp);
     });
   }
 

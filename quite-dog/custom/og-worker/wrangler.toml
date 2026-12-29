@@ -1,0 +1,9 @@
+name = "qd-og"
+main = "worker.js"
+compatibility_date = "2026-12-30"
+
+# 用独立子域承载，不改主站（web-page.879229764.xyz 仍在 GitHub Pages）。
+# 部署前先在 Cloudflare DNS 里给 og 子域开橙色小云（代理）。
+routes = [
+  { pattern = "og.879229764.xyz/*", zone_name = "879229764.xyz" }
+]
