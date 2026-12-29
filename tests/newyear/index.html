@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>你愿意陪我一起跨年吗？</title>
+  <meta name="description" content="12 月 31 日 23:59，我想和一个人一起数完最后十秒。滑动、点一下，告诉我答案。">
+  <meta name="theme-color" content="#0b0a17">
+  <meta name="format-detection" content="telephone=no">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="你愿意陪我一起跨年吗？">
+  <meta property="og:description" content="12 月 31 日 23:59，我想和一个人一起数完最后十秒。">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/pwa/icon-32.png?v=smile1">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="sky" id="sky" aria-hidden="true"></div>
+
+  <section class="container">
+    <div class="content">
+      <h1 class="title">你愿意陪我一起跨年吗？</h1>
+      <h2 class="subtitle">12 月 31 日 23:59，我想和一个人一起数完最后十秒</h2>
+
+      <figure class="face-slider">
+        <div class="face-slider-blush face-slider-blush-left"></div>
+        <div class="face-slider-blush face-slider-blush-right"></div>
+        <div class="face-slider-eye face-slider-eye-left"></div>
+        <div class="face-slider-eye face-slider-eye-right"></div>
+        <div class="face-slider-mouth"></div>
+      </figure>
+
+      <button class="button button-happy" type="button">好啊</button>
+      <button class="button button-unhappy" type="button">再想想</button>
+    </div>
+  </section>
+
+  <div class="floatbar">
+    <span class="countdown" id="countdown">跨年倒计时</span>
+    <button class="mini" id="copyBtn" type="button">复制邀请链接</button>
+  </div>
+
+  <div class="toast" id="toast">链接已复制，发给他吧</div>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
