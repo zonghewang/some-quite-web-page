@@ -62,13 +62,18 @@ body {
     box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .75), 0 0 0 1px rgba(255, 214, 138, .18);
     font-size: 10px;
     z-index: 2;
+    /* 手机上手指在卡片里滑动时，别让浏览器把手势当成滚动，
+       否则 pointer 会被 cancel 掉，脸刚变就弹回去 */
+    touch-action: none;
 }
 
 @media screen and (max-width: 480px) {
     .container { font-size: 8px; height: 62vh; min-height: 420px; max-height: 78vh; }
     .content { margin: 1.6em 2em; }
     .title { font-size: 2.2em; }
+    .title.long { font-size: 1.8em; }
     .subtitle { font-size: 1.5em; top: 19%; }
+    .subtitle.long { font-size: 1.15em; }
     .face-slider { top: 54%; width: 24em; height: 24em; }
     .button { font-size: 1.7em; padding: 1em 2.2em; }
 }
@@ -98,6 +103,8 @@ body {
     transition: opacity .3s;
 }
 
+.title.long { font-size: 2em; }
+
 .subtitle {
     position: absolute;
     top: 18%;
@@ -112,6 +119,8 @@ body {
     transition: opacity .3s;
 }
 
+.subtitle.long { font-size: 1.2em; line-height: 1.6; }
+
 /* ---------- 按钮 ---------- */
 .button {
     margin-bottom: 1em;
@@ -124,10 +133,12 @@ body {
     cursor: pointer;
     transition: background-color .3s, transform .25s, box-shadow .3s;
     z-index: 3;
+    touch-action: manipulation;
 }
 
 .button-happy {
-    background: linear-gradient(135deg, #e8506b, #f2835c);
+    /* 主色可由链接参数 c1 / c2 覆盖 */
+    background: linear-gradient(135deg, var(--c1, #e8506b), var(--c2, #f2835c));
     box-shadow: 0 12px 24px -12px rgba(232, 80, 107, .95);
 }
 
@@ -180,31 +191,35 @@ body {
     height: 10%;
     background-color: rgba(255, 100, 100, .32);
     border: 3px solid rgba(255, 100, 100, .32);
-    top: calc(45% + var(--py) * 10%);
+    top: calc(45% + (var(--py) - 0.5) * 12%);
     border-radius: 100%;
     opacity: calc(var(--happiness) * var(--happiness) * 0.9 + 0.1);
 }
 
-.face-slider-blush-left { left: calc(7% + var(--px) * 2%); }
-.face-slider-blush-right { right: calc(9% - var(--px) * 2%); }
+.face-slider-blush-left { left: calc(8% + (var(--px) - 0.5) * 3%); }
+.face-slider-blush-right { right: calc(10% - (var(--px) - 0.5) * 3%); }
 
 .face-slider-eye {
     width: calc(26% - var(--happiness) * 2%);
     height: calc(26% - var(--happiness) * 2%);
     background-color: #fff8ec;
     border-radius: 100%;
-    top: calc(25% + var(--py) * 10%);
+    top: calc(28% + (var(--py) - 0.5) * 8%);
     overflow: hidden;
+    /* 让瞳孔默认落在正中间，指针偏移叠在居中之上，而不是从左上角起算 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.face-slider-eye-left { left: calc(18% + var(--px) * 4%); }
+.face-slider-eye-left { left: calc(18% + (var(--px) - 0.5) * 5%); }
 .face-slider-eye-left::after {
-    transform: translate(calc((var(--px) + var(--derp) * 0.5) * 100%), calc((var(--py) + var(--derp) * 0.5) * 100%));
+    transform: translate(calc((var(--px) - 0.5) * 70%), calc((var(--py) - 0.5) * 70%));
 }
 
-.face-slider-eye-right { right: calc(22% - var(--px) * 4%); }
+.face-slider-eye-right { right: calc(20% - (var(--px) - 0.5) * 5%); }
 .face-slider-eye-right::after {
-    transform: translate(calc((var(--px) + var(--derp) * -0.3) * 100%), calc((var(--py) + var(--derp) * -0.3) * 100%));
+    transform: translate(calc((var(--px) - 0.5) * 56%), calc((var(--py) - 0.5) * 56%));
 }
 
 .face-slider-eye::after {
@@ -222,8 +237,8 @@ body {
     background-color: #b53f36;
     border: 3px solid #952e27;
     border-radius: calc((1 - var(--happiness)) * 10em) calc((1 - var(--happiness)) * 10em) calc(var(--happiness) * 16em) calc(var(--happiness) * 16em);
-    top: calc(57.5% + var(--py) * 5%);
-    left: calc(47.5% + var(--px) * 5%);
+    top: calc(60% + (var(--py) - 0.5) * 5%);
+    left: calc(47% + (var(--px) - 0.5) * 5%);
     transform: translateX(-50%);
     overflow: hidden;
 }
@@ -287,6 +302,8 @@ body {
 }
 
 .mini:hover { background: rgba(255, 255, 255, .2); }
+
+.mini[hidden] { display: none; }
 
 /* ---------- 撒花 ---------- */
 .petal {

@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>自定义这条邀请 · 陪我一起跨年</title>
+  <meta name="description" content="改标题、副标题、两个按钮、两种结局和配色，生成一条只属于你的跨年邀请链接。">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/pwa/icon-32.png?v=smile1">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(120% 80% at 15% 0%, #2c2b57 0%, #17162e 46%, #0a0915 100%);
+      color: #ece9f4;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      padding: 28px 18px 60px;
+    }
+    header { max-width: 1060px; margin: 0 auto 22px; }
+    h1 { margin: 0 0 8px; font-size: 22px; letter-spacing: .02em; }
+    header p { margin: 0; font-size: 13px; color: #9c98b3; line-height: 1.7; }
+
+    main {
+      max-width: 1060px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 268px;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .panel {
+      background: rgba(255, 255, 255, .055);
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 18px;
+      padding: 20px 20px 24px;
+    }
+
+    .group { margin-bottom: 22px; }
+    .group:last-child { margin-bottom: 0; }
+    .group > h2 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffd166;
+      letter-spacing: .08em;
+    }
+
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    label {
+      display: block;
+      font-size: 12px;
+      color: #aeabc4;
+      margin-bottom: 6px;
+    }
+    label small { color: #6f6b88; margin-left: 6px; }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      background: rgba(10, 9, 21, .6);
+      color: #f2effa;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .2s, background .2s;
+    }
+    input[type="text"]:focus { border-color: rgba(255, 209, 102, .55); background: rgba(10, 9, 21, .85); }
+    input[type="text"]::placeholder { color: #5d5975; }
+
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      background: rgba(255, 255, 255, .05);
+      color: #cfcbe2;
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all .2s;
+    }
+    .chip:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+    .chip.active { border-color: rgba(255, 209, 102, .7); background: rgba(255, 209, 102, .14); color: #ffd166; }
+
+    .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+    .sw {
+      width: 76px;
+      padding: 8px 0 7px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, .12);
+      background: rgba(255, 255, 255, .04);
+      cursor: pointer;
+      font-size: 11px;
+      color: #b3afc9;
+      font-family: inherit;
+      transition: all .2s;
+    }
+    .sw i {
+      display: block;
+      width: 34px;
+      height: 12px;
+      margin: 0 auto 5px;
+      border-radius: 999px;
+    }
+    .sw.on { border-color: rgba(255, 209, 102, .8); color: #ffd166; }
+
+    .toggle { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #b7b3cc; cursor: pointer; }
+    .toggle input { width: 16px; height: 16px; accent-color: #ffd166; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+    .btn {
+      padding: 11px 20px;
+      border-radius: 12px;
+      border: none;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform .18s, filter .2s, background .2s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-main {
+      background: linear-gradient(135deg, #ffd166, #f2835c);
+      color: #201a10;
+      font-weight: 600;
+    }
+    .btn-main:hover { filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(255, 255, 255, .08);
+      border: 1px solid rgba(255, 255, 255, .16);
+      color: #d6d2e8;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, .15); }
+
+    .out { margin-top: 14px; display: none; }
+    .out.show { display: block; }
+    .out textarea {
+      width: 100%;
+      min-height: 78px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 209, 102, .35);
+      background: rgba(10, 9, 21, .8);
+      color: #ffe9b8;
+      font-size: 12px;
+      line-height: 1.6;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      resize: vertical;
+      word-break: break-all;
+    }
+    .out .hint { margin: 8px 0 0; font-size: 11.5px; color: #8b87a4; line-height: 1.6; }
+
+    /* ---------- 手机预览 ---------- */
+    .preview-col { position: sticky; top: 24px; }
+    .phone-wrap {
+      position: relative;
+      width: 268px;
+      height: 580px;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .14);
+      background: #0b0a17;
+      box-shadow: 0 30px 70px -34px rgba(0, 0, 0, .9);
+      margin: 0 auto;
+    }
+    /* iframe 里始终按 390×844 的竖屏渲染，外面靠 scale 缩进这个框，
+       这样预览和真机是同一套排版，不会因为框变窄把标题挤成两行 */
+    .phone-wrap iframe {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 390px;
+      height: 844px;
+      border: 0;
+      display: block;
+      transform-origin: top left;
+    }
+    .pv-tip { text-align: center; font-size: 11.5px; color: #7c7896; margin: 12px 0 0; line-height: 1.6; }
+
+    /* ---------- 参数速查 ---------- */
+    details.qs {
+      margin-top: 22px;
+      background: rgba(255, 255, 255, .04);
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 14px;
+      padding: 12px 16px;
+    }
+    details.qs summary { cursor: pointer; font-size: 13px; color: #b9b5cd; outline: none; }
+    details.qs table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 12px; }
+    details.qs th, details.qs td { text-align: left; padding: 7px 6px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+    details.qs th { color: #8f8ba9; font-weight: 500; }
+    details.qs td:first-child { color: #ffd166; font-family: ui-monospace, Menlo, monospace; width: 88px; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translate(-50%, 14px);
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(20, 18, 32, .94);
+      border: 1px solid rgba(255, 255, 255, .14);
+      color: #fff;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .26s, transform .26s;
+      z-index: 20;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 780px) {
+      body { padding: 18px 12px 48px; }
+      h1 { font-size: 19px; }
+      main { grid-template-columns: 1fr; gap: 16px; }
+      .preview-col { position: static; order: -1; }
+      .phone-wrap { width: 100%; height: 470px; border-radius: 18px; }
+      .row2 { grid-template-columns: 1fr; }
+      .panel { padding: 16px 14px 20px; border-radius: 16px; }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>自定义这条邀请</h1>
+    <p>改完直接生成链接，发出去对方打开看到的就是你写的版本。替换的只有文案和配色，滑动、按钮逃跑、撒花那些玩法不变。</p>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="group">
+        <h2>一键套用</h2>
+        <div class="chips" id="presets"></div>
+      </div>
+
+      <div class="group">
+        <h2>开场</h2>
+        <div class="field">
+          <label for="f-t">标题 <small>最多 24 字，手机上大约两行</small></label>
+          <input type="text" id="f-t" maxlength="24" placeholder="你愿意陪我一起跨年吗？">
+        </div>
+        <div class="field">
+          <label for="f-s">副标题 <small>最多 44 字</small></label>
+          <input type="text" id="f-s" maxlength="44" placeholder="12 月 31 日 23:59，我想和一个人一起数完最后十秒">
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-y">左边按钮 <small>8 字内</small></label>
+            <input type="text" id="f-y" maxlength="8" placeholder="好啊">
+          </div>
+          <div class="field">
+            <label for="f-n">右边按钮 <small>8 字内</small></label>
+            <input type="text" id="f-n" maxlength="8" placeholder="再想想">
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>答应之后</h2>
+        <div class="field">
+          <label for="f-yt">标题</label>
+          <input type="text" id="f-yt" maxlength="12" placeholder="说定了">
+        </div>
+        <div class="field">
+          <label for="f-ys">一句话 <small>最多 90 字</small></label>
+          <input type="text" id="f-ys" maxlength="90" placeholder="那晚我负责倒数，你负责在场。我提前十分钟到，不等你催">
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>拒绝两次之后</h2>
+        <div class="field">
+          <label for="f-bt">标题</label>
+          <input type="text" id="f-bt" maxlength="12" placeholder="那我先把话收着">
+        </div>
+        <div class="field">
+          <label for="f-bs">一句话 <small>最多 90 字</small></label>
+          <input type="text" id="f-bs" maxlength="90" placeholder="烟花照放，位置照留。想好了随时说一声">
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>配色</h2>
+        <div class="swatches" id="swatches"></div>
+        <div class="field" style="margin-top:14px">
+          <label class="toggle"><input type="checkbox" id="f-nocd"> 藏掉底部倒计时（不是跨年场合时勾上）</label>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>生成</h2>
+        <div class="actions">
+          <button class="btn btn-main" type="button" id="btnGen">生成链接</button>
+          <button class="btn btn-ghost" type="button" id="btnReset">恢复默认</button>
+        </div>
+        <div class="out" id="outBox">
+          <textarea id="outUrl" readonly></textarea>
+          <div class="actions" style="margin-top:10px">
+            <button class="btn btn-ghost" type="button" id="btnCopy">复制链接</button>
+            <button class="btn btn-ghost" type="button" id="btnOpen">新窗口打开</button>
+          </div>
+          <p class="hint">发微信时卡片标题用的是页面固定的那套（微信不执行 JS，改不了），点进去才是你自定义的内容。想换卡片缩略图，得走前面做的 Cloudflare Worker 方案。</p>
+        </div>
+      </div>
+
+      <details class="qs">
+        <summary>参数速查（想手改链接的话）</summary>
+        <table>
+          <tr><th>参数</th><th>含义</th></tr>
+          <tr><td>t</td><td>标题</td></tr>
+          <tr><td>s</td><td>副标题</td></tr>
+          <tr><td>y</td><td>左侧按钮（答应）</td></tr>
+          <tr><td>n</td><td>右侧按钮（再想想）</td></tr>
+          <tr><td>yt / ys</td><td>答应后的标题 / 文案</td></tr>
+          <tr><td>bt / bs</td><td>拒绝两次后的标题 / 文案</td></tr>
+          <tr><td>c1 / c2</td><td>按钮渐变的起止色，如 c1=e8506b</td></tr>
+          <tr><td>nocd</td><td>写 nocd=1 藏掉倒计时</td></tr>
+        </table>
+      </details>
+    </section>
+
+    <aside class="preview-col">
+      <div class="phone-wrap"><iframe id="pv" title="预览" src="index.html"></iframe></div>
+      <p class="pv-tip">边改边看，这个框里就是对方打开的样子</p>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast">已复制</div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var DEFAULTS = {
+        t: '你愿意陪我一起跨年吗？',
+        s: '12 月 31 日 23:59，我想和一个人一起数完最后十秒',
+        y: '好啊',
+        n: '再想想',
+        yt: '说定了',
+        ys: '那晚我负责倒数，你负责在场。我提前十分钟到，不等你催',
+        bt: '那我先把话收着',
+        bs: '烟花照放，位置照留。想好了随时说一声'
+      };
+
+      var FIELDS = ['t', 's', 'y', 'n', 'yt', 'ys', 'bt', 'bs'];
+
+      var PRESETS = [
+        {
+          name: '跨年', c1: '#e8506b', c2: '#f2835c',
+          d: {
+            t: '你愿意陪我一起跨年吗？',
+            s: '12 月 31 日 23:59，我想和一个人一起数完最后十秒',
+            y: '好啊', n: '再想想',
+            yt: '说定了', ys: '那晚我负责倒数，你负责在场。我提前十分钟到，不等你催',
+            bt: '那我先把话收着', bs: '烟花照放，位置照留。想好了随时说一声'
+          }
+        },
+        {
+          name: '生日', c1: '#ff8fb1', c2: '#ffd166',
+          d: {
+            t: '来陪我吹个蜡烛吧',
+            s: '蛋糕订好了，位置留了一个，就等你下班过来',
+            y: '一定到', n: '看情况',
+            yt: '蛋糕给你留了最大那块',
+            ys: '许愿的时候我偷偷加了一条，跟你有关。这个先不告诉你。',
+            bt: '那我先替你许一个',
+            bs: '蜡烛留着，蛋糕放冰箱，你什么时候来什么时候点。'
+          }
+        },
+        {
+          name: '道歉', c1: '#7f7fd5', c2: '#86a8e7',
+          d: {
+            t: '能不能听我把话说完',
+            s: '那天是我说话冲了，这些天我一直在想怎么开口',
+            y: '你说', n: '算了',
+            yt: '谢谢你还愿意听',
+            ys: '我不找理由了，是我没顾及你的感受。以后有情绪我先停三秒再说。',
+            bt: '那我等你',
+            bs: '不催你，也不解释更多了。你想说的时候，我随时在。'
+          }
+        },
+        {
+          name: '约饭', c1: '#f7971e', c2: '#ffd200',
+          d: {
+            t: '这周六，一起吃个饭？',
+            s: '新开的那家小馆子，据说锅气很足，我想拉个人一起试',
+            y: '走起', n: '改天吧',
+            yt: '位子我订好了',
+            ys: '周六六点半，靠窗那张。你要是迟到我就先点两个凉菜。',
+            bt: '那先记着',
+            bs: '店跑不了，馋也跑不了。你哪天有空说一声，我随时。'
+          }
+        },
+        {
+          name: '表白', c1: '#ff5f6d', c2: '#ffc371',
+          d: {
+            t: '有个事想问你很久了',
+            s: '你大概早看出来了，只是我一直没敢说出口',
+            y: '我也', n: '别问了',
+            yt: '那我就当你答应了',
+            ys: '不用现在回答完所有问题，我们先从一起吃顿饭开始。',
+            bt: '好，我不问了',
+            bs: '喜欢是我自己的事，不给你添麻烦。你该怎么过还怎么过。'
+          }
+        }
+      ];
+
+      var COLORS = [
+        { name: '跨年红', c1: '#e8506b', c2: '#f2835c' },
+        { name: '樱花粉', c1: '#ff8fb1', c2: '#ffd166' },
+        { name: '薄荷绿', c1: '#2ec4a6', c2: '#8be0c4' },
+        { name: '星夜蓝', c1: '#4f6bd8', c2: '#86a8e7' },
+        { name: '落日橙', c1: '#f7971e', c2: '#ffd200' }
+      ];
+
+      var els = {};
+      FIELDS.forEach(function (k) { els[k] = document.getElementById('f-' + k); });
+      var nocdEl = document.getElementById('f-nocd');
+      var pv = document.getElementById('pv');
+      var outBox = document.getElementById('outBox');
+      var outUrl = document.getElementById('outUrl');
+      var toast = document.getElementById('toast');
+
+      var theme = { c1: COLORS[0].c1, c2: COLORS[0].c2 };
+      var activePreset = 0;
+
+      /* ---------- 预设 ---------- */
+      var presetBox = document.getElementById('presets');
+      PRESETS.forEach(function (p, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip' + (i === 0 ? ' active' : '');
+        b.textContent = p.name;
+        b.addEventListener('click', function () {
+          activePreset = i;
+          Object.keys(p.d).forEach(function (k) { els[k].value = p.d[k]; });
+          theme = { c1: p.c1, c2: p.c2 };
+          nocdEl.checked = p.name !== '跨年';
+          Array.prototype.forEach.call(presetBox.children, function (c) { c.classList.remove('active'); });
+          b.classList.add('active');
+          markSwatches();
+          update();
+        });
+        presetBox.appendChild(b);
+      });
+
+      /* ---------- 配色 ---------- */
+      var swBox = document.getElementById('swatches');
+      COLORS.forEach(function (c, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sw' + (i === 0 ? ' on' : '');
+        b.dataset.i = i;
+        b.innerHTML = '<i style="background:linear-gradient(135deg,' + c.c1 + ',' + c.c2 + ')"></i>' + c.name;
+        b.addEventListener('click', function () {
+          theme = { c1: c.c1, c2: c.c2 };
+          markSwatches();
+          update();
+        });
+        swBox.appendChild(b);
+      });
+
+      function markSwatches() {
+        Array.prototype.forEach.call(swBox.children, function (b) {
+          var c = COLORS[+b.dataset.i];
+          b.classList.toggle('on', c.c1 === theme.c1 && c.c2 === theme.c2);
+        });
+      }
+
+      /* ---------- 链接拼装 ---------- */
+      function buildQuery() {
+        var q = [];
+        FIELDS.forEach(function (k) {
+          var v = (els[k].value || '').trim();
+          if (v && v !== DEFAULTS[k]) q.push(k + '=' + encodeURIComponent(v));
+        });
+        if (theme.c1 !== COLORS[0].c1) q.push('c1=' + encodeURIComponent(theme.c1.replace('#', '')));
+        if (theme.c2 !== COLORS[0].c2) q.push('c2=' + encodeURIComponent(theme.c2.replace('#', '')));
+        if (nocdEl.checked) q.push('nocd=1');
+        return q.join('&');
+      }
+
+      function baseUrl() {
+        return location.href.replace(/edit\.html.*$/, 'index.html');
+      }
+
+      function fullUrl() {
+        var q = buildQuery();
+        return baseUrl() + (q ? '?' + q : '');
+      }
+
+      /* ---------- 预览 ---------- */
+      /* 让 390×844 的预览框刚好塞进容器 */
+      function fitPreview() {
+        var wrap = pv.parentNode;
+        var w = wrap.clientWidth;
+        var h = wrap.clientHeight;
+        if (!w || !h) return;
+        var k = Math.min(w / 390, h / 844);
+        pv.style.transform = 'scale(' + k + ')';
+        pv.style.left = Math.max(0, (w - 390 * k) / 2) + 'px';
+        pv.style.top = Math.max(0, (h - 844 * k) / 2) + 'px';
+      }
+      window.addEventListener('resize', fitPreview);
+      window.addEventListener('orientationchange', function () { setTimeout(fitPreview, 200); });
+      fitPreview();
+
+      var timer = null;
+      function update() {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          pv.src = fullUrl();
+          saveDraft();
+        }, 260);
+      }
+
+      /* ---------- 草稿 ---------- */
+      function saveDraft() {
+        try {
+          var d = { theme: theme, nocd: nocdEl.checked, v: {} };
+          FIELDS.forEach(function (k) { d.v[k] = els[k].value; });
+          localStorage.setItem('ny-custom-draft', JSON.stringify(d));
+        } catch (e) {}
+      }
+
+      function loadDraft() {
+        var d = null;
+        try { d = JSON.parse(localStorage.getItem('ny-custom-draft') || 'null'); } catch (e) {}
+        if (!d || !d.v) {
+          FIELDS.forEach(function (k) { els[k].value = DEFAULTS[k]; });
+          return;
+        }
+        FIELDS.forEach(function (k) { els[k].value = d.v[k] == null ? '' : d.v[k]; });
+        theme = d.theme || theme;
+        nocdEl.checked = !!d.nocd;
+        markSwatches();
+        Array.prototype.forEach.call(presetBox.children, function (c) { c.classList.remove('active'); });
+      }
+
+      /* ---------- 交互 ---------- */
+      function showToast(text) {
+        toast.textContent = text;
+        toast.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(function () { toast.classList.remove('show'); }, 1800);
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function (resolve) {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          ta.remove();
+          resolve();
+        });
+      }
+
+      document.getElementById('btnGen').addEventListener('click', function () {
+        outUrl.value = fullUrl();
+        outBox.classList.add('show');
+        pv.src = fullUrl();
+        saveDraft();
+        showToast('链接已生成');
+      });
+
+      document.getElementById('btnCopy').addEventListener('click', function () {
+        copyText(outUrl.value).then(function () { showToast('已复制'); });
+      });
+
+      document.getElementById('btnOpen').addEventListener('click', function () {
+        window.open(outUrl.value, '_blank');
+      });
+
+      document.getElementById('btnReset').addEventListener('click', function () {
+        FIELDS.forEach(function (k) { els[k].value = DEFAULTS[k]; });
+        theme = { c1: COLORS[0].c1, c2: COLORS[0].c2 };
+        nocdEl.checked = false;
+        markSwatches();
+        Array.prototype.forEach.call(presetBox.children, function (c, i) { c.classList.toggle('active', i === 0); });
+        outBox.classList.remove('show');
+        update();
+        showToast('已恢复默认');
+      });
+
+      FIELDS.forEach(function (k) {
+        els[k].addEventListener('input', update);
+      });
+      nocdEl.addEventListener('change', update);
+
+      loadDraft();
+      update();
+    })();
+  </script>
+</body>
+
+</html>

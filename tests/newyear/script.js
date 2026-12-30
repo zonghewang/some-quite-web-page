@@ -11,7 +11,68 @@
   var sky = document.getElementById('sky');
   var cdEl = document.getElementById('countdown');
   var copyBtn = document.getElementById('copyBtn');
+  var editLink = document.getElementById('editLink');
   var toast = document.getElementById('toast');
+
+  /* ============ 自定义内容：从链接参数里读 ============
+     t 标题 / s 副标题 / y 好啊 / n 再想想
+     yt 说定了标题 / ys 说定了副标题 / bt 收着标题 / bs 收着副标题
+     c1 c2 按钮渐变色 / nocd=1 藏掉倒计时
+     ================================================== */
+  var params = new URLSearchParams(location.search);
+
+  function arg(key, fallback) {
+    var v = params.get(key);
+    if (v === null) return fallback;
+    v = v.replace(/\s+/g, ' ').trim();
+    return v ? v : fallback;
+  }
+
+  function clip(text, max) {
+    return text.length > max ? text.slice(0, max) + '…' : text;
+  }
+
+  var COPY = {
+    title: clip(arg('t', '你愿意陪我一起跨年吗？'), 24),
+    sub: clip(arg('s', '12 月 31 日 23:59，我想和一个人一起数完最后十秒'), 44),
+    yes: clip(arg('y', '好啊'), 8),
+    no: clip(arg('n', '再想想'), 8),
+    yesT: clip(arg('yt', '说定了'), 12),
+    yesS: clip(arg('ys', '那晚我负责倒数，你负责在场。我提前十分钟到，不等你催'), 90),
+    noT: clip(arg('bt', '那我先把话收着'), 12),
+    noS: clip(arg('bs', '烟花照放，位置照留。想好了随时说一声'), 90)
+  };
+
+  var hasCustom = ['t', 's', 'y', 'n', 'yt', 'ys', 'bt', 'bs'].some(function (k) {
+    return params.get(k);
+  });
+
+  /* 按钮配色 */
+  function color(key, fallback) {
+    var v = params.get(key);
+    if (!v) return fallback;
+    v = v.trim();
+    if (!/^#?[0-9a-fA-F]{3,8}$/.test(v)) return fallback;
+    return v.charAt(0) === '#' ? v : '#' + v;
+  }
+  document.documentElement.style.setProperty('--c1', color('c1', '#e8506b'));
+  document.documentElement.style.setProperty('--c2', color('c2', '#f2835c'));
+
+  /* 标题长时缩字号，别把卡片撑破 */
+  if (COPY.title.length > 14) title.classList.add('long');
+  if (COPY.sub.length > 30) subtitle.classList.add('long');
+
+  document.title = COPY.title;
+  title.textContent = COPY.title;
+  subtitle.textContent = COPY.sub;
+  btnHappy.textContent = COPY.yes;
+  btnUnhappy.textContent = COPY.no;
+
+  var descMeta = document.querySelector('meta[name="description"]');
+  if (descMeta) descMeta.setAttribute('content', COPY.sub);
+
+  /* 没带参数时露一个「自定义这条」入口 */
+  if (editLink && !hasCustom) editLink.hidden = false;
 
   /* ============ 文案：全部写死在这里 ============ */
   var config = {
@@ -22,10 +83,10 @@
       normal: {
         face: { happiness: 0.9, derp: 1, px: 0.5, py: 0.5 },
         ui: {
-          btnHappyText: '好啊',
-          btnUnhappyText: '再想想',
-          titleText: '你愿意陪我一起跨年吗？',
-          subtitleText: '12 月 31 日 23:59，我想和一个人一起数完最后十秒'
+          btnHappyText: COPY.yes,
+          btnUnhappyText: COPY.no,
+          titleText: COPY.title,
+          subtitleText: COPY.sub
         }
       },
       happy: {
@@ -33,8 +94,8 @@
         ui: {
           btnHappyText: '返回',
           btnUnhappyText: '返回',
-          titleText: '说定了',
-          subtitleText: '那晚我负责倒数，你负责在场。我提前十分钟到，不等你催'
+          titleText: COPY.yesT,
+          subtitleText: COPY.yesS
         }
       },
       unhappy: {
@@ -42,8 +103,8 @@
         ui: {
           btnHappyText: '返回',
           btnUnhappyText: '返回',
-          titleText: '那我先把话收着',
-          subtitleText: '烟花照放，位置照留。想好了随时说一声'
+          titleText: COPY.noT,
+          subtitleText: COPY.noS
         }
       }
     }
@@ -66,11 +127,14 @@
     var targetState = config.states[stateType];
     Object.keys(targetState.face).forEach(function (k) {
       state.current[k] = targetState.face[k];
+      state.target[k] = targetState.face[k];
     });
     btnHappy.innerHTML = targetState.ui.btnHappyText;
     btnUnhappy.innerHTML = targetState.ui.btnUnhappyText;
     title.innerHTML = targetState.ui.titleText;
     subtitle.innerHTML = targetState.ui.subtitleText;
+    title.classList.toggle('long', title.textContent.length > 14);
+    subtitle.classList.toggle('long', subtitle.textContent.length > 30);
 
     if (hideButton) {
       var keep = hideButton === btnHappy ? btnUnhappy : btnHappy;
@@ -145,16 +209,63 @@
     state.target.py = Math.min(1, Math.max(0, py));
   }
 
+  /* 手指抬起 / 鼠标移出：脸自己缓回正常，别僵在怪表情上 */
+  function relax() {
+    if (!state.animationId) return;
+    state.target.happiness = config.states.normal.face.happiness;
+    state.target.derp = 0;
+    state.target.px = 0.5;
+    state.target.py = 0.5;
+  }
+
+  var relaxToken = 0;
+
+  function relaxLater(delay) {
+    var token = ++relaxToken;
+    setTimeout(function () {
+      /* 这段延迟里用户要是又按下来了，就别再把他刚弄出来的表情抹掉 */
+      if (token !== relaxToken) return;
+      relax();
+    }, delay || 0);
+  }
+
+  container.addEventListener('pointerdown', function (e) {
+    relaxToken++;
+    trackPointer(e.clientX, e.clientY);
+  });
+
   container.addEventListener('pointermove', function (e) {
     trackPointer(e.clientX, e.clientY);
   });
 
-  container.addEventListener('pointerleave', function () {
-    if (state.animationId) {
-      state.target.happiness = config.states.normal.face.happiness;
-      state.target.px = 0.5;
-      state.target.py = 0.5;
-    }
+  container.addEventListener('pointerup', function () {
+    relaxLater(600);
+  });
+
+  container.addEventListener('pointercancel', function () {
+    relaxLater(600);
+  });
+
+  /* 鼠标移出去才复位；触摸抬手不走这条，避免刚变色就跳回去 */
+  container.addEventListener('pointerleave', function (e) {
+    if (e.pointerType === 'mouse') relaxLater(0);
+  });
+
+  /* 手机上点按钮的一瞬间就变色，不用等手指滑动 */
+  btnHappy.addEventListener('pointerdown', function () {
+    if (!state.animationId) return;
+    relaxToken++;
+    state.target.happiness = 1;
+    state.target.px = 0.5;
+    state.target.py = 0.5;
+  });
+
+  btnUnhappy.addEventListener('pointerdown', function () {
+    if (!state.animationId) return;
+    relaxToken++;
+    state.target.happiness = 0.12;
+    state.target.px = 0.5;
+    state.target.py = 0.5;
   });
 
   btnHappy.addEventListener('click', function () {
@@ -237,6 +348,8 @@
   })();
 
   /* ============ 跨年倒计时 ============ */
+  var hideCountdown = params.get('nocd') === '1';
+
   function nextNewYear() {
     var now = new Date();
     var y = now.getFullYear();
@@ -248,6 +361,10 @@
   function pad(n) { return n < 10 ? '0' + n : String(n); }
 
   function tickCountdown() {
+    if (hideCountdown) {
+      cdEl.textContent = '跨年快乐';
+      return;
+    }
     var now = Date.now();
     var target = nextNewYear().getTime();
     var left = target - now;
