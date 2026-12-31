@@ -47,6 +47,26 @@
     return params.get(k);
   });
 
+  /* ============ 倒计时：可以指定截止时间 ============ */
+  var hideCountdown = params.get('nocd') === '1';
+
+  /* 「距跨年」这样的前缀，可换成「距生日」「距见面」 */
+  var cdLabel = arg('cl', '距跨年');
+
+  /* 手写解析，别指望各浏览器对 'YYYY-MM-DDTHH:MM' 的解析一致 */
+  function parseLocal(text) {
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/.exec(text || '');
+    if (!m) return null;
+    var d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  var cdParam = params.get('cd');
+  var cdTarget = cdParam ? parseLocal(cdParam) : null;
+  var cdTargetTime = cdTarget ? cdTarget.getTime() : null;
+  /* exp=1：到点后整页失效，只剩「页面不存在」。没设截止时间的链接不认这个参数 */
+  var expireOn = params.get('exp') === '1' && !!cdTargetTime;
+
   /* 按钮配色 */
   function color(key, fallback) {
     var v = params.get(key);
@@ -348,8 +368,6 @@
   })();
 
   /* ============ 跨年倒计时 ============ */
-  var hideCountdown = params.get('nocd') === '1';
-
   function nextNewYear() {
     var now = new Date();
     var y = now.getFullYear();
@@ -366,20 +384,48 @@
       return;
     }
     var now = Date.now();
-    var target = nextNewYear().getTime();
+    /* 指定了截止时间就按它算，不跳下一年 */
+    var target = cdTargetTime || nextNewYear().getTime();
     var left = target - now;
-    if (left <= 0) { cdEl.textContent = '已经是新的一年了'; return; }
+    if (left <= 0) {
+      if (expireOn) { showGone(); return; }
+      if (cdTargetTime) {
+        var bare = cdLabel.replace(/^距/, '');
+        cdEl.textContent = bare ? bare + '已到' : '时间已到';
+      } else {
+        cdEl.textContent = '已经是新的一年了';
+      }
+      return;
+    }
     var d = Math.floor(left / 86400000);
     var h = Math.floor(left % 86400000 / 3600000);
     var m = Math.floor(left % 3600000 / 60000);
     var s = Math.floor(left % 60000 / 1000);
     cdEl.textContent = d > 0
-      ? '距跨年 ' + d + ' 天 ' + pad(h) + ':' + pad(m) + ':' + pad(s)
-      : '距跨年 ' + pad(h) + ':' + pad(m) + ':' + pad(s);
+      ? cdLabel + ' ' + d + ' 天 ' + pad(h) + ':' + pad(m) + ':' + pad(s)
+      : cdLabel + ' ' + pad(h) + ':' + pad(m) + ':' + pad(s);
+  }
+
+  var cdTimer = null;
+
+  /* 到点了：把整页换成一张「页面不存在」，按钮、链接一起没 */
+  function showGone() {
+    if (document.querySelector('.gone')) return;
+    stopAnimation();
+    clearInterval(cdTimer);
+    var el = document.createElement('div');
+    el.className = 'gone';
+    el.innerHTML = '<div class="gone-inner">'
+      + '<p class="gone-code">404</p>'
+      + '<h1>页面不存在</h1>'
+      + '<p class="gone-sub">这条邀请链接已经到期了。</p>'
+      + '</div>';
+    document.body.appendChild(el);
+    document.title = '页面不存在';
   }
 
   tickCountdown();
-  setInterval(tickCountdown, 1000);
+  cdTimer = setInterval(tickCountdown, 1000);
 
   /* ============ 复制邀请链接 ============ */
   function showToast(text) {

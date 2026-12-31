@@ -305,6 +305,51 @@ body {
 
 .mini[hidden] { display: none; }
 
+/* ---------- 到期后的「页面不存在」 ---------- */
+.gone {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    color: #fff;
+    background: radial-gradient(120% 90% at 18% 8%, #2c2b57 0%, #17162e 48%, #0a0915 100%);
+    animation: goneIn .45s ease both;
+}
+
+.gone-inner { transform: translateY(-6vh); }
+
+.gone-code {
+    margin: 0 0 8px;
+    font-size: 64px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    color: rgba(255, 255, 255, .13);
+    line-height: 1;
+}
+
+.gone h1 {
+    margin: 0 0 12px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: .04em;
+}
+
+.gone-sub {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.8;
+    color: rgba(255, 255, 255, .55);
+}
+
+@keyframes goneIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
 /* ---------- 撒花 ---------- */
 .petal {
     position: fixed;

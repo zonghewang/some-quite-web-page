@@ -69,8 +69,40 @@
       outline: none;
       transition: border-color .2s, background .2s;
     }
-    input[type="text"]:focus { border-color: rgba(255, 209, 102, .55); background: rgba(10, 9, 21, .85); }
+    input[type="text"]:focus, input[type="datetime-local"]:focus { border-color: rgba(255, 209, 102, .55); background: rgba(10, 9, 21, .85); }
     input[type="text"]::placeholder { color: #5d5975; }
+
+    input[type="datetime-local"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      background: rgba(10, 9, 21, .6);
+      color: #f2effa;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      color-scheme: dark;
+      transition: border-color .2s, background .2s;
+    }
+    input:disabled { opacity: .45; cursor: not-allowed; }
+
+    .lab-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .lab-row label { margin-bottom: 0; }
+
+    .inline-btn {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, .18);
+      background: rgba(255, 255, 255, .06);
+      color: #c8c4dd;
+      font-size: 11.5px;
+      font-family: inherit;
+      cursor: pointer;
+      margin-left: 8px;
+      transition: all .2s;
+    }
+    .inline-btn:hover { background: rgba(255, 255, 255, .14); color: #fff; }
 
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
@@ -289,9 +321,24 @@
       <div class="group">
         <h2>配色</h2>
         <div class="swatches" id="swatches"></div>
-        <div class="field" style="margin-top:14px">
-          <label class="toggle"><input type="checkbox" id="f-nocd"> 藏掉底部倒计时（不是跨年场合时勾上）</label>
+      </div>
+
+      <div class="group">
+        <h2>倒计时</h2>
+        <div class="field">
+          <div class="lab-row">
+            <label for="f-cd">截止时间</label>
+            <button class="inline-btn" type="button" id="btnNextNy">用下一个跨年</button>
+          </div>
+          <input type="datetime-local" id="f-cd" step="1">
         </div>
+        <div class="field">
+          <label for="f-cl">前缀文字 <small>默认「距跨年」，也可以写「距生日」「距见面」</small></label>
+          <input type="text" id="f-cl" maxlength="8" placeholder="距跨年">
+        </div>
+        <label class="toggle"><input type="checkbox" id="f-nocd"> 藏掉倒计时（不填日期的模板默认勾上）</label>
+        <label class="toggle" style="margin-top:10px"><input type="checkbox" id="f-exp"> 到点后链接失效，只剩「页面不存在」</label>
+        <p class="hint" style="margin:10px 0 0">留空截止时间就是「下一个 12-31 23:59:59」。填了具体时间，到点后显示「跨年已到」这样的文案，不会自己跳下一年。</p>
       </div>
 
       <div class="group">
@@ -321,6 +368,9 @@
           <tr><td>yt / ys</td><td>答应后的标题 / 文案</td></tr>
           <tr><td>bt / bs</td><td>拒绝两次后的标题 / 文案</td></tr>
           <tr><td>c1 / c2</td><td>按钮渐变的起止色，如 c1=e8506b</td></tr>
+          <tr><td>cd</td><td>倒计时截止时间，如 cd=2027-01-01T00:00（本地时间）</td></tr>
+          <tr><td>cl</td><td>倒计时前缀，默认「距跨年」</td></tr>
+          <tr><td>exp</td><td>写 exp=1 让链接到点失效（需同时有 cd）</td></tr>
           <tr><td>nocd</td><td>写 nocd=1 藏掉倒计时</td></tr>
         </table>
       </details>
@@ -353,7 +403,7 @@
 
       var PRESETS = [
         {
-          name: '跨年', c1: '#e8506b', c2: '#f2835c',
+          name: '跨年', c1: '#e8506b', c2: '#f2835c', cd: '', cl: '距跨年', nocd: false,
           d: {
             t: '你愿意陪我一起跨年吗？',
             s: '12 月 31 日 23:59，我想和一个人一起数完最后十秒',
@@ -363,7 +413,7 @@
           }
         },
         {
-          name: '生日', c1: '#ff8fb1', c2: '#ffd166',
+          name: '生日', c1: '#ff8fb1', c2: '#ffd166', cd: '', cl: '距生日', nocd: true,
           d: {
             t: '来陪我吹个蜡烛吧',
             s: '蛋糕订好了，位置留了一个，就等你下班过来',
@@ -375,7 +425,7 @@
           }
         },
         {
-          name: '道歉', c1: '#7f7fd5', c2: '#86a8e7',
+          name: '道歉', c1: '#7f7fd5', c2: '#86a8e7', cd: '', cl: '距和好', nocd: true,
           d: {
             t: '能不能听我把话说完',
             s: '那天是我说话冲了，这些天我一直在想怎么开口',
@@ -387,7 +437,7 @@
           }
         },
         {
-          name: '约饭', c1: '#f7971e', c2: '#ffd200',
+          name: '约饭', c1: '#f7971e', c2: '#ffd200', cd: '', cl: '距见面', nocd: true,
           d: {
             t: '这周六，一起吃个饭？',
             s: '新开的那家小馆子，据说锅气很足，我想拉个人一起试',
@@ -399,7 +449,7 @@
           }
         },
         {
-          name: '表白', c1: '#ff5f6d', c2: '#ffc371',
+          name: '表白', c1: '#ff5f6d', c2: '#ffc371', cd: '', cl: '距见面', nocd: true,
           d: {
             t: '有个事想问你很久了',
             s: '你大概早看出来了，只是我一直没敢说出口',
@@ -423,6 +473,9 @@
       var els = {};
       FIELDS.forEach(function (k) { els[k] = document.getElementById('f-' + k); });
       var nocdEl = document.getElementById('f-nocd');
+      var cdEl = document.getElementById('f-cd');
+      var clEl = document.getElementById('f-cl');
+      var expEl = document.getElementById('f-exp');
       var pv = document.getElementById('pv');
       var outBox = document.getElementById('outBox');
       var outUrl = document.getElementById('outUrl');
@@ -442,7 +495,11 @@
           activePreset = i;
           Object.keys(p.d).forEach(function (k) { els[k].value = p.d[k]; });
           theme = { c1: p.c1, c2: p.c2 };
-          nocdEl.checked = p.name !== '跨年';
+          cdEl.value = p.cd || '';
+          clEl.value = p.cl || '距跨年';
+          nocdEl.checked = !!p.nocd;
+          expEl.checked = false;
+          syncCdDisabled();
           Array.prototype.forEach.call(presetBox.children, function (c) { c.classList.remove('active'); });
           b.classList.add('active');
           markSwatches();
@@ -483,7 +540,12 @@
         });
         if (theme.c1 !== COLORS[0].c1) q.push('c1=' + encodeURIComponent(theme.c1.replace('#', '')));
         if (theme.c2 !== COLORS[0].c2) q.push('c2=' + encodeURIComponent(theme.c2.replace('#', '')));
+        var cd = cdEl.value.trim();
+        if (cd && !nocdEl.checked) q.push('cd=' + encodeURIComponent(cd));
+        var cl = clEl.value.trim();
+        if (cl && cl !== '距跨年') q.push('cl=' + encodeURIComponent(cl));
         if (nocdEl.checked) q.push('nocd=1');
+        if (expEl.checked && cd && !nocdEl.checked) q.push('exp=1');
         return q.join('&');
       }
 
@@ -524,7 +586,7 @@
       /* ---------- 草稿 ---------- */
       function saveDraft() {
         try {
-          var d = { theme: theme, nocd: nocdEl.checked, v: {} };
+          var d = { theme: theme, nocd: nocdEl.checked, cd: cdEl.value, cl: clEl.value, exp: expEl.checked, v: {} };
           FIELDS.forEach(function (k) { d.v[k] = els[k].value; });
           localStorage.setItem('ny-custom-draft', JSON.stringify(d));
         } catch (e) {}
@@ -535,11 +597,17 @@
         try { d = JSON.parse(localStorage.getItem('ny-custom-draft') || 'null'); } catch (e) {}
         if (!d || !d.v) {
           FIELDS.forEach(function (k) { els[k].value = DEFAULTS[k]; });
+          clEl.value = '距跨年';
+          syncCdDisabled();
           return;
         }
         FIELDS.forEach(function (k) { els[k].value = d.v[k] == null ? '' : d.v[k]; });
         theme = d.theme || theme;
         nocdEl.checked = !!d.nocd;
+        cdEl.value = d.cd || '';
+        clEl.value = d.cl || '距跨年';
+        expEl.checked = !!d.exp;
+        syncCdDisabled();
         markSwatches();
         Array.prototype.forEach.call(presetBox.children, function (c) { c.classList.remove('active'); });
       }
@@ -588,7 +656,11 @@
       document.getElementById('btnReset').addEventListener('click', function () {
         FIELDS.forEach(function (k) { els[k].value = DEFAULTS[k]; });
         theme = { c1: COLORS[0].c1, c2: COLORS[0].c2 };
+        cdEl.value = '';
+        clEl.value = '距跨年';
         nocdEl.checked = false;
+        expEl.checked = false;
+        syncCdDisabled();
         markSwatches();
         Array.prototype.forEach.call(presetBox.children, function (c, i) { c.classList.toggle('active', i === 0); });
         outBox.classList.remove('show');
@@ -596,10 +668,39 @@
         showToast('已恢复默认');
       });
 
+      /* 藏掉倒计时时，时间和前缀就没用了，置灰免得白填 */
+      function syncCdDisabled() {
+        cdEl.disabled = nocdEl.checked;
+        clEl.disabled = nocdEl.checked;
+        /* 没有截止时间就没得失效 */
+        expEl.disabled = nocdEl.checked || !cdEl.value.trim();
+        if (expEl.disabled) expEl.checked = false;
+      }
+
+      document.getElementById('btnNextNy').addEventListener('click', function () {
+        var now = new Date();
+        var t = new Date(now.getFullYear(), 11, 31, 23, 59, 59);
+        if (t.getTime() <= now.getTime()) t = new Date(now.getFullYear() + 1, 11, 31, 23, 59, 59);
+        var p2 = function (n) { return n < 10 ? '0' + n : '' + n; };
+        cdEl.value = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate())
+          + 'T' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + ':' + p2(t.getSeconds());
+        nocdEl.checked = false;
+        syncCdDisabled();
+        update();
+      });
+
       FIELDS.forEach(function (k) {
         els[k].addEventListener('input', update);
       });
-      nocdEl.addEventListener('change', update);
+      cdEl.addEventListener('change', function () {
+        syncCdDisabled();
+        update();
+      });
+      clEl.addEventListener('input', update);
+      nocdEl.addEventListener('change', function () {
+        syncCdDisabled();
+        update();
+      });
 
       loadDraft();
       update();
