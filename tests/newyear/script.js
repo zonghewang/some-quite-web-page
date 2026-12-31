@@ -43,6 +43,7 @@
     noS: clip(arg('bs', '烟花照放，位置照留。想好了随时说一声'), 90)
   };
 
+  /* 这个判断现在不用了（入口改由 edit=1 控制），留着备查 */
   var hasCustom = ['t', 's', 'y', 'n', 'yt', 'ys', 'bt', 'bs'].some(function (k) {
     return params.get(k);
   });
@@ -91,8 +92,12 @@
   var descMeta = document.querySelector('meta[name="description"]');
   if (descMeta) descMeta.setAttribute('content', COPY.sub);
 
-  /* 没带参数时露一个「自定义这条」入口 */
+  /* 「自定义这条」入口：默认不露，链接里带 edit=1 才显示 */
+  if (editLink) editLink.hidden = params.get('edit') !== '1';
+
+  /* 旧的规则留个记号：以前是「没带参数就显示入口」，现在改成默认不显示
   if (editLink && !hasCustom) editLink.hidden = false;
+  */
 
   /* ============ 文案：全部写死在这里 ============ */
   var config = {
@@ -379,10 +384,9 @@
   function pad(n) { return n < 10 ? '0' + n : String(n); }
 
   function tickCountdown() {
-    if (hideCountdown) {
-      cdEl.textContent = '跨年快乐';
-      return;
-    }
+    /* 藏掉倒计时就把那行字整个收起来，别硬塞一句「跨年快乐」
+       ——生日、约饭这些场合用不上这句 */
+    if (hideCountdown) return;
     var now = Date.now();
     /* 指定了截止时间就按它算，不跳下一年 */
     var target = cdTargetTime || nextNewYear().getTime();
@@ -424,6 +428,13 @@
     document.title = '页面不存在';
   }
 
+  if (hideCountdown) {
+    /* 只留复制链接那侧，左边不留空位 */
+    cdEl.hidden = true;
+    cdEl.textContent = '';
+    var bar = cdEl.parentNode;
+    if (bar) bar.classList.add('no-count');
+  }
   tickCountdown();
   cdTimer = setInterval(tickCountdown, 1000);
 

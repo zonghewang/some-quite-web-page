@@ -336,9 +336,15 @@
           <label for="f-cl">前缀文字 <small>默认「距跨年」，也可以写「距生日」「距见面」</small></label>
           <input type="text" id="f-cl" maxlength="8" placeholder="距跨年">
         </div>
-        <label class="toggle"><input type="checkbox" id="f-nocd"> 藏掉倒计时（不填日期的模板默认勾上）</label>
+        <label class="toggle"><input type="checkbox" id="f-nocd"> 藏掉倒计时（底部只留复制链接，不填日期的模板默认勾上）</label>
         <label class="toggle" style="margin-top:10px"><input type="checkbox" id="f-exp"> 到点后链接失效，只剩「页面不存在」</label>
         <p class="hint" style="margin:10px 0 0">留空截止时间就是「下一个 12-31 23:59:59」。填了具体时间，到点后显示「跨年已到」这样的文案，不会自己跳下一年。</p>
+      </div>
+
+      <div class="group">
+        <h2>页面入口</h2>
+        <label class="toggle"><input type="checkbox" id="f-edit"> 在页面底部显示「✎ 自定义这条」按钮</label>
+        <p class="hint" style="margin:10px 0 0">默认不显示。勾上以后，对方打开这条链接能在底部看到入口，自己改一套再发出去。不想让人看到就别勾。</p>
       </div>
 
       <div class="group">
@@ -372,6 +378,7 @@
           <tr><td>cl</td><td>倒计时前缀，默认「距跨年」</td></tr>
           <tr><td>exp</td><td>写 exp=1 让链接到点失效（需同时有 cd）</td></tr>
           <tr><td>nocd</td><td>写 nocd=1 藏掉倒计时</td></tr>
+          <tr><td>edit</td><td>写 edit=1 才显示底部「自定义这条」入口（默认不显示）</td></tr>
         </table>
       </details>
     </section>
@@ -476,6 +483,7 @@
       var cdEl = document.getElementById('f-cd');
       var clEl = document.getElementById('f-cl');
       var expEl = document.getElementById('f-exp');
+      var editEl = document.getElementById('f-edit');
       var pv = document.getElementById('pv');
       var outBox = document.getElementById('outBox');
       var outUrl = document.getElementById('outUrl');
@@ -499,6 +507,7 @@
           clEl.value = p.cl || '距跨年';
           nocdEl.checked = !!p.nocd;
           expEl.checked = false;
+          editEl.checked = false;
           syncCdDisabled();
           Array.prototype.forEach.call(presetBox.children, function (c) { c.classList.remove('active'); });
           b.classList.add('active');
@@ -546,6 +555,7 @@
         if (cl && cl !== '距跨年') q.push('cl=' + encodeURIComponent(cl));
         if (nocdEl.checked) q.push('nocd=1');
         if (expEl.checked && cd && !nocdEl.checked) q.push('exp=1');
+        if (editEl.checked) q.push('edit=1');
         return q.join('&');
       }
 
@@ -586,7 +596,7 @@
       /* ---------- 草稿 ---------- */
       function saveDraft() {
         try {
-          var d = { theme: theme, nocd: nocdEl.checked, cd: cdEl.value, cl: clEl.value, exp: expEl.checked, v: {} };
+          var d = { theme: theme, nocd: nocdEl.checked, cd: cdEl.value, cl: clEl.value, exp: expEl.checked, edit: editEl.checked, v: {} };
           FIELDS.forEach(function (k) { d.v[k] = els[k].value; });
           localStorage.setItem('ny-custom-draft', JSON.stringify(d));
         } catch (e) {}
@@ -607,6 +617,7 @@
         cdEl.value = d.cd || '';
         clEl.value = d.cl || '距跨年';
         expEl.checked = !!d.exp;
+        editEl.checked = !!d.edit;
         syncCdDisabled();
         markSwatches();
         Array.prototype.forEach.call(presetBox.children, function (c) { c.classList.remove('active'); });
@@ -660,6 +671,7 @@
         clEl.value = '距跨年';
         nocdEl.checked = false;
         expEl.checked = false;
+        editEl.checked = false;
         syncCdDisabled();
         markSwatches();
         Array.prototype.forEach.call(presetBox.children, function (c, i) { c.classList.toggle('active', i === 0); });
@@ -697,6 +709,7 @@
         update();
       });
       clEl.addEventListener('input', update);
+      editEl.addEventListener('change', update);
       nocdEl.addEventListener('change', function () {
         syncCdDisabled();
         update();
