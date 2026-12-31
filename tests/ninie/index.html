@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>电子捏捏 · 五种解压手感</title>
+<meta name="description" content="泡泡纸、软糖、包子脸、史莱姆、气球，五种能捏能戳能拉的解压小玩具，手机按住就能玩，捏的次数只存在本机。">
+<meta name="theme-color" content="#f6f2ff">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="ninie">
+<div class="app">
+  <header class="top">
+    <h1 class="top__ttl">电子捏捏</h1>
+    <div class="top__cnt">累计 <b id="total">0</b> 下</div>
+  </header>
+
+  <nav class="chips" id="chips" aria-label="选择要捏的东西">
+    <button class="chip on" type="button" data-mode="paper"><i>🫧</i>泡泡纸</button>
+    <button class="chip" type="button" data-mode="gummy"><i>🍬</i>软糖</button>
+    <button class="chip" type="button" data-mode="face"><i>😗</i>包子脸</button>
+    <button class="chip" type="button" data-mode="slime"><i>🟢</i>史莱姆</button>
+    <button class="chip" type="button" data-mode="balloon"><i>🎈</i>气球</button>
+  </nav>
+
+  <main class="stage" id="stage"></main>
+
+  <footer class="foot">
+    <p class="hint" id="hint">按住屏幕，一格一格戳过去</p>
+    <div class="tools">
+      <button class="tbtn" type="button" id="btnSound">🔊 音效</button>
+      <button class="tbtn" type="button" id="btnReset">计数清零</button>
+      <button class="tbtn" type="button" id="btnLog">记录</button>
+    </div>
+  </footer>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet__mask" data-close></div>
+  <div class="sheet__box" role="dialog" aria-label="本地记录">
+    <h2>本地记录</h2>
+    <p class="sheet__sub">只写在这台设备的浏览器里，换设备看不到。</p>
+    <ul class="log" id="logList"></ul>
+    <div class="sheet__btns">
+      <button class="tbtn" type="button" data-close>关闭</button>
+      <button class="tbtn danger" type="button" id="btnClearLog">清空记录</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="script.js"></script>
+</body>
+</html>
